@@ -1,0 +1,45 @@
+using Beep.StreamingEvents.Web.Contracts.Services;
+using Microsoft.AspNetCore.Components;
+using MudBlazor;
+using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
+
+namespace Beep.StreamingEvents.Web.Web.Components.Pages.KvObjectStore;
+
+public partial class CreateObjectBucketDialog
+{
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+    [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+
+    private MudForm _form = default!;
+    private readonly CreateObjectBucketViewModel _model = new();
+    private bool _isSaving;
+    private string? _error;
+
+    private async Task Submit()
+    {
+        await _form.Validate();
+        if (!_form.IsValid)
+            return;
+
+        _isSaving = true;
+        _error = null;
+
+        try
+        {
+            var result = await AdminClient.CreateObjectBucketAsync(_model);
+            if (!result.IsSuccess)
+            {
+                _error = result.ErrorMessage ?? "Failed to create object bucket";
+                return;
+            }
+
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

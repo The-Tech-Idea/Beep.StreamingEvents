@@ -1,0 +1,87 @@
+@page "/topics"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics
+
+<PageTitle>Topics — Beep Streaming Admin</PageTitle>
+
+<div class="d-flex justify-space-between align-center mb-4">
+    <MudText Typo="Typo.h4">Topics</MudText>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.Add"
+               OnClick="OpenCreateDialog">
+        Create Topic
+    </MudButton>
+</div>
+
+<MudPaper Elevation="1" Class="pa-3 mb-3">
+    <MudTextField @bind-Value="_searchText"
+                  Placeholder="Search topics…"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true"
+                  DebounceInterval="400"
+                  TextChanged="@((string v) => OnSearchChanged(v))"
+                  Variant="Variant.Outlined"
+                  Margin="Margin.Dense"
+                  Class="flex-grow-1" />
+</MudPaper>
+
+@if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_loadError</MudAlert>
+}
+
+<MudTable T="TopicSummaryDto"
+          ServerData="ServerReload"
+          Loading="@_isLoading"
+          Hover="true"
+          Dense="true"
+          Striped="true"
+          OnRowClick="@((TableRowClickEventArgs<TopicSummaryDto> e) => NavigateToDetail(e.Item))"
+          @ref="_table">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Partitions</MudTh>
+        <MudTh>Replication</MudTh>
+        <MudTh>Messages</MudTh>
+        <MudTh>Size</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">
+            <div class="d-flex align-center gap-2">
+                <MudText>@context.Name</MudText>
+                @if (context.IsInternal)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined" Label="true">
+                        internal
+                    </MudChip>
+                }
+            </div>
+        </MudTd>
+        <MudTd DataLabel="Partitions">@context.PartitionCount</MudTd>
+        <MudTd DataLabel="Replication">@context.ReplicationFactor</MudTd>
+        <MudTd DataLabel="Messages">@FormatCount(context.MessageCount)</MudTd>
+        <MudTd DataLabel="Size">@FormatSize(context.TotalSizeBytes)</MudTd>
+        <MudTd>
+            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight"
+                           Size="Size.Small"
+                           OnClick="@(() => NavigateToDetail(context))" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Color="Color.Secondary" Class="pa-4">No topics found.</MudText>
+    </NoRecordsContent>
+    <LoadingContent>
+        <MudText Color="Color.Secondary" Class="pa-4">Loading topics…</MudText>
+    </LoadingContent>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="@(new[] { 25, 50, 100 })" />
+    </PagerContent>
+</MudTable>
+
+@if (_showCreateDialog)
+{
+    <CreateTopicDialog OnClose="CloseCreateDialog" />
+}

@@ -1,0 +1,82 @@
+version: "3.9"
+
+# 3-node Beep cluster backed by SQL Server
+#
+# Usage:
+#   docker compose -f docker-compose.cluster.sqlserver.yml up --build
+#
+# After all three nodes are running:
+#   docker compose -f docker-compose.cluster.sqlserver.yml exec node-01 \
+#       beep-stream cluster topology
+
+services:
+  node-01:
+    build:
+      context: ..
+      dockerfile: Beep.StreamingEvents.Console/Dockerfile
+    container_name: beep-node-01-mssql
+    environment:
+      BEEP_nodeId: node-01
+      BEEP_role: ControllerBroker
+      BEEP_storageProvider: sqlserver
+      BEEP_storage__sqlserver__connectionString: "Server=db,1433;Database=beep;User Id=sa;Password=Beep@Secret1;TrustServerCertificate=True"
+    command: daemon
+    ports:
+      - "9091:9090"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  node-02:
+    build:
+      context: ..
+      dockerfile: Beep.StreamingEvents.Console/Dockerfile
+    container_name: beep-node-02-mssql
+    environment:
+      BEEP_nodeId: node-02
+      BEEP_role: Broker
+      BEEP_CLUSTER_SEEDS: "node-01:9090"
+      BEEP_storageProvider: sqlserver
+      BEEP_storage__sqlserver__connectionString: "Server=db,1433;Database=beep;User Id=sa;Password=Beep@Secret1;TrustServerCertificate=True"
+    command: daemon
+    ports:
+      - "9092:9090"
+    depends_on:
+      - node-01
+    restart: unless-stopped
+
+  node-03:
+    build:
+      context: ..
+      dockerfile: Beep.StreamingEvents.Console/Dockerfile
+    container_name: beep-node-03-mssql
+    environment:
+      BEEP_nodeId: node-03
+      BEEP_role: Observer
+      BEEP_CLUSTER_SEEDS: "node-01:9090"
+      BEEP_storageProvider: sqlserver
+      BEEP_storage__sqlserver__connectionString: "Server=db,1433;Database=beep;User Id=sa;Password=Beep@Secret1;TrustServerCertificate=True"
+    command: daemon
+    ports:
+      - "9093:9090"
+    depends_on:
+      - node-01
+    restart: unless-stopped
+
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: beep-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      SA_PASSWORD: "Beep@Secret1"
+      MSSQL_DB: beep
+    ports:
+      - "1433:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Beep@Secret1' -Q 'SELECT 1' -No -b"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped

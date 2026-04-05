@@ -1,0 +1,81 @@
+@page "/consumers"
+@layout AdminLayout
+
+<PageTitle>Consumer Groups</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">Consumer Groups</MudText>
+
+<MudPaper Class="pa-4 mb-4" Elevation="1">
+    <MudGrid>
+        <MudItem xs="8">
+            <MudTextField @bind-Value="_searchText"
+                          TextChanged="@((string v) => OnSearchChanged(v))"
+                          Placeholder="Search by group id…"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          DebounceInterval="300"
+                          Clearable="true" />
+        </MudItem>
+        <MudItem xs="4">
+            <MudSelect T="string"
+                       Value="@_stateFilter"
+                       Label="State"
+                       Clearable="true"
+                       ValueChanged="@((string? v) => OnStateFilterChanged(v))">
+                <MudSelectItem T="string" Value="@("Stable")">Stable</MudSelectItem>
+                <MudSelectItem T="string" Value="@("Rebalancing")">Rebalancing</MudSelectItem>
+                <MudSelectItem T="string" Value="@("Dead")">Dead</MudSelectItem>
+                <MudSelectItem T="string" Value="@("Empty")">Empty</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_loadError</MudAlert>
+}
+
+<MudTable T="ConsumerGroupSummaryDto"
+          ServerData="@ServerReload"
+          @ref="_table"
+          Loading="@_isLoading"
+          Hover="true"
+          Dense="true"
+          OnRowClick="@(e => Nav.NavigateTo($"/consumers/{Uri.EscapeDataString(e.Item!.GroupId)}"))"
+          RowClass="cursor-pointer">
+    <HeaderContent>
+        <MudTh>Group ID</MudTh>
+        <MudTh>State</MudTh>
+        <MudTh>Members</MudTh>
+        <MudTh>Total Lag</MudTh>
+        <MudTh>Assigned Topics</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Group ID"><MudText Typo="Typo.body2">@context.GroupId</MudText></MudTd>
+        <MudTd DataLabel="State">
+            <MudChip T="string" Color="@StateColor(context.State)" Size="Size.Small" Text="@context.State" />
+        </MudTd>
+        <MudTd DataLabel="Members">@context.MemberCount</MudTd>
+        <MudTd DataLabel="Total Lag">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                <MudText Typo="Typo.body2" Color="@LagTextColor(context.TotalLag)">@context.TotalLag.ToString("N0")</MudText>
+                <LagBar Lag="@context.TotalLag" MaxLag="10000" />
+            </MudStack>
+        </MudTd>
+        <MudTd DataLabel="Assigned Topics">
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                @foreach (var topic in TopicChips(context.Topics))
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Text="@topic" />
+                }
+            </MudStack>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>No consumer groups found.</NoRecordsContent>
+    <LoadingContent>Loading…</LoadingContent>
+    <PagerContent>
+        <MudTablePager />
+    </PagerContent>
+</MudTable>

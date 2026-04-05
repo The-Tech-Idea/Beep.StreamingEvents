@@ -1,0 +1,26 @@
+{
+  "nodeId": "beep-broker-eu-west-1",
+  "role": "Observer",
+  "metricsPort": 9093,
+  "region": "eu-west-1",
+  "datacenter": "DC-Dublin-C",
+  "rack": "rack-01",
+  "environment": "production",
+
+  "storageProvider": "file",
+  "storage": {
+    "file": {
+      "dataDir": "./beep-shared-data"
+    }
+  },
+
+  "cluster": {
+    "clusterName": "beep-cluster-prod",
+    "seeds": "http://localhost:9091,http://localhost:9092,http://localhost:9093",
+    "replicationFactor": 3
+  },
+
+  "http": {
+    "port": 9093
+  }
+}

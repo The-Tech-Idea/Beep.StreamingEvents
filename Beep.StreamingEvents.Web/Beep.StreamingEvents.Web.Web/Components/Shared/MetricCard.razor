@@ -1,0 +1,47 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+
+<MudPaper Elevation="2" Class=@($"pa-4 h-100 beep-metric-card {ColorCssClass}")>
+    @* Header row: icon + label *@
+    <div class="d-flex align-center gap-2 mb-1">
+        @if (Icon is not null)
+        {
+            <MudIcon Icon="@Icon" Color="@Color" Size="Size.Small" />
+        }
+        <MudText Typo="Typo.overline" Color="Color.Secondary" Style="letter-spacing:.06em">@Title</MudText>
+    </div>
+
+    @* Main value *@
+    <MudText Typo="Typo.h4" Class="font-weight-bold metric-value my-1">
+        @Value@(Unit is not null ? $"\u00a0{Unit}" : string.Empty)
+    </MudText>
+
+    @* SubTitle (peak / secondary stat) *@
+    @if (!string.IsNullOrWhiteSpace(SubTitle))
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary">@SubTitle</MudText>
+    }
+
+    @* Trend + Delta row *@
+    @if (Trend.HasValue || Delta.HasValue)
+    {
+        <div class="d-flex align-center gap-2 mt-2" style="flex-wrap:wrap">
+            @if (Trend.HasValue)
+            {
+                <div class="d-flex align-center gap-1">
+                    <MudIcon Icon="@TrendIcon" Color="@TrendColor" Size="Size.Small" />
+                    <MudText Typo="Typo.caption" Color="@TrendColor">
+                        @(Trend > 0 ? "Trending up" : Trend < 0 ? "Trending down" : "Stable")
+                    </MudText>
+                </div>
+            }
+            @if (Delta.HasValue)
+            {
+                <MudChip T="string" Size="Size.Small" Color="@DeltaColor"
+                         Variant="Variant.Outlined"
+                         Style="height:18px;font-size:.70rem;font-family:var(--beep-font-mono)">
+                    @DeltaSign@($"{Delta:F1}")%@(DeltaLabel is not null ? $" {DeltaLabel}" : string.Empty)
+                </MudChip>
+            }
+        </div>
+    }
+</MudPaper>

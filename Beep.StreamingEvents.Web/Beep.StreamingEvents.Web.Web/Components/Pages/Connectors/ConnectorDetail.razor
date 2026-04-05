@@ -1,0 +1,88 @@
+@page "/connectors/{Name}"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Connectors
+
+<PageTitle>Connector: @Name — Beep Streaming Admin</PageTitle>
+
+<MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack"
+           OnClick="@(() => Nav.NavigateTo("/connectors"))">
+    Back to Connectors
+</MudButton>
+
+@if (_isLoading)
+{
+    <MudProgressLinear Indeterminate="true" Class="my-4" />
+}
+else if (_connector is { } c)
+{
+    <MudText Typo="Typo.h4" Class="my-4">@c.Name</MudText>
+
+    <MudGrid>
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6">Details</MudText>
+                <MudSimpleTable Dense="true" Class="mt-2">
+                    <tbody>
+                        <tr><td><strong>Type</strong></td><td>@c.Type</td></tr>
+                        <tr><td><strong>Direction</strong></td><td>@c.Direction</td></tr>
+                        <tr><td><strong>Topic</strong></td><td>@c.Topic</td></tr>
+                        <tr><td><strong>Status</strong></td><td>
+                            <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(c.Status)" Variant="Variant.Filled">@c.Status</MudChip>
+                        </td></tr>
+                        <tr><td><strong>Tasks</strong></td><td>@c.TaskCount</td></tr>
+                        <tr><td><strong>Records Processed</strong></td><td>@c.RecordsProcessed.ToString("N0")</td></tr>
+                        <tr><td><strong>Records Failed</strong></td><td>@c.RecordsFailed.ToString("N0")</td></tr>
+                        @if (c.StartedAt.HasValue)
+                        {
+                            <tr><td><strong>Started</strong></td><td>@c.StartedAt.Value.LocalDateTime</td></tr>
+                        }
+                        @if (c.LastActivity.HasValue)
+                        {
+                            <tr><td><strong>Last Activity</strong></td><td>@c.LastActivity.Value.LocalDateTime</td></tr>
+                        }
+                        @if (!string.IsNullOrEmpty(c.ErrorMessage))
+                        {
+                            <tr><td><strong>Error</strong></td><td class="mud-text-error">@c.ErrorMessage</td></tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudText Typo="Typo.h6">Configuration</MudText>
+                @if (c.Config.Any())
+                {
+                    <MudSimpleTable Dense="true" Class="mt-2">
+                        <thead><tr><th>Key</th><th>Value</th></tr></thead>
+                        <tbody>
+                            @foreach (var kv in c.Config)
+                            {
+                                <tr><td>@kv.Key</td><td>@kv.Value</td></tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Class="mt-2 mud-text-secondary">No configuration properties</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudPaper Elevation="1" Class="pa-4 mt-4">
+        <MudText Typo="Typo.h6" Class="mb-2">Actions</MudText>
+        <MudStack Row="true" Spacing="2">
+            <MudButton Variant="Variant.Outlined" Color="Color.Warning" OnClick="Pause" Disabled="@_isWorking">Pause</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" OnClick="Resume" Disabled="@_isWorking">Resume</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Info" OnClick="Restart" Disabled="@_isWorking">Restart</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="Delete" Disabled="@_isWorking">Delete</MudButton>
+        </MudStack>
+    </MudPaper>
+}
+else if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+}

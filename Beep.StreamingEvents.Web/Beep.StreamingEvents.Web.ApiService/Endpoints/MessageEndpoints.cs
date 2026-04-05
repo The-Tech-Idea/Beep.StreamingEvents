@@ -1,0 +1,42 @@
+using Beep.StreamingEvents.Web.Contracts.Constants;
+using TheTechIdea.Beep.StreamandEvents.Admin;
+using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
+
+namespace Beep.StreamingEvents.Web.ApiService.Endpoints;
+
+public static class MessageEndpoints
+{
+    public static IEndpointRouteBuilder MapMessageEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup(ApiRouteConstants.Messages).WithTags("Messages").WithOpenApi();
+
+        group.MapGet("/{topic}", async (
+            string topic,
+            IStreamingAdminService service,
+            int maxMessages = 50, long fromOffset = 0, string? key = null,
+            CancellationToken ct = default) =>
+        {
+            var filter = new MessageFilterViewModel
+            {
+                PageSize    = maxMessages,
+                FromOffset  = fromOffset,
+                KeyFilter   = key
+            };
+            var result = await service.GetMessagesAsync(topic, filter, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("GetMessages")
+        .WithSummary("Browse messages in a topic");
+
+        group.MapPost("/", async (
+            ProduceMessageViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.ProduceMessageAsync(vm, ct);
+            return result.IsSuccess ? Results.Accepted() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("ProduceMessage")
+        .WithSummary("Produce a test message to a topic");
+
+        return app;
+    }
+}

@@ -1,0 +1,129 @@
+@page "/tenants"
+@layout AdminLayout
+
+<PageTitle>Tenant Management</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h5">Tenant Management</MudText>
+    <MudSpacer />
+    <MudIconButton Icon="@Icons.Material.Filled.Refresh"
+                   Title="Refresh"
+                   OnClick="LoadTenantsAsync" />
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.Add"
+               OnClick="OpenCreate">Create Tenant</MudButton>
+</MudStack>
+
+@if (_error is { } err)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@err</MudAlert>
+}
+
+<MudPaper Class="pa-4 mb-4" Elevation="1">
+    <MudTextField @bind-Value="_searchTerm"
+                  Placeholder="Search by name or namespace…"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true"
+                  DebounceInterval="300"
+                  Clearable="true" />
+</MudPaper>
+
+<MudMessageBox @ref="_suspendBox" Title="Suspend tenant?"
+               CancelText="Cancel" YesText="Suspend">
+    <MessageContent>
+        Suspend <strong>@_actionTarget?.Name</strong>?
+        New messages will be rejected until the tenant is resumed.
+    </MessageContent>
+</MudMessageBox>
+
+<MudMessageBox @ref="_deleteBox" Title="Delete tenant?"
+               CancelText="Cancel" YesText="Delete">
+    <MessageContent>
+        Permanently delete tenant <strong>@_actionTarget?.Name</strong> and all its data?
+        This cannot be undone.
+    </MessageContent>
+</MudMessageBox>
+
+<MudTable T="TenantDto"
+          Items="@FilteredTenants"
+          Dense="true"
+          Hover="true"
+          Loading="@_isLoading"
+          LoadingProgressColor="Color.Primary">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Namespace</MudTh>
+        <MudTh>Topics</MudTh>
+        <MudTh>Throughput Used</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">
+            <MudLink Href="@($"/tenants/{context.TenantId}")" Typo="Typo.body2">@context.Name</MudLink>
+        </MudTd>
+        <MudTd DataLabel="Namespace">
+            <MudText Typo="Typo.caption" Style="font-family:monospace">@context.Namespace</MudText>
+        </MudTd>
+        <MudTd DataLabel="Topics">@context.AssignedTopicCount</MudTd>
+        <MudTd DataLabel="Throughput">
+            @if (context.QuotaBytesPerSec > 0)
+            {
+                var pct = (double)context.CurrentUsageBytesPerSec / context.QuotaBytesPerSec * 100;
+                <MudStack Row="false" Spacing="0" Style="min-width:120px">
+                    <MudProgressLinear Value="@((int)Math.Min(pct, 100))"
+                                       Color="@ThroughputColor(pct)"
+                                       Size="Size.Small"
+                                       Rounded="true" />
+                    <MudText Typo="Typo.caption">@FormatBytes(context.CurrentUsageBytesPerSec) / @FormatBytes(context.QuotaBytesPerSec)</MudText>
+                </MudStack>
+            }
+            else
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">No quota set</MudText>
+            }
+        </MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.IsActive)">
+                @(context.IsActive ? "Active" : "Suspended")
+            </MudChip>
+        </MudTd>
+        <MudTd>
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true">
+                <MudMenuItem Icon="@Icons.Material.Filled.Visibility"
+                             Href="@($"/tenants/{context.TenantId}")">View</MudMenuItem>
+                <MudMenuItem Icon="@Icons.Material.Filled.Edit"
+                             OnClick="@(() => OpenEdit(context))">Edit</MudMenuItem>
+                @if (context.IsActive)
+                {
+                    <MudMenuItem Icon="@Icons.Material.Filled.PauseCircle"
+                                 OnClick="@(() => PromptSuspend(context))">Suspend</MudMenuItem>
+                }
+                else
+                {
+                    <MudMenuItem Icon="@Icons.Material.Filled.PlayCircle"
+                                 OnClick="@(() => ResumeTenant(context))">Resume</MudMenuItem>
+                }
+                <MudDivider />
+                <MudMenuItem Icon="@Icons.Material.Filled.Delete"
+                             Style="color:var(--mud-palette-error)"
+                             OnClick="@(() => PromptDelete(context))">Delete</MudMenuItem>
+            </MudMenu>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+            <MudIcon Icon="@Icons.Material.Filled.Business" Color="Color.Secondary" Size="Size.Large" />
+            <MudText Typo="Typo.body1" Color="Color.Secondary">No tenants yet. Create your first tenant.</MudText>
+        </MudStack>
+    </NoRecordsContent>
+</MudTable>
+
+@* ── Inline dialogs ── *@
+@if (_showCreate || _editTenant is not null)
+{
+    <CreateTenantDialog EditingTenant="@_editTenant"
+                        OnClose="CloseCreateDialog" />
+}

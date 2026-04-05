@@ -1,0 +1,24 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.KvObjectStore
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_model.BucketName" Label="Bucket Name" Required="true"
+                          RequiredError="Bucket name is required" />
+            <MudNumericField @bind-Value="_model.DefaultChunkSizeBytes" Label="Default Chunk Size (bytes)" Min="1" />
+            <MudNumericField @bind-Value="_model.MaxObjectSizeBytes" Label="Max Object Size (bytes)" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="_isSaving">
+            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Create
+        </MudButton>
+    </DialogActions>
+</MudDialog>

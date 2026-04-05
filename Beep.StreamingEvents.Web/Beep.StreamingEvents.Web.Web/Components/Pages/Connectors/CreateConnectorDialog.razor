@@ -1,0 +1,26 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Connectors
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_vm.ConnectorName" Label="Connector Name" Required="true" RequiredError="Name is required" />
+            <MudTextField @bind-Value="_vm.ConnectorClass" Label="Connector Class" Required="true" RequiredError="Class is required" Class="mt-3" />
+            <MudTextField @bind-Value="_vm.Topic" Label="Topic" Required="true" RequiredError="Topic is required" Class="mt-3" />
+            <MudNumericField @bind-Value="_vm.TasksMax" Label="Max Tasks" Min="1" Max="64" Class="mt-3" />
+        </MudForm>
+
+        @if (_isSubmitting)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mt-3" />
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="@_isSubmitting">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@_isSubmitting">Deploy</MudButton>
+    </DialogActions>
+</MudDialog>

@@ -1,0 +1,1 @@
+{"TopicName":"analytics","PartitionCount":1,"Config":{"RetentionPeriod":"7.00:00:00","MaxSizeBytes":null,"MaxMessageCount":null,"IsCompacted":false,"ReplicationFactor":1,"CleanupMode":0,"HasRetentionPolicy":true},"CreatedAt":"2026-04-04T12:14:07.2417769Z"}

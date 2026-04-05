@@ -1,0 +1,78 @@
+@page "/functions/{Name}"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Functions
+
+<PageTitle>Function — @Name</PageTitle>
+
+<MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack"
+           Href="/functions" Class="mb-2">Back to Functions</MudButton>
+
+<MudText Typo="Typo.h4" Class="mb-4">@Name</MudText>
+
+@if (_isLoading)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_function is { } fn)
+{
+    <MudGrid>
+        <MudItem xs="12" md="6">
+            <MudSimpleTable Dense="true" Striped="true" Hover="true">
+                <thead><tr><MudTh>Property</MudTh><MudTh>Value</MudTh></tr></thead>
+                <tbody>
+                    <tr><td>Type</td><td>@fn.Type</td></tr>
+                    <tr><td>Status</td><td>@fn.Status</td></tr>
+                    <tr><td>Input Topic</td><td>@fn.InputTopic</td></tr>
+                    <tr><td>Output Topic</td><td>@fn.OutputTopic</td></tr>
+                    <tr><td>DLQ Topic</td><td>@(fn.DeadLetterTopic ?? "–")</td></tr>
+                    <tr><td>Parallelism</td><td>@fn.Parallelism</td></tr>
+                    <tr><td>Class</td><td>@(fn.ClassName ?? "–")</td></tr>
+                    <tr><td>Expression</td><td>@(fn.Expression ?? "–")</td></tr>
+                    <tr><td>Processed</td><td>@fn.MessagesProcessed.ToString("N0")</td></tr>
+                    <tr><td>Errors</td><td>@fn.ErrorCount.ToString("N0")</td></tr>
+                    <tr><td>Last Error</td><td>@(fn.LastError ?? "–")</td></tr>
+                    <tr><td>Deployed At</td><td>@fn.DeployedAt.ToString("g")</td></tr>
+                </tbody>
+            </MudSimpleTable>
+        </MudItem>
+
+        @if (fn.Properties.Count > 0)
+        {
+            <MudItem xs="12" md="6">
+                <MudText Typo="Typo.h6" Class="mb-2">Properties</MudText>
+                <MudSimpleTable Dense="true" Striped="true" Hover="true">
+                    <thead><tr><MudTh>Key</MudTh><MudTh>Value</MudTh></tr></thead>
+                    <tbody>
+                        @foreach (var kv in fn.Properties)
+                        {
+                            <tr><td>@kv.Key</td><td>@kv.Value</td></tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudItem>
+        }
+    </MudGrid>
+
+    <MudToolBar Dense="true" Class="mt-4">
+        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="() => Start(fn.Name)"
+                   Disabled="@_isWorking"
+                   StartIcon="@Icons.Material.Filled.PlayArrow" Class="mr-2">Start</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="() => Stop(fn.Name)"
+                   Disabled="@_isWorking"
+                   StartIcon="@Icons.Material.Filled.Stop" Class="mr-2">Stop</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="() => Pause(fn.Name)"
+                   Disabled="@_isWorking"
+                   StartIcon="@Icons.Material.Filled.Pause" Class="mr-2">Pause</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="() => Resume(fn.Name)"
+                   Disabled="@_isWorking"
+                   StartIcon="@Icons.Material.Filled.PlayArrow" Class="mr-2">Resume</MudButton>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="() => Delete(fn.Name)"
+                   Disabled="@_isWorking"
+                   StartIcon="@Icons.Material.Filled.Delete">Delete</MudButton>
+    </MudToolBar>
+}
+else if (!string.IsNullOrEmpty(_error))
+{
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+}

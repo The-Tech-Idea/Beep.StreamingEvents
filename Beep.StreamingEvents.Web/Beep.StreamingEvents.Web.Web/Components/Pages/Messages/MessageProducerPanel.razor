@@ -1,0 +1,64 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Messages
+
+<MudGrid>
+    <MudItem xs="12" sm="4">
+        <MudTextField @bind-Value="_model.Key"
+                      Label="Key (optional)"
+                      Clearable="true" />
+    </MudItem>
+    <MudItem xs="12" sm="2">
+        <MudNumericField T="int?"
+                         Label="Partition (optional)"
+                         @bind-Value="_model.PartitionId"
+                         Min="0"
+                         Clearable="true" />
+    </MudItem>
+    <MudItem xs="12">
+        <MudTextField @bind-Value="_model.Value"
+                      Label="Value"
+                      Lines="5"
+                      AutoGrow="true"
+                      Variant="Variant.Outlined" />
+    </MudItem>
+
+    @* ── Headers ── *@
+    <MudItem xs="12">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-1">
+            <MudText Typo="Typo.subtitle2">Headers</MudText>
+            <MudSpacer />
+            <MudButton Size="Size.Small"
+                       StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="AddHeader">Add Header</MudButton>
+        </MudStack>
+        @for (int i = 0; i < _headerRows.Count; i++)
+        {
+            var idx = i;
+            <MudGrid Class="mb-1">
+                <MudItem xs="5">
+                    <MudTextField @bind-Value="_headerRows[idx].Key"
+                                  Label="Name"
+                                  Dense="true" />
+                </MudItem>
+                <MudItem xs="5">
+                    <MudTextField @bind-Value="_headerRows[idx].Value"
+                                  Label="Value"
+                                  Dense="true" />
+                </MudItem>
+                <MudItem xs="2" Class="d-flex align-center">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                   Size="Size.Small"
+                                   Color="Color.Error"
+                                   OnClick="@(() => RemoveHeader(idx))" />
+                </MudItem>
+            </MudGrid>
+        }
+    </MudItem>
+
+    <MudItem xs="12" Class="d-flex justify-end">
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Send"
+                   Loading="@_isSending"
+                   OnClick="SendAsync">Send</MudButton>
+    </MudItem>
+</MudGrid>

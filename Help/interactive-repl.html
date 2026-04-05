@@ -1,0 +1,150 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive REPL - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Developer Tools</span><span>›</span>
+                    <span>Interactive REPL</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Interactive REPL</h1>
+                    <p class="page-subtitle">Explore topics, run ad-hoc queries, and automate operations with the built-in read-eval-print loop.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Launching the REPL</h2>
+                    <div class="code-example">
+                        <pre><code class="language-bash">beep-stream repl</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>REPL startup</h4>
+                        <pre><code class="language-bash">  Beep Streaming Platform v1.0  —  Interactive REPL
+  Connected to: localhost:5555 (leader)
+  Type .help for commands, .exit to quit.
+
+beep&gt; _</code></pre>
+                    </div>
+                    <p>You can connect to a remote node by passing the <code>--host</code> flag:</p>
+                    <div class="code-example">
+                        <pre><code class="language-bash">beep-stream repl --host node1.prod.example.com:5555</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Built-in REPL Commands</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>.help</code></td><td>Show command reference</td></tr>
+                            <tr><td><code>.history</code></td><td>Show recent command history</td></tr>
+                            <tr><td><code>.clear</code></td><td>Clear the terminal screen</td></tr>
+                            <tr><td><code>.exit</code></td><td>Exit the REPL</td></tr>
+                            <tr><td><code>.set VAR VALUE</code></td><td>Set a session variable</td></tr>
+                            <tr><td><code>.run &lt;script.beep&gt;</code></td><td>Execute a <code>.beep</code> script file</td></tr>
+                            <tr><td><code>.connect &lt;host:port&gt;</code></td><td>Reconnect to a different node</td></tr>
+                            <tr><td><code>.output &lt;file&gt;</code></td><td>Redirect output to a file</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Session Variables</h2>
+                    <p>Use <code>.set</code> to define variables that can be substituted in subsequent commands using <code>$VAR</code>:</p>
+                    <div class="code-example">
+                        <pre><code class="language-bash">beep&gt; .set TOPIC orders
+beep&gt; .set GROUP my-app
+
+beep&gt; topic describe $TOPIC
+beep&gt; group lag $GROUP --topic $TOPIC</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Tab Completion</h2>
+                    <p>Press <kbd>Tab</kbd> to auto-complete:</p>
+                    <ul>
+                        <li>Command names (<code>topic</code>, <code>group</code>, <code>produce</code>, …)</li>
+                        <li>Topic names (fetched live from the broker)</li>
+                        <li>Consumer group IDs</li>
+                        <li><code>.beep</code> script file names in the current directory</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>.beep Script Files</h2>
+                    <p>Script files use the same CLI syntax, one command per line. Lines starting with <code>#</code> are comments:</p>
+                    <div class="code-example">
+                        <h4>healthcheck.beep</h4>
+                        <pre><code class="language-bash"># Daily health check script
+health
+group lag order-processor --topic orders
+dlq list orders
+storage info</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Run the script</h4>
+                        <pre><code class="language-bash">beep&gt; .run ./scripts/healthcheck.beep
+
+# Or non-interactively from the shell
+beep-stream repl --run ./scripts/healthcheck.beep --non-interactive</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Piping &amp; Redirection</h2>
+                    <div class="code-example">
+                        <pre><code class="language-bash"># Redirect REPL output to a file
+beep&gt; .output ./reports/daily.txt
+beep&gt; topic list
+beep&gt; health
+beep&gt; .output off     # stop redirecting
+
+# From the shell — pipe REPL output
+echo "topic list" | beep-stream repl --non-interactive | grep orders</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="storage-providers.html"><i class="bi bi-arrow-left"></i> Storage Provider Reference</a>
+                    <a href="configuration-reference.html">Configuration Reference <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Schema
+@inject Beep.StreamingEvents.Web.Contracts.Services.IStreamingAdminClient AdminClient
+
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="200" />
+
+<MudPaper Style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:201;width:560px;max-height:90vh;overflow-y:auto"
+          Class="pa-6" Elevation="8">
+
+    <MudText Typo="Typo.h6" Class="mb-1">Check Compatibility</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-1">
+        Subject: <strong>@Schema.Subject</strong> — Current compatibility: 
+        <MudChip T="string" Size="Size.Small" Color="@CompatColor(Schema.Compatibility)">@Schema.Compatibility</MudChip>
+    </MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3">
+        Paste a candidate schema below to check if it is compatible with the current registered version.
+    </MudText>
+    <MudDivider Class="mb-4" />
+
+    <MudTextField @bind-Value="_candidateContent"
+                  Label="Candidate Schema (new version content)"
+                  Placeholder='{ "$schema": "...", "type": "object", ... }'
+                  Lines="8"
+                  Immediate="false"
+                  Style="font-family:monospace;font-size:13px"
+                  Class="mb-4" />
+
+    @if (_error is { } error)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">@error</MudAlert>
+    }
+
+    @if (_result is not null)
+    {
+        @if (_result.IsValid)
+        {
+            <MudAlert Severity="Severity.Success" Class="mb-3">
+                ✓ Compatible — this schema can be registered under the <strong>@Schema.Compatibility</strong> rule.
+            </MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">
+                ✗ Incompatible — the following issues were detected:
+                <MudList T="string" Dense="true" Class="mt-1">
+                    @foreach (var e in _result.Errors)
+                    {
+                        <MudListItem T="string" Icon="@Icons.Material.Filled.WarningAmber">@e</MudListItem>
+                    }
+                </MudList>
+            </MudAlert>
+        }
+    }
+
+    @if (_showDiff && !string.IsNullOrEmpty(_candidateContent))
+    {
+        <MudPaper Class="pa-3 mb-3" Elevation="0" Style="background-color:var(--mud-palette-background-grey)">
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Side-by-Side Comparison</MudText>
+            <SchemaDiffView Left="@Schema.Content"
+                            Right="@_candidateContent"
+                            LeftLabel="@($"Current v{Schema.Version}")"
+                            RightLabel="Candidate" />
+        </MudPaper>
+    }
+
+    <MudStack Row="true" Justify="Justify.SpaceBetween" Spacing="2">
+        <MudButton Variant="Variant.Outlined"
+                   StartIcon="@Icons.Material.Filled.Difference"
+                   OnClick="@(() => _showDiff = !_showDiff)"
+                   Disabled="@string.IsNullOrWhiteSpace(_candidateContent)">
+            @(_showDiff ? "Hide Diff" : "Show Diff")
+        </MudButton>
+
+        <MudStack Row="true" Spacing="2">
+            <MudButton Variant="Variant.Text"
+                       Disabled="@_busy"
+                       OnClick="@(_ => OnClose.InvokeAsync())">Close</MudButton>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Info"
+                       StartIcon="@Icons.Material.Filled.CompareArrows"
+                       OnClick="RunCheck"
+                       Disabled="@_busy">
+                @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                Check
+            </MudButton>
+        </MudStack>
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter] public SchemaDto Schema { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string _candidateContent = string.Empty;
+    private SchemaValidationResultDto? _result;
+    private string? _error;
+    private bool _busy;
+    private bool _showDiff;
+
+    private async Task RunCheck()
+    {
+        if (string.IsNullOrWhiteSpace(_candidateContent)) return;
+
+        _result = null;
+        _error = null;
+        _busy = true;
+
+        var vm = new TheTechIdea.Beep.StreamandEvents.Admin.Dtos.SchemaRegisterViewModel
+        {
+            Subject       = Schema.Subject,
+            Format        = Schema.Format,
+            SchemaDefinition       = _candidateContent,
+            Compatibility = Schema.Compatibility
+        };
+
+        try
+        {
+            var result = await AdminClient.ValidateSchemaAsync(vm);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _error = result.ErrorMessage ?? "Compatibility check failed.";
+                return;
+            }
+
+            _result = result.Value;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static MudBlazor.Color CompatColor(string compat) => compat.ToUpperInvariant() switch
+    {
+        "BACKWARD" => MudBlazor.Color.Info,
+        "FORWARD"  => MudBlazor.Color.Warning,
+        "FULL"     => MudBlazor.Color.Success,
+        _          => MudBlazor.Color.Default
+    };
+}

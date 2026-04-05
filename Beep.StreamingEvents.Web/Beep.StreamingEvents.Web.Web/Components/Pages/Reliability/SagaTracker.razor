@@ -1,0 +1,111 @@
+@page "/sagas"
+@layout AdminLayout
+@inherits FluxorComponent
+
+<PageTitle>Saga Tracker</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h5">Saga Tracker</MudText>
+    <MudSpacer />
+    <MudIconButton Icon="@Icons.Material.Filled.Refresh"
+                   Title="Refresh"
+                   OnClick="@(() => Dispatcher.Dispatch(new LoadSagasAction()))" />
+</MudStack>
+
+@if (_state.Value.Error is { } err)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@err</MudAlert>
+}
+
+<MudPaper Class="pa-4 mb-4" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+        <MudTextField @bind-Value="_searchTerm"
+                      Placeholder="Filter by saga type or ID…"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true"
+                      DebounceInterval="300"
+                      Clearable="true"
+                      Style="min-width:260px" />
+        <MudSelect T="string" @bind-Value="_statusFilter" Label="Status" Style="min-width:160px">
+            <MudSelectItem Value="@string.Empty">All</MudSelectItem>
+            <MudSelectItem Value="@("Running")">Running</MudSelectItem>
+            <MudSelectItem Value="@("Completed")">Completed</MudSelectItem>
+            <MudSelectItem Value="@("Failed")">Failed</MudSelectItem>
+            <MudSelectItem Value="@("Compensating")">Compensating</MudSelectItem>
+        </MudSelect>
+    </MudStack>
+</MudPaper>
+
+<MudMessageBox @ref="_compensateBox" Title="Compensate Saga?"
+               CancelText="Cancel" YesText="Compensate">
+    <MessageContent>
+        This will trigger compensation for saga <strong>@_compensateSaga?.SagaId</strong>.
+        This action cannot be undone. Continue?
+    </MessageContent>
+</MudMessageBox>
+
+<MudTable T="SagaInstanceDto"
+          Items="@FilteredSagas"
+          Dense="true"
+          Hover="true"
+          Loading="@_state.Value.IsLoadingSagas"
+          LoadingProgressColor="Color.Primary">
+    <HeaderContent>
+        <MudTh>Saga Type</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Current Step</MudTh>
+        <MudTh>Started</MudTh>
+        <MudTh>Duration</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Type">
+            <MudTooltip Text="@context.SagaId">
+                <MudText Typo="Typo.body2">@context.SagaType</MudText>
+            </MudTooltip>
+        </MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Step">@context.CurrentStep</MudTd>
+        <MudTd DataLabel="Started">@context.StartedAt.ToLocalTime().ToString("g")</MudTd>
+        <MudTd DataLabel="Duration">@FormatDuration(context)</MudTd>
+        <MudTd>
+            <MudStack Row="true" Spacing="1">
+                @if (context.Status is "Failed" or "Running")
+                {
+                    <MudButton Size="Size.Small"
+                               Variant="Variant.Outlined"
+                               Color="Color.Warning"
+                               OnClick="@(() => PromptCompensate(context))">Compensate</MudButton>
+                }
+                <MudIconButton Icon="@(IsExpanded(context.SagaId) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                               Size="Size.Small"
+                               OnClick="@(() => ToggleSaga(context.SagaId))" />
+            </MudStack>
+        </MudTd>
+    </RowTemplate>
+    <ChildRowContent>
+        @if (IsExpanded(context.SagaId))
+        {
+            <MudTr>
+                <MudTd ColSpan="6" Style="padding:0">
+                    <MudPaper Class="pa-4 mx-3 mb-2" Elevation="0"
+                              Style="background-color:var(--mud-palette-background-grey)">
+                        @if (!string.IsNullOrEmpty(context.FailureReason))
+                        {
+                            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@context.FailureReason</MudAlert>
+                        }
+                        <SagaStepTimeline Steps="@context.Steps" />
+                    </MudPaper>
+                </MudTd>
+            </MudTr>
+        }
+    </ChildRowContent>
+    <NoRecordsContent>
+        <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+            <MudText Typo="Typo.body1" Color="Color.Secondary">No saga instances found.</MudText>
+        </MudStack>
+    </NoRecordsContent>
+</MudTable>

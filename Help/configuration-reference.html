@@ -1,0 +1,174 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configuration Reference - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Developer Tools</span><span>›</span>
+                    <span>Configuration Reference</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Configuration Reference</h1>
+                    <p class="page-subtitle">Configuration surfaces, host source precedence, normalization, and runtime validation behavior.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Configuration Surfaces</h2>
+                    <p>The codebase currently uses three configuration layers. They are related, but they do not own the same responsibilities.</p>
+                    <table>
+                        <thead><tr><th>Layer</th><th>Purpose</th><th>Primary Types</th></tr></thead>
+                        <tbody>
+                            <tr><td>Authoring</td><td>Create or import operator-facing config and compose files.</td><td><code>WizardState</code>, <code>WizardPresets</code>, <code>TopologyFileReader</code>, <code>NodeConfigWriter</code>, <code>DockerComposeWriter</code></td></tr>
+                            <tr><td>Host</td><td>Load <code>beep-node.json</code>, environment variables, and CLI values into <code>IConfiguration</code>.</td><td><code>PlatformHost</code>, demo node host, config editing commands</td></tr>
+                            <tr><td>Engine</td><td>Normalize host keys into shared runtime keys and build the runtime.</td><td><code>BeepStreamHostConfiguration</code>, <code>BeepStreamConfigFile</code>, <code>BeepStreamingOptions</code>, <code>BeepStreamRuntimeFactory</code></td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Responsibility Matrix</h2>
+                    <table>
+                        <thead><tr><th>Layer</th><th>Input Shape</th><th>Defaults Owner</th><th>Validation Behavior</th><th>Main Consumers</th></tr></thead>
+                        <tbody>
+                            <tr><td>Wizard and presets</td><td>Interactive prompts or preset values mapped into <code>WizardState</code></td><td><code>WizardState</code> properties and preset definitions</td><td>Prompt-level constraints only</td><td><code>InitCommand</code>, <code>NodeConfigWriter</code>, <code>DockerComposeWriter</code></td></tr>
+                            <tr><td>Topology import</td><td>YAML or JSON topology mapped into <code>WizardState</code></td><td><code>TopologyFileReader.ToState(...)</code></td><td>File-not-found, unsupported extension, and parse failures throw</td><td><code>InitCommand --from</code></td></tr>
+                            <tr><td>Connection testing</td><td>Provider name plus connection string</td><td>None</td><td>Resolves a storage provider and probes <code>ListTopicsAsync</code></td><td><code>WizardRunner</code></td></tr>
+                            <tr><td>Host cascade</td><td><code>beep-node.json</code>, <code>BEEP_*</code>, and CLI values</td><td>Host fallbacks such as generated node id</td><td>No unified schema pass before normalization</td><td>Console host, demo node, authoring commands</td></tr>
+                            <tr><td>Host normalization</td><td>Key lookup delegate mapped into engine keys</td><td><code>BeepStreamHostConfiguration</code> sets <code>storage.provider</code> to <code>memory</code> by default</td><td>Null accessor guard only</td><td><code>PlatformHost</code>, web and demo hosts</td></tr>
+                            <tr><td>Engine config</td><td>Kafka-style <code>.properties</code> or an in-memory property map</td><td><code>BeepStreamConfigFile</code> typed getters and projections</td><td>Malformed <code>key=value</code> lines throw; missing keys usually fall back</td><td><code>BeepStreaming.CreateFromConfig</code>, <code>BeepStreamRuntimeFactory</code>, storage utilities</td></tr>
+                            <tr><td>Provider resolution</td><td>Provider names plus optional concrete services</td><td><code>NormalizeProviderName()</code> and <code>BeepStreamRuntimeFactory</code></td><td>Unknown providers throw; planned-but-missing providers throw</td><td>Runtime bootstrap, hot migration helpers, connection testing</td></tr>
+                            <tr><td>Advisory validation</td><td>JSON-serialized <code>BeepStreamingOptions</code></td><td>Built-in and custom <code>IConfigRule</code> rules</td><td>Returns diagnostics; does not gate startup</td><td>Admin API, examples, tooling</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Host Source Precedence</h2>
+                    <p><code>PlatformHost</code> uses a last-wins cascade:</p>
+                    <ol class="steps">
+                        <li><code>./beep-node.json</code></li>
+                        <li><code>~/.beep/beep-node.json</code></li>
+                        <li><code>/etc/beep/beep-node.json</code></li>
+                        <li><code>BEEP_*</code> environment variables</li>
+                        <li>command-line arguments</li>
+                    </ol>
+                    <p>The demo node host uses a smaller variant: <code>BEEP_configFile</code> or <code>beep-node.json</code>, then <code>BEEP_*</code>.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Host-Side beep-node.json Example</h2>
+                    <p><code>NodeConfigWriter</code> emits host-facing JSON. That JSON is later normalized into shared engine keys by <code>BeepStreamHostConfiguration</code>.</p>
+                    <div class="code-example">
+                        <pre><code class="language-json">{
+  "nodeId": "dev-node-01",
+  "displayName": "Dev Node",
+  "role": "ControllerBroker",
+  "storageProvider": "sqlite",
+  "storage": {
+    "sqlite": {
+      "connectionString": "Data Source=./beep-data/dev.db"
+    }
+  },
+  "topics": [
+    {
+      "name": "events.in",
+      "partitions": 1,
+      "retentionDays": 7
+    },
+    {
+      "name": "dead.letters",
+      "partitions": 1,
+      "retentionDays": 30
+    }
+  ],
+  "cluster": {
+    "enabled": false,
+    "seeds": [],
+    "replicationFactor": 1
+  },
+  "http": {
+    "enabled": true,
+    "port": 9090,
+    "health": true
+  }
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Environment Variable Overrides</h2>
+                    <p>Environment variables target the host-facing key space first. Nested host keys use double underscores (<code>__</code>) as separators, then <code>BeepStreamHostConfiguration</code> maps those values into engine keys.</p>
+                    <table>
+                        <thead><tr><th>Environment Variable</th><th>Host Key</th><th>Engine Key After Normalization</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>BEEP_nodeId</code></td><td><code>nodeId</code></td><td><code>node.id</code></td></tr>
+                            <tr><td><code>BEEP_role</code></td><td><code>role</code></td><td><code>node.role</code></td></tr>
+                            <tr><td><code>BEEP_storageProvider</code></td><td><code>storageProvider</code></td><td><code>storage.provider</code></td></tr>
+                            <tr><td><code>BEEP_storage__sqlite__connectionString</code></td><td><code>storage:sqlite:connectionString</code></td><td><code>storage.sqlite.connection.string</code></td></tr>
+                            <tr><td><code>BEEP_tier__enabled</code></td><td><code>tier:enabled</code></td><td><code>tier.enabled</code></td></tr>
+                            <tr><td><code>BEEP_http__port</code></td><td><code>http:port</code></td><td>host-only, not forwarded into shared runtime bootstrap</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Validation And Defaults</h2>
+                    <table>
+                        <thead><tr><th>Concern</th><th>Current Behavior</th></tr></thead>
+                        <tbody>
+                            <tr><td>Malformed <code>.properties</code> input</td><td><code>BeepStreamConfigFile.Parse(...)</code> throws <code>FormatException</code> when a non-comment line is not <code>key=value</code>.</td></tr>
+                            <tr><td>Missing host keys</td><td>Usually tolerated. Missing values are forwarded only if present, then later defaults apply.</td></tr>
+                            <tr><td>Missing storage provider</td><td><code>BeepStreamHostConfiguration</code> defaults <code>storage.provider</code> to <code>memory</code>.</td></tr>
+                            <tr><td>Missing runtime services</td><td><code>BeepStreamRuntimeFactory</code> injects in-memory serializer, schema, idempotency, DLQ, outbox, leader election, payload store, and storage provider fallbacks.</td></tr>
+                            <tr><td>Unknown provider name</td><td><code>BeepStreaming.ValidateProviderName(...)</code> throws <code>ArgumentException</code>.</td></tr>
+                            <tr><td>Planned but unavailable provider</td><td><code>BeepStreaming.ValidateProviderName(...)</code> throws <code>NotSupportedException</code> with the missing package guidance.</td></tr>
+                            <tr><td>Connection validation</td><td><code>ConnectionTester</code> is opt-in and used by the wizard before files are written.</td></tr>
+                            <tr><td>Admin-side validation</td><td><code>ConfigValidator</code> returns diagnostics for JSON <code>BeepStreamingOptions</code>; it is advisory and not a startup gate.</td></tr>
+                        </tbody>
+                    </table>
+                    <p><strong>Boundary:</strong> <code>Config/</code> owns authoring utilities and advisory validation. Shared runtime bootstrap remains owned by <code>BeepStreamHostConfiguration</code>, <code>BeepStreamConfigFile</code>, <code>BeepStreamingOptions</code>, and <code>BeepStreamRuntimeFactory</code>.</p>
+                </section>
+
+                <div class="nav-links">
+                    <a href="interactive-repl.html"><i class="bi bi-arrow-left"></i> Interactive REPL</a>
+                    <a href="packaging-distribution.html">Packaging &amp; Distribution <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

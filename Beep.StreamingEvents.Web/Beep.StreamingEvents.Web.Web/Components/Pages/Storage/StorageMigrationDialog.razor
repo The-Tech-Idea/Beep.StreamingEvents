@@ -1,0 +1,71 @@
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="9" />
+<MudPaper Class="pa-6" Style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;min-width:520px;" Elevation="8">
+    <MudText Typo="Typo.h6" Class="mb-4">Live Storage Migration</MudText>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="6">
+            <MudSelect T="string" Label="Source Provider" @bind-Value="_model.SourceProviderName" Margin="Margin.Dense">
+                @foreach (var p in Providers)
+                {
+                    <MudSelectItem Value="@p.ProviderId">@p.ProviderName</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6">
+            <MudSelect T="string" Label="Target Provider" @bind-Value="_model.TargetProviderName" Margin="Margin.Dense">
+                @foreach (var p in Providers.Where(p => p.ProviderId != _model.SourceProviderName))
+                {
+                    <MudSelectItem Value="@p.ProviderId">@p.ProviderName</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6">
+            <MudSelect T="string" Label="Strategy" @bind-Value="_model.Strategy" Margin="Margin.Dense">
+                <MudSelectItem Value="@("CopyThenSwitch")">Copy Then Switch</MudSelectItem>
+                <MudSelectItem Value="@("ShadowWrite")">Shadow Write (dual-write)</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6">
+            <MudCheckBox @bind-Value="_model.DryRun" Label="Dry-run preview (no data moved)" />
+        </MudItem>
+    </MudGrid>
+
+    @if (_migrationStarted && _migrationProgress is not null)
+    {
+        <MudDivider Class="my-4" />
+        <MudText Typo="Typo.subtitle2">Migration Progress</MudText>
+        <MudProgressLinear Value="_migrationProgress.ProgressPercent" Color="Color.Primary" Striped="true" Class="my-2" />
+        <MudText Typo="Typo.body2">Status: @_migrationProgress.Status</MudText>
+        @if (!string.IsNullOrEmpty(_migrationProgress.CurrentTopic))
+        {
+            <MudText Typo="Typo.body2">Processing: @_migrationProgress.CurrentTopic / partition @_migrationProgress.CurrentPartition</MudText>
+        }
+    }
+
+    <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-4">
+        <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_isBusy">Cancel</MudButton>
+        @if (!_migrationStarted)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Secondary"
+                       OnClick="StartMigration"
+                       Disabled="@(!CanStart || _isBusy)">
+                @if (_isBusy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                Start Migration
+            </MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="AbortMigration" Disabled="_isBusy">
+                @if (_isBusy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                Abort
+            </MudButton>
+        }
+    </MudStack>
+</MudPaper>

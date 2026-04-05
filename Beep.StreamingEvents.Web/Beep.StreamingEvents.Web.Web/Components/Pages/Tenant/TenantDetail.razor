@@ -1,0 +1,120 @@
+@page "/tenants/{TenantId}"
+@layout AdminLayout
+
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+
+<PageTitle>Tenant — @(Tenant?.Name ?? TenantId)</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="pa-0 mb-4" />
+
+@if (_isLoading && Tenant is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+}
+else if (Tenant is null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">@(_error ?? $"Tenant '{TenantId}' not found.")</MudAlert>
+    <MudButton Href="/tenants" StartIcon="@Icons.Material.Filled.ArrowBack" Variant="Variant.Text">
+        Back to Tenants
+    </MudButton>
+}
+else
+{
+    <!-- Header -->
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+        <MudAvatar Color="MudBlazor.Color.Primary" Size="Size.Large">
+            @Tenant.Name[0]
+        </MudAvatar>
+        <MudStack Spacing="0">
+            <MudText Typo="Typo.h5">@Tenant.Name</MudText>
+            <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">
+                Namespace: @Tenant.Namespace
+            </MudText>
+        </MudStack>
+        <MudSpacer />
+        <MudChip T="string" Color="@StatusColor(Tenant.IsActive)" Size="Size.Medium">
+            @(Tenant.IsActive ? "Active" : "Suspended")
+        </MudChip>
+        <MudButton Variant="Variant.Outlined"
+                   StartIcon="@Icons.Material.Filled.Edit"
+                   Color="MudBlazor.Color.Primary"
+                   OnClick="OpenEdit">
+            Edit
+        </MudButton>
+    </MudStack>
+
+    <!-- Stats row -->
+    <MudGrid Class="mb-4">
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.overline" Color="MudBlazor.Color.Secondary">Topics</MudText>
+                <MudText Typo="Typo.h4">@Tenant.AssignedTopicCount</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.overline" Color="MudBlazor.Color.Secondary">Quota</MudText>
+                <MudText Typo="Typo.h6">@FormatBytes(Tenant.QuotaBytesPerSec)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.overline" Color="MudBlazor.Color.Secondary">Current Usage</MudText>
+                <MudText Typo="Typo.h6">@FormatBytes(Tenant.CurrentUsageBytesPerSec)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="1">
+                <MudText Typo="Typo.overline" Color="MudBlazor.Color.Secondary">Throughput Used</MudText>
+                @{
+                    var pct = Tenant.QuotaBytesPerSec > 0
+                        ? (double)Tenant.CurrentUsageBytesPerSec / Tenant.QuotaBytesPerSec * 100
+                        : 0;
+                }
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                    <MudProgressLinear Value="@pct" Color="@ThroughputColor(pct)" Class="flex-grow-1" />
+                    <MudText Typo="Typo.body2">@($"{pct:F0}%")</MudText>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <!-- Tabs -->
+    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
+        <MudTabPanel Text="Quotas" Icon="@Icons.Material.Filled.Speed">
+            <TenantQuotaEditor Tenant="@Tenant" />
+        </MudTabPanel>
+        <MudTabPanel Text="Topics" Icon="@Icons.Material.Filled.Topic">
+            <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">
+                Topic management for this tenant is available on the Topics page.
+            </MudText>
+            <MudButton Href="/topics" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.OpenInNew" Class="mt-2">
+                Go to Topics
+            </MudButton>
+        </MudTabPanel>
+        <MudTabPanel Text="Info" Icon="@Icons.Material.Filled.Info">
+            <MudSimpleTable Bordered="false" Dense="true" Class="mt-2">
+                <thead>
+                    <tr>
+                        <th>Property</th>
+                        <th>Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td>Tenant ID</td><td>@Tenant.TenantId</td></tr>
+                    <tr><td>Name</td><td>@Tenant.Name</td></tr>
+                    <tr><td>Namespace</td><td>@Tenant.Namespace</td></tr>
+                    <tr><td>Active</td><td>@Tenant.IsActive</td></tr>
+                    <tr><td>Assigned Topics</td><td>@Tenant.AssignedTopicCount</td></tr>
+                    <tr><td>Quota</td><td>@FormatBytes(Tenant.QuotaBytesPerSec)</td></tr>
+                    <tr><td>Current Usage</td><td>@FormatBytes(Tenant.CurrentUsageBytesPerSec)</td></tr>
+                </tbody>
+            </MudSimpleTable>
+        </MudTabPanel>
+    </MudTabs>
+
+    @if (_showEdit)
+    {
+        <CreateTenantDialog EditingTenant="@Tenant" OnClose="CloseEdit" />
+    }
+}

@@ -1,0 +1,81 @@
+@using TheTechIdea.Beep.StreamandEvents.Admin.Security
+
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="1200" />
+<MudPaper Class="pa-6 mx-auto mt-16" Elevation="8"
+          Style="position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:1300;width:calc(100% - 32px);max-width:520px;overflow-y:auto;max-height:calc(100vh - 96px)">
+
+    @if (_generatedKey is not null)
+    {
+        <MudText Typo="Typo.h6" Class="mb-4">API Key Generated</MudText>
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            Copy this key now. It will not be shown again.
+        </MudAlert>
+        <MudTextField Label="Your API Key"
+                      Value="@_generatedKey"
+                      ReadOnly="true"
+                      FullWidth="true"
+                      Variant="Variant.Outlined"
+                      Style="font-family:monospace"
+                      Adornment="Adornment.End"
+                      AdornmentIcon="@Icons.Material.Filled.ContentCopy"
+                      OnAdornmentClick="CopyKey" />
+        <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-4">
+            <MudButton Variant="Variant.Filled" Color="MudBlazor.Color.Primary" OnClick="Done">Done</MudButton>
+        </MudStack>
+    }
+    else
+    {
+        <MudText Typo="Typo.h6" Class="mb-4">Generate API Key</MudText>
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+        }
+
+        <MudForm @ref="_form" @bind-IsValid="_isValid">
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudTextField Label="Description"
+                                  @bind-Value="_model.Description"
+                                  Required="true"
+                                  RequiredError="Description is required."
+                                  Disabled="_isSaving" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.body2" Class="mb-2">Scopes</MudText>
+                    @foreach (var scope in _availableScopes)
+                    {
+                        <MudCheckBox T="bool"
+                                     Label="@scope"
+                                     Value="@_model.Scopes.Contains(scope)"
+                                     ValueChanged="@(v => ToggleScope(scope, v))"
+                                     Disabled="_isSaving" />
+                    }
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField Label="Tenant Scope (leave blank for all)"
+                                  @bind-Value="_model.TenantScope"
+                                  Disabled="_isSaving" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker Label="Expires At (optional)"
+                                   Date="_model.ExpiresAt?.DateTime"
+                                   DateChanged="@(d => _model.ExpiresAt = d.HasValue ? new DateTimeOffset(d.Value) : null)"
+                                   Disabled="_isSaving"
+                                   Clearable="true" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+
+        <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-4" Spacing="2">
+            <MudButton OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+            <MudButton Variant="Variant.Filled"
+                       Color="MudBlazor.Color.Primary"
+                       OnClick="Submit"
+                       Disabled="_isSaving || !_isValid">
+                @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                Generate
+            </MudButton>
+        </MudStack>
+    }
+</MudPaper>

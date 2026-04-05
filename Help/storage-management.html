@@ -1,0 +1,146 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Storage Management - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Storage</span><span>›</span>
+                    <span>Storage Management</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Storage Management</h1>
+                    <p class="page-subtitle">Switch storage providers, perform live migrations, and backup and restore message data with zero message loss.</p>
+                </div>
+
+                <section class="section">
+                    <h2>IStorageProvider Abstraction</h2>
+                    <p>All storage backends implement a single <code>IStorageProvider</code> interface. The broker does not know which concrete provider is in use — you can switch providers without changing application code.</p>
+                    <p>See <a href="storage-providers.html">Storage Provider Reference</a> for per-provider configuration and comparison.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Command Reference</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>storage info</code></td><td>Show current provider, size, and usage stats</td></tr>
+                            <tr><td><code>storage list</code></td><td>List available registered providers</td></tr>
+                            <tr><td><code>storage switch --provider &lt;name&gt;</code></td><td>Switch to a different storage provider</td></tr>
+                            <tr><td><code>storage migrate --from &lt;a&gt; --to &lt;b&gt;</code></td><td>Live-migrate data between two providers</td></tr>
+                            <tr><td><code>storage backup --output-dir &lt;dir&gt;</code></td><td>Back up all topic data to a directory</td></tr>
+                            <tr><td><code>storage restore --input-dir &lt;dir&gt;</code></td><td>Restore from a backup directory</td></tr>
+                            <tr><td><code>storage compact</code></td><td>Trigger compaction / vacuum on the current provider</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Switching Providers</h2>
+                    <div class="warning">
+                        <strong>Warning:</strong> Switching providers on a running node requires a restart. Drain the node (<code>node stop --graceful</code>) before switching to avoid message loss.
+                    </div>
+                    <div class="code-example">
+                        <pre><code class="language-bash"># 1 – Stop gracefully (finish in-flight writes)
+beep-stream node stop --graceful
+
+# 2 – Switch provider
+beep-stream storage switch --provider postgresql
+
+# 3 – Restart the node
+beep-stream node start</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Live Migration</h2>
+                    <p>Migrate data to a new provider without downtime using the read-old/write-new strategy:</p>
+                    <ol class="steps">
+                        <li><strong>Start migration</strong> — broker reads from the old provider, writes to the new provider in parallel.</li>
+                        <li><strong>Catch-up phase</strong> — historical data is copied in the background.</li>
+                        <li><strong>Verify</strong> — run <code>--verify</code> to confirm message counts match.</li>
+                        <li><strong>Cutover</strong> — broker switches fully to the new provider and stops writing to the old one.</li>
+                    </ol>
+                    <div class="code-example">
+                        <pre><code class="language-bash">beep-stream storage migrate \
+  --from sqlite \
+  --to postgresql \
+  --verify \
+  --cutover-at-percent 100</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Backup &amp; Restore</h2>
+                    <div class="code-example">
+                        <h4>Backup</h4>
+                        <pre><code class="language-bash">beep-stream storage backup \
+  --output-dir /backups/beep-2025-06-01 \
+  --compress</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Restore</h4>
+                        <pre><code class="language-bash">beep-stream storage restore \
+  --input-dir /backups/beep-2025-06-01</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Storage Info Output</h2>
+                    <div class="code-example">
+                        <pre><code class="language-json">{
+  "provider": "sqlite",
+  "version": "3.45.0",
+  "dataPath": "/var/beep/data/beep.db",
+  "totalSizeBytes": 49283072,
+  "topicCount": 12,
+  "totalMessages": 1482930,
+  "oldestMessageAt": "2025-05-01T00:00:00Z",
+  "walEnabled": true,
+  "lastCompactedAt": "2025-05-31T03:00:00Z"
+}</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="health-metrics.html"><i class="bi bi-arrow-left"></i> Health &amp; Metrics</a>
+                    <a href="storage-providers.html">Storage Provider Reference <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

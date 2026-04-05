@@ -1,0 +1,102 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+
+<MudThemeProvider Theme="_theme" IsDarkMode="_darkMode" />
+<MudPopoverProvider />
+<MudDialogProvider FullWidth="true" MaxWidth="MaxWidth.Small" />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="2" Color="Color.Surface" Dense="true">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu"
+                       Edge="Edge.Start"
+                       OnClick="@ToggleDrawer"
+                       aria-label="Toggle navigation menu" />
+
+        @* ── Brand ─────────────────────────────────────────────────────── *@
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="ml-2 mr-4">
+            <MudIcon Icon="@Icons.Material.Filled.Stream" Color="Color.Primary" Size="Size.Medium" />
+            <MudText Typo="Typo.subtitle1" Style="font-weight:700;letter-spacing:.03em">
+                @UiConstants.AppName
+            </MudText>
+        </MudStack>
+
+        @* ── Cluster selector / health ────────────────────────────────── *@
+        <div class="beep-appbar-cluster mud-text-secondary">
+            <span class="beep-status-dot @ClusterHealthDot"></span>
+            <span class="beep-mono" style="font-size:.78rem">@_clusterName</span>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                     Color="@ClusterHealthColor" Style="height:18px;font-size:.66rem">
+                @_clusterHealth
+            </MudChip>
+        </div>
+
+        @* ── Environment badge ───────────────────────────────────────── *@
+        <MudChip T="string" Size="Size.Small" Color="@EnvColor" Variant="Variant.Filled"
+                 Class="ml-3" Style="height:20px;font-size:.66rem;font-weight:700">
+            @_environment
+        </MudChip>
+
+        <MudSpacer />
+
+        @* ── Active alerts bell ──────────────────────────────────────── *@
+        <div class="beep-alert-bell-badge mr-1">
+            <MudIconButton Icon="@Icons.Material.Filled.Notifications"
+                           Color="@(_activeAlerts > 0 ? Color.Warning : Color.Default)"
+                           Size="Size.Small"
+                           aria-label="@(_activeAlerts > 0 ? $"{_activeAlerts} active alerts" : "No alerts")" />
+            @if (_activeAlerts > 0)
+            {
+                <span class="badge-dot"></span>
+            }
+        </div>
+
+        @* ── SignalR / version / dark mode ──────────────────────────── *@
+        <SignalRStatusBadge />
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mx-2 beep-mono">
+            v@(UiConstants.AppVersion)
+        </MudText>
+        <MudIconButton Icon="@(_darkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                       OnClick="@ToggleDarkMode"
+                       aria-label="Toggle dark mode" />
+
+        @* ── Admin user menu ─────────────────────────────────────────── *@
+        @if (_adminDisplayName is not null)
+        {
+            <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
+                <ActivatorContent>
+                    <MudButton EndIcon="@Icons.Material.Filled.ArrowDropDown"
+                               Variant="Variant.Text" Size="Size.Small" Class="ml-1">
+                        @_adminDisplayName
+                    </MudButton>
+                </ActivatorContent>
+                <ChildContent>
+                    <MudMenuItem Icon="@Icons.Material.Filled.Logout"
+                                 Href="/admin/logout" ForceLoad="false">Sign out</MudMenuItem>
+                </ChildContent>
+            </MudMenu>
+        }
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen"
+               Elevation="2"
+               Variant="DrawerVariant.Responsive">
+        <MudDrawerHeader Class="pa-0">
+            <div class="beep-drawer-logo">
+                <MudIcon Icon="@Icons.Material.Filled.Hub" Color="Color.Primary" Size="Size.Medium" />
+                <MudStack Spacing="0">
+                    <span class="logo-text" style="font-size:.85rem;font-weight:700">Streaming Admin</span>
+                    <span class="logo-sub beep-mono" style="font-size:.70rem;opacity:.55">@_clusterName</span>
+                </MudStack>
+            </div>
+        </MudDrawerHeader>
+        <MudDivider />
+        <NavMenu />
+    </MudDrawer>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="pt-4 pb-8">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>

@@ -1,0 +1,24 @@
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+
+<MudPaper Elevation="1" Class="pa-4">
+    <MudText Typo="Typo.subtitle1" Class="mb-3">Partition Throughput</MudText>
+    @if (!Partitions.Any())
+    {
+        <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">No partition data.</MudText>
+    }
+    else
+    {
+        @foreach (var topicGroup in _grouped)
+        {
+            <MudText Typo="Typo.caption" Class="mb-1 mt-2">@topicGroup.Key</MudText>
+            <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">
+                @foreach (var p in topicGroup.Value)
+                {
+                    <MudTooltip Text="@($"{p.Name}: {p.Value:F0} {p.Unit}")">
+                        <div style="width:24px;height:24px;border-radius:3px;background-color:@GetCellColor(p.Value, _maxValue);" />
+                    </MudTooltip>
+                }
+            </div>
+        }
+    }
+</MudPaper>

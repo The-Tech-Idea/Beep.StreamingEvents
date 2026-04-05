@@ -1,0 +1,42 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Reliability
+
+@if (Entry is null) { return; }
+
+<MudPaper Class="pa-4 mx-3 mb-2" Elevation="0" Style="background-color:var(--mud-palette-background-grey)">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6">
+            <MudText Typo="Typo.overline" Color="Color.Secondary">Original Position</MudText>
+            <MudText Typo="Typo.body2">
+                Topic: <strong>@Entry.Topic</strong> &nbsp;
+                Partition: <strong>@Entry.OriginalPartition</strong> &nbsp;
+                Offset: <strong>@Entry.OriginalOffset</strong>
+            </MudText>
+        </MudItem>
+
+        <MudItem xs="12" sm="6">
+            <MudText Typo="Typo.overline" Color="Color.Secondary">Timestamps</MudText>
+            <MudText Typo="Typo.body2">Enqueued: @Entry.EnqueuedAt.ToLocalTime().ToString("g")</MudText>
+            @if (Entry.LastAttemptAt.HasValue)
+            {
+                <MudText Typo="Typo.body2">Last attempt: @Entry.LastAttemptAt.Value.ToLocalTime().ToString("g")</MudText>
+            }
+        </MudItem>
+
+        <MudItem xs="12">
+            <MudText Typo="Typo.overline" Color="Color.Secondary">Error</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Error">@Entry.ErrorMessage</MudText>
+        </MudItem>
+
+        @if (!string.IsNullOrWhiteSpace(Entry.Payload))
+        {
+            <MudItem xs="12">
+                <MudText Typo="Typo.overline" Color="Color.Secondary">Payload</MudText>
+                <MessageValueViewer Value="@Entry.Payload" Encoding="json" />
+            </MudItem>
+        }
+    </MudGrid>
+</MudPaper>
+
+@code {
+    [Parameter] public DlqEntryDto? Entry { get; set; }
+}

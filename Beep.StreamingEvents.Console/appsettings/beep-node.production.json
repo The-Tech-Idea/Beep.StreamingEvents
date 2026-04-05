@@ -1,0 +1,20 @@
+{
+  "nodeId": "node-prod-01",
+  "role": "ControllerBroker",
+  "storageProvider": "postgres",
+  "storage": {
+    "postgres": {
+      "connectionString": "Host=db;Database=beep;Username=beep;Password=${BEEP_DB_PASSWORD}"
+    }
+  },
+  "cluster": {
+    "enabled": true,
+    "seeds": ["node-prod-01", "node-prod-02", "node-prod-03"],
+    "replicationFactor": 2
+  },
+  "topics": [],
+  "http": {
+    "enabled": true,
+    "port": 9090
+  }
+}

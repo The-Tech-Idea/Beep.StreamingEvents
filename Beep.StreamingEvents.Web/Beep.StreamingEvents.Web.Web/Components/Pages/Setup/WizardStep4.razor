@@ -1,0 +1,67 @@
+@layout SetupLayout
+@page "/admin/setup/step4"
+@using Beep.StreamingEvents.Web.Contracts.Admin
+@inject AdminSetupHttpClient SetupClient
+@inject NavigationManager Nav
+
+<MudText Typo="Typo.h5" Class="mb-4">Step 4 — Review &amp; Finish</MudText>
+
+@if (_summary is not null)
+{
+    <MudSimpleTable Dense="true" Class="mb-4">
+        <tbody>
+            <tr><td><strong>Storage</strong></td><td>@_summary.DbProvider</td></tr>
+            <tr><td><strong>DB path</strong></td><td>@(_summary.DbPath ?? "(default)")</td></tr>
+            <tr><td><strong>Auth mode</strong></td><td>@_summary.AuthMode</td></tr>
+        </tbody>
+    </MudSimpleTable>
+}
+
+<MudText Class="mb-4">Click <strong>Finish Setup</strong> to apply configuration and log in.</MudText>
+
+@if (_errors.Length > 0)
+{
+    <MudAlert Severity="Severity.Error" Class="mt-3">
+        @foreach (var e in _errors) { <div>@e</div> }
+    </MudAlert>
+}
+
+<MudStack Row="true" Justify="Justify.SpaceBetween">
+    <MudButton Variant="Variant.Text" OnClick="@(() => Nav.NavigateTo("/admin/setup/step3"))">Back</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Success"
+               OnClick="FinalizeAsync" Disabled="_busy">
+        @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> } else { <span>Finish Setup</span> }
+    </MudButton>
+</MudStack>
+
+@code {
+    private SetupSummaryResponse? _summary;
+    private string[] _errors = [];
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var resp = await Http.GetFromJsonAsync<SetupSummaryResponse>("/api/admin/setup/summary");
+            _summary = resp;
+        }
+        catch { /* non-critical */ }
+    }
+
+    [Inject] private System.Net.Http.HttpClient Http { get; set; } = default!;
+
+    private async Task FinalizeAsync()
+    {
+        _busy = true;
+        _errors = [];
+        var errs = await SetupClient.FinalizeAsync();
+        if (errs is null)
+            Nav.NavigateTo("/admin/login");
+        else
+            _errors = errs;
+        _busy = false;
+    }
+
+    private sealed record SetupSummaryResponse(bool IsComplete, string DbProvider, string? DbPath, string AuthMode, string AdminEmail);
+}

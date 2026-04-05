@@ -1,0 +1,88 @@
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@using Beep.StreamingEvents.Web.Web.Store.Tenants
+
+<MudStack Spacing="4">
+    <!-- Current usage summary -->
+    <MudPaper Class="pa-4" Elevation="1">
+        <MudText Typo="Typo.subtitle1" Class="mb-3">Current Throughput Usage</MudText>
+        @{
+            var pct = Tenant.QuotaBytesPerSec > 0
+                ? (double)Tenant.CurrentUsageBytesPerSec / Tenant.QuotaBytesPerSec * 100
+                : 0;
+        }
+        <MudStack Spacing="1">
+            <MudStack Row="true" Justify="Justify.SpaceBetween">
+                <MudText Typo="Typo.body2">@FormatBytes(Tenant.CurrentUsageBytesPerSec) / @FormatBytes(Tenant.QuotaBytesPerSec)</MudText>
+                <MudText Typo="Typo.body2" Color="@ThroughputColor(pct)">@($"{pct:F0}%")</MudText>
+            </MudStack>
+            <MudProgressLinear Value="@pct" Color="@ThroughputColor(pct)" Rounded="true" Size="Size.Large" />
+        </MudStack>
+    </MudPaper>
+
+    <!-- Preset buttons -->
+    <MudPaper Class="pa-4" Elevation="1">
+        <MudText Typo="Typo.subtitle1" Class="mb-3">Quota Presets</MudText>
+        <MudButtonGroup Variant="Variant.Outlined" Color="MudBlazor.Color.Primary">
+            <MudButton OnClick="@(() => ApplyPreset(PresetSize.Small))">Small</MudButton>
+            <MudButton OnClick="@(() => ApplyPreset(PresetSize.Medium))">Medium</MudButton>
+            <MudButton OnClick="@(() => ApplyPreset(PresetSize.Large))">Large</MudButton>
+        </MudButtonGroup>
+    </MudPaper>
+
+    <!-- Edit limits -->
+    <MudPaper Class="pa-4" Elevation="1">
+        <MudText Typo="Typo.subtitle1" Class="mb-3">Quota Limits</MudText>
+        <MudGrid>
+            <MudItem xs="12" sm="6">
+                <MudNumericField T="int?"
+                                 Label="Max Publish Rate (msg/s)"
+                                 Value="_vm.MaxPublishRatePerSecond"
+                                 ValueChanged="@(v => { _vm.MaxPublishRatePerSecond = v; _dirty = true; })"
+                                 Min="0" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudNumericField T="int?"
+                                 Label="Max Consume Rate (msg/s)"
+                                 Value="_vm.MaxConsumeRatePerSecond"
+                                 ValueChanged="@(v => { _vm.MaxConsumeRatePerSecond = v; _dirty = true; })"
+                                 Min="0" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudNumericField T="int?"
+                                 Label="Max Topics Allowed"
+                                 Value="_vm.MaxTopicsAllowed"
+                                 ValueChanged="@(v => { _vm.MaxTopicsAllowed = v; _dirty = true; })"
+                                 Min="0" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudNumericField T="int?"
+                                 Label="Max Concurrent Consumers"
+                                 Value="_vm.MaxConcurrentConsumers"
+                                 ValueChanged="@(v => { _vm.MaxConcurrentConsumers = v; _dirty = true; })"
+                                 Min="0" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudNumericField T="int?"
+                                 Label="Channel Capacity Per Topic"
+                                 Value="_vm.MaxChannelCapacityPerTopic"
+                                 ValueChanged="@(v => { _vm.MaxChannelCapacityPerTopic = v; _dirty = true; })"
+                                 Min="0" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudNumericField T="long?"
+                                 Label="Message Size Limit (bytes)"
+                                 Value="_vm.MessageSizeLimitBytes"
+                                 ValueChanged="@(v => { _vm.MessageSizeLimitBytes = v; _dirty = true; })"
+                                 Min="0" />
+            </MudItem>
+        </MudGrid>
+        <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-4">
+            <MudButton Variant="Variant.Filled"
+                       Color="MudBlazor.Color.Primary"
+                       OnClick="SaveQuota"
+                       Disabled="@(!_dirty)">
+                Save Quotas
+            </MudButton>
+        </MudStack>
+    </MudPaper>
+</MudStack>

@@ -1,0 +1,315 @@
+@using Microsoft.AspNetCore.Components.Web
+@using MudBlazor
+@page "/cluster/nodes"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
+
+<PageTitle>Nodes — Beep Streaming Admin</PageTitle>
+
+<div class="d-flex justify-space-between align-center mb-4">
+    <MudText Typo="Typo.h4">Cluster Nodes</MudText>
+    <div class="d-flex gap-2">
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Search"
+                   OnClick="OpenDiscoverNodesDialog">
+            Discover Nodes
+        </MudButton>
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Secondary"
+                   StartIcon="@Icons.Material.Filled.Topic"
+                   Href="/topics">
+            Manage Topics
+        </MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="OpenRegisterNodeDialog">
+            Register Node
+        </MudButton>
+    </div>
+</div>
+
+<MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
+    ControllerBroker is the control-plane leader and may also host partitions. Broker nodes handle normal data-plane work. Observer nodes stay attached for passive or monitoring workloads. Node JSON is persisted from admin configuration, while topics are created and changed on the Topics page.
+</MudAlert>
+
+@if (_loadError is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_loadError</MudAlert>
+}
+
+@if (_workError is not null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3" ShowCloseIcon="true"
+              CloseIconClicked="ClearWorkError">
+        @_workError
+    </MudAlert>
+}
+
+<MudTable T="NodeSummaryDto"
+          Items="_nodes"
+          Loading="@(_isLoadingNodes || _isWorking)"
+          Hover="true" Dense="true" Striped="true">
+    <HeaderContent>
+        <MudTh>Node ID</MudTh>
+        <MudTh>Role</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Host</MudTh>
+        <MudTh>Port</MudTh>
+        <MudTh>Storage</MudTh>
+        <MudTh>Cluster</MudTh>
+        <MudTh>Partitions</MudTh>
+        <MudTh>CPU</MudTh>
+        <MudTh>Memory</MudTh>
+        <MudTh>Uptime</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Node ID">
+            <MudButton Variant="Variant.Text"
+                       Color="Color.Primary"
+                       Style="min-width: 0; padding: 0; text-transform: none; font-family: monospace;"
+                       OnClick="@(() => ShowNodeDetails(context))">
+                @context.NodeId
+            </MudButton>
+        </MudTd>
+        <MudTd DataLabel="Role">
+            <MudChip T="string" Size="Size.Small"
+                     Color="@GetRoleColor(context.Role)"
+                     Variant="Variant.Outlined">
+                @context.Role
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip T="string" Size="Size.Small"
+                     Color="@GetStatusColor(context.Status)"
+                     Variant="Variant.Filled">
+                @context.Status
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Host">@context.Host</MudTd>
+        <MudTd DataLabel="Port">@context.Port</MudTd>
+        <MudTd DataLabel="Storage">
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
+                @FormatStorageProvider(context.StorageProvider)
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Cluster">@GetClusterTopologySummary(context)</MudTd>
+        <MudTd DataLabel="Partitions">@context.AssignedPartitionCount</MudTd>
+        <MudTd DataLabel="CPU">@(context.CpuPercent.HasValue ? $"{context.CpuPercent:F1}%" : "—")</MudTd>
+        <MudTd DataLabel="Memory">@(context.MemoryPercent.HasValue ? $"{context.MemoryPercent:F1}%" : "—")</MudTd>
+        <MudTd DataLabel="Uptime">@FormatUptime(context.Uptime)</MudTd>
+        <MudTd>
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small">
+                <MudMenuItem OnClick="@(() => ShowNodeDetails(context))">View Details</MudMenuItem>
+                <MudMenuItem OnClick="@(() => OpenEditNodeDialog(context))">Edit Node</MudMenuItem>
+                <MudMenuItem OnClick="@(() => PromoteToLeader(context.NodeId))">Set as ControllerBroker</MudMenuItem>
+                <MudMenuItem OnClick="@(() => DemoteToBroker(context.NodeId))">Set as Broker</MudMenuItem>
+                <MudMenuItem OnClick="@(() => SetObserver(context.NodeId))">Set as Observer</MudMenuItem>
+                <MudDivider />
+                <MudMenuItem OnClick="@(() => ConfirmRemove(context.NodeId))"
+                             Style="color: var(--mud-palette-error)">
+                    Remove Node
+                </MudMenuItem>
+            </MudMenu>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No nodes registered. Use <strong>Discover Nodes</strong> for localhost/network scans or <strong>Register Node</strong> for a manual entry.</MudText>
+    </NoRecordsContent>
+    <LoadingContent>
+        <MudText>Loading nodes…</MudText>
+    </LoadingContent>
+</MudTable>
+
+@if (_selectedNode is not null)
+{
+    <MudPaper Class="mt-4 pa-4" Outlined="true">
+        <div class="d-flex justify-space-between align-center mb-3">
+            <div>
+                <MudText Typo="Typo.h6">Node Details</MudText>
+                <MudText Typo="Typo.body2" Style="opacity: 0.8;">@(_selectedNode.Label ?? _selectedNode.NodeId)</MudText>
+            </div>
+            <div class="d-flex gap-2">
+                @if (_isEditing)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               Disabled="@_isSaving"
+                               OnClick="SaveNodeConfig">@(_isSaving ? "Saving\u2026" : "Save")</MudButton>
+                    <MudButton Variant="Variant.Text" Disabled="@_isSaving"
+                               OnClick="CancelEdit">Cancel</MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Edit"
+                               Disabled="@(_selectedNodeConfig is null)"
+                               OnClick="StartEditDetails">Edit Config</MudButton>
+                    <MudButton Variant="Variant.Text" OnClick="ClearNodeDetails">Close</MudButton>
+                }
+            </div>
+        </div>
+
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
+            @GetRoleGuidance(_selectedNode.Role)
+        </MudAlert>
+
+        @if (_saveError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-3">@_saveError</MudAlert>
+        }
+        @if (_isSaving)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mb-3" />
+        }
+
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="4">
+                <MudText Typo="Typo.caption">Node ID</MudText>
+                <MudText Typo="Typo.body2" Style="font-family: monospace;">@_selectedNode.NodeId</MudText>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudText Typo="Typo.caption">Role</MudText>
+                <MudText Typo="Typo.body2">@_selectedNode.Role</MudText>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudText Typo="Typo.caption">Status</MudText>
+                <MudText Typo="Typo.body2">@_selectedNode.Status</MudText>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudText Typo="Typo.caption">Admin URL</MudText>
+                <MudText Typo="Typo.body2">@_selectedNode.Url</MudText>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudText Typo="Typo.caption">Leader URL</MudText>
+                <MudText Typo="Typo.body2">@(_selectedNode.LeaderUrl ?? "This node is the controller or has no upstream leader set.")</MudText>
+            </MudItem>
+            @if (_isEditing)
+            {
+                <MudItem xs="12" md="4">
+                    <MudSelect T="string" Label="Storage Provider"
+                               @bind-Value="_editProvider"
+                               Variant="Variant.Outlined" Dense="true">
+                        <MudSelectItem Value="@("memory")">Memory</MudSelectItem>
+                        <MudSelectItem Value="@("file")">File</MudSelectItem>
+                        <MudSelectItem Value="@("sqlite")">SQLite</MudSelectItem>
+                        <MudSelectItem Value="@("litedb")">LiteDB</MudSelectItem>
+                        <MudSelectItem Value="@("postgres")">PostgreSQL</MudSelectItem>
+                        <MudSelectItem Value="@("sqlserver")">SQL Server</MudSelectItem>
+                        <MudSelectItem Value="@("redis")">Redis</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudNumericField T="int" Label="Replication Factor"
+                                     @bind-Value="_editReplicationFactor"
+                                     Min="1" Max="99"
+                                     Variant="Variant.Outlined" Dense="true" />
+                </MudItem>
+                @if (EditUsesDataDirectory)
+                {
+                    <MudItem xs="12" md="4">
+                        <MudTextField Label="Data Directory"
+                                      @bind-Value="_editStorageValue"
+                                      Variant="Variant.Outlined" Dense="true"
+                                      Placeholder="./beep-data" />
+                    </MudItem>
+                }
+                else if (EditUsesConnectionString)
+                {
+                    <MudItem xs="12" md="4">
+                        <MudTextField Label="Connection String"
+                                      @bind-Value="_editStorageValue"
+                                      Variant="Variant.Outlined" Dense="true" />
+                    </MudItem>
+                }
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Class="mb-1">Cluster Seeds</MudText>
+                    <div class="d-flex flex-wrap gap-1 mt-1 mb-2">
+                        @foreach (var seed in _editSeeds)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                     OnClose="@(_ => RemoveSeed(seed))">@seed</MudChip>
+                        }
+                        @if (_editSeeds.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2" Style="opacity: 0.6;">No seeds — standalone mode.</MudText>
+                        }
+                    </div>
+                    <div class="d-flex gap-2 align-center">
+                        <MudTextField @bind-Value="_editNewSeed"
+                                      Placeholder="http://host:port" Label="Add Seed"
+                                      Variant="Variant.Outlined" Dense="true"
+                                      Class="flex-grow-1" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Add"
+                                       Color="Color.Primary"
+                                       OnClick="AddSeed" />
+                    </div>
+                </MudItem>
+            }
+            else
+            {
+                <MudItem xs="12" md="4">
+                    <MudText Typo="Typo.caption">Storage Provider</MudText>
+                    <MudText Typo="Typo.body2">@FormatStorageProvider(_selectedNode.StorageProvider)</MudText>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.caption">Cluster Topology</MudText>
+                    <MudText Typo="Typo.body2">@GetClusterTopologySummary(_selectedNode)</MudText>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.caption">Storage Details</MudText>
+                    <MudText Typo="Typo.body2">@GetStorageDetail(_selectedNodeConfig)</MudText>
+                </MudItem>
+            }
+            <MudItem xs="12">
+                <MudDivider Class="my-2" />
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Persisted Node Config</MudText>
+
+                @if (_isLoadingNodeConfig)
+                {
+                    <MudProgressLinear Indeterminate="true" />
+                }
+                else if (_nodeConfigError is not null)
+                {
+                    <MudAlert Severity="Severity.Error">@_nodeConfigError</MudAlert>
+                }
+                else if (_selectedNodeConfig is not null)
+                {
+                    @if (GetClusterSeeds(_selectedNodeConfig).Length > 0)
+                    {
+                        <MudText Typo="Typo.caption">Configured Seeds</MudText>
+                        <div class="d-flex flex-wrap gap-2 mb-3 mt-1">
+                            @foreach (var seed in GetClusterSeeds(_selectedNodeConfig))
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@seed</MudChip>
+                            }
+                        </div>
+                    }
+
+                    <MudTable T="KeyValuePair<string,string>"
+                              Items="@GetConfigProperties(_selectedNodeConfig)"
+                              Dense="true"
+                              Hover="true"
+                              Breakpoint="Breakpoint.Sm">
+                        <HeaderContent>
+                            <MudTh>Key</MudTh>
+                            <MudTh>Value</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Key">
+                                <MudText Typo="Typo.body2" Style="font-family: monospace;">@context.Key</MudText>
+                            </MudTd>
+                            <MudTd DataLabel="Value">@context.Value</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
+                else
+                {
+                    <MudAlert Severity="Severity.Warning">No persisted config could be loaded for this node.</MudAlert>
+                }
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+}

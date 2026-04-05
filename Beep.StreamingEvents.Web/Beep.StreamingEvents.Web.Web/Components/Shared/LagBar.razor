@@ -1,0 +1,18 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+
+<MudTooltip Text="@($"Lag: {Lag:N0}")">
+    <MudProgressLinear Value="@FillValue"
+                       Max="100"
+                       Color="@LagColor"
+                       Rounded="true"
+                       Size="Size.Small"
+                       Style="min-width:80px;" />
+</MudTooltip>
+
+@code {
+    [Parameter] public long Lag { get; set; }
+    [Parameter] public long MaxLag { get; set; } = 10_000;
+
+    private double FillValue => MaxLag > 0 ? Math.Min(100.0, (double)Lag / MaxLag * 100.0) : 0;
+    private Color LagColor => Lag == 0 ? Color.Success : Lag <= 1_000 ? Color.Warning : Color.Error;
+}

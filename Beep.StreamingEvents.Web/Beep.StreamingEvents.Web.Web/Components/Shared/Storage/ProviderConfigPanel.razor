@@ -1,0 +1,45 @@
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@using Beep.StreamingEvents.Web.Web.Store.Storage
+@inject IDispatcher Dispatcher
+
+@if (Provider is null)
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary">No provider selected.</MudText>
+    return;
+}
+
+<MudCard Elevation="0" Outlined="true">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">@Provider.ProviderName Config</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small"
+                       Color="Color.Primary" OnClick="SaveConfig">Save</MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        @if (_localConfig.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">No configuration keys available.</MudText>
+        }
+        else
+        {
+            <MudGrid>
+                @foreach (var key in _localConfig.Keys.ToList())
+                {
+                    <MudItem xs="4">
+                        <MudText Typo="Typo.body2"><b>@key</b></MudText>
+                    </MudItem>
+                    <MudItem xs="8">
+                        <MudTextField T="string"
+                                      Value="_localConfig[key]"
+                                      ValueChanged="v => _localConfig[key] = v"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense" />
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </MudCardContent>
+</MudCard>

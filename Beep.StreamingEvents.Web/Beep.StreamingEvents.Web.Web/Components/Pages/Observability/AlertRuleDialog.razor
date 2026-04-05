@@ -1,0 +1,93 @@
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="1200" />
+<MudPaper Class="pa-6 mx-auto mt-16" Elevation="8"
+          Style="position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:1300;width:calc(100% - 32px);max-width:520px;overflow-y:auto;max-height:calc(100vh - 96px)">
+    <MudText Typo="Typo.h6" Class="mb-4">New Alert Rule</MudText>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <MudForm @ref="_form" @bind-IsValid="_isValid">
+        <MudGrid>
+            <MudItem xs="12">
+                <MudTextField Label="Rule Name"
+                              @bind-Value="_vm.Name"
+                              Required="true"
+                              RequiredError="Name is required."
+                              Disabled="_isSaving" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudSelect T="string"
+                           Label="Metric"
+                           Value="_vm.Metric"
+                           ValueChanged="@(v => _vm.Metric = v)"
+                           Required="true"
+                           Variant="Variant.Outlined"
+                           Disabled="_isSaving">
+                    <MudSelectItem Value="@("consumer_lag")">Consumer Lag</MudSelectItem>
+                    <MudSelectItem Value="@("messages_in_rate")">Messages In Rate</MudSelectItem>
+                    <MudSelectItem Value="@("messages_out_rate")">Messages Out Rate</MudSelectItem>
+                    <MudSelectItem Value="@("error_rate")">Error Rate</MudSelectItem>
+                    <MudSelectItem Value="@("partition_throughput")">Partition Throughput</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudSelect T="string"
+                           Label="Operator"
+                           Value="_vm.Operator"
+                           ValueChanged="@(v => _vm.Operator = v)"
+                           Variant="Variant.Outlined"
+                           Disabled="_isSaving">
+                    <MudSelectItem Value="@(">")">&#62;</MudSelectItem>
+                    <MudSelectItem Value="@("<")">&#60;</MudSelectItem>
+                    <MudSelectItem Value="@("=")">&#61;</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudNumericField T="double"
+                                 Label="Threshold"
+                                 @bind-Value="_vm.Threshold"
+                                 Min="0"
+                                 Disabled="_isSaving" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField Label="Duration (e.g. 2 minutes)"
+                              @bind-Value="_vm.Duration"
+                              Disabled="_isSaving" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudSelect T="string"
+                           Label="Severity"
+                           Value="_vm.Severity"
+                           ValueChanged="@(v => _vm.Severity = v)"
+                           Variant="Variant.Outlined"
+                           Disabled="_isSaving">
+                    <MudSelectItem Value="@("Info")">Info</MudSelectItem>
+                    <MudSelectItem Value="@("Warning")">Warning</MudSelectItem>
+                    <MudSelectItem Value="@("Critical")">Critical</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <!-- Preview -->
+            <MudItem xs="12">
+                <MudPaper Class="pa-3" Outlined="true">
+                    <MudText Typo="Typo.caption" Color="MudBlazor.Color.Secondary">Preview:</MudText>
+                    <MudText Typo="Typo.body2">
+                        Fire <strong>@_vm.Severity</strong> when <em>@_vm.Metric</em> @_vm.Operator @_vm.Threshold for @_vm.Duration
+                    </MudText>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    </MudForm>
+
+    <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-6" Spacing="2">
+        <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="MudBlazor.Color.Primary"
+                   OnClick="Submit"
+                   Disabled="@(!_isValid || _isSaving)">
+            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Create
+        </MudButton>
+    </MudStack>
+</MudPaper>

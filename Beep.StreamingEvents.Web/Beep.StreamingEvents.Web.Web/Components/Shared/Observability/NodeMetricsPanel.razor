@@ -1,0 +1,34 @@
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+
+@if (!Nodes.Any())
+{
+    <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">No node data available.</MudText>
+}
+else
+{
+    <MudGrid>
+        @foreach (var node in Nodes)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <MudPaper Class="pa-4" Elevation="1">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+                        <MudIcon Icon="@(node.Role == "Leader" ? Icons.Material.Filled.Star : Icons.Material.Outlined.StarBorder)"
+                                 Color="@(node.Role == "Leader" ? MudBlazor.Color.Warning : MudBlazor.Color.Default)"
+                                 Size="Size.Small" />
+                        <MudText Typo="Typo.subtitle2">@node.NodeId</MudText>
+                        <MudSpacer />
+                        <MudChip T="string" Size="Size.Small" Color="@StatusColor(node.Status)">@node.Status</MudChip>
+                    </MudStack>
+                    <MudSimpleTable Dense="true" Bordered="false" Class="mt-1">
+                        <tbody>
+                            <tr><td><MudText Typo="Typo.caption" Color="MudBlazor.Color.Secondary">Role</MudText></td><td><MudText Typo="Typo.body2">@node.Role</MudText></td></tr>
+                            <tr><td><MudText Typo="Typo.caption" Color="MudBlazor.Color.Secondary">Host</MudText></td><td><MudText Typo="Typo.body2">@node.Host:@node.Port</MudText></td></tr>
+                            <tr><td><MudText Typo="Typo.caption" Color="MudBlazor.Color.Secondary">Partitions</MudText></td><td><MudText Typo="Typo.body2">@node.AssignedPartitionCount</MudText></td></tr>
+                            <tr><td><MudText Typo="Typo.caption" Color="MudBlazor.Color.Secondary">Uptime</MudText></td><td><MudText Typo="Typo.body2">@FormatUptime(node.Uptime)</MudText></td></tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}

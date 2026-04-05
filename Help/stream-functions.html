@@ -1,0 +1,219 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stream Functions - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Stream Processing</span><span>›</span>
+                    <span>Stream Functions</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Stream Functions</h1>
+                    <p class="page-subtitle">Deploy stateless and stateful processing functions that consume from input topics, transform messages, and produce to output topics in real time.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Function Types</h2>
+                    <p>Every function implements <code>IBeepFunction</code> and is managed by the <code>FunctionManager</code>. Seven built-in types cover the most common stream processing patterns:</p>
+                    <table>
+                        <thead><tr><th>Type</th><th>Pattern</th><th>Stateful</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Filter</code></td><td>1 → 0 or 1</td><td>No</td><td>Drops messages that don't match a predicate expression</td></tr>
+                            <tr><td><code>Map</code></td><td>1 → 1</td><td>No</td><td>Transforms each message into exactly one output</td></tr>
+                            <tr><td><code>FlatMap</code></td><td>1 → N</td><td>No</td><td>Transforms each message into zero or more outputs</td></tr>
+                            <tr><td><code>Aggregate</code></td><td>N → 1</td><td>Yes</td><td>Running aggregation with keyed state</td></tr>
+                            <tr><td><code>Window</code></td><td>N → 1 per window</td><td>Yes</td><td>Tumbling, hopping, or session windows with flush callbacks</td></tr>
+                            <tr><td><code>Join</code></td><td>2 → 1</td><td>Yes</td><td>Stream-stream join (inner, left, outer) with time-bounded buffers</td></tr>
+                            <tr><td><code>Custom</code></td><td>Any</td><td>Either</td><td>Implement <code>IBeepFunction</code> directly for custom logic</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Lifecycle</h2>
+                    <p>Functions move through a well-defined lifecycle managed by <code>FunctionManager</code>:</p>
+                    <pre><code class="language-text">Deploying → Running ⇄ Paused → Stopped
+                ↓
+              Failed</code></pre>
+                    <table>
+                        <thead><tr><th>Status</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Deploying</code></td><td>Configuration validated, consumer loop starting</td></tr>
+                            <tr><td><code>Running</code></td><td>Actively consuming input topic and producing output</td></tr>
+                            <tr><td><code>Paused</code></td><td>Consumer suspended; state preserved; can resume</td></tr>
+                            <tr><td><code>Failed</code></td><td>Unrecoverable error — check DLQ for details</td></tr>
+                            <tr><td><code>Stopped</code></td><td>Gracefully shut down; can be restarted</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>FunctionManager API</h2>
+                    <table>
+                        <thead><tr><th>Method</th><th>Returns</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>DeployAsync(FunctionConfig)</code></td><td><code>FunctionDeployResult</code></td><td>Deploy a new function from configuration</td></tr>
+                            <tr><td><code>StartAsync(name)</code></td><td><code>void</code></td><td>Start a stopped function</td></tr>
+                            <tr><td><code>StopAsync(name)</code></td><td><code>void</code></td><td>Gracefully stop a running function</td></tr>
+                            <tr><td><code>PauseAsync(name)</code></td><td><code>void</code></td><td>Pause without losing state</td></tr>
+                            <tr><td><code>ResumeAsync(name)</code></td><td><code>void</code></td><td>Resume a paused function</td></tr>
+                            <tr><td><code>DeleteAsync(name)</code></td><td><code>void</code></td><td>Remove function and clean up resources</td></tr>
+                            <tr><td><code>GetStatus(name)</code></td><td><code>FunctionStatusInfo?</code></td><td>Current status snapshot</td></tr>
+                            <tr><td><code>ListFunctions()</code></td><td><code>IReadOnlyList</code></td><td>All deployed functions</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Configuration</h2>
+                    <p>The <code>FunctionConfig</code> class drives deployment. Key properties:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var config = new FunctionConfig
+{
+    Name            = "enrich-orders",
+    Type            = FunctionType.Map,
+    InputTopic      = "orders.raw",
+    OutputTopic     = "orders.enriched",
+    DeadLetterTopic = "orders.enriched.__dlq",
+    Parallelism     = 4,
+    MaxRetries      = 3,
+    ClassName       = "MyApp.OrderEnricher",   // custom IBeepFunction class
+    Expression      = null,                     // or inline expression for simple transforms
+    ConsumerGroup   = "fn-enrich-orders"
+};</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Window Configuration</h2>
+                    <p>Window functions require a <code>WindowConfig</code>:</p>
+                    <table>
+                        <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Type</code></td><td><code>WindowType</code></td><td><code>Tumbling</code>, <code>Hopping</code>, or <code>Session</code></td></tr>
+                            <tr><td><code>Size</code></td><td><code>TimeSpan</code></td><td>Window duration</td></tr>
+                            <tr><td><code>Slide</code></td><td><code>TimeSpan?</code></td><td>Advance interval (hopping only)</td></tr>
+                            <tr><td><code>Gap</code></td><td><code>TimeSpan?</code></td><td>Inactivity gap (session only)</td></tr>
+                            <tr><td><code>GracePeriod</code></td><td><code>TimeSpan</code></td><td>Late arrival tolerance</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="code-example">
+                        <h4>Tumbling 5-minute window</h4>
+                        <pre><code class="language-csharp">var config = new FunctionConfig
+{
+    Name       = "count-orders-5m",
+    Type       = FunctionType.Window,
+    InputTopic = "orders.created",
+    OutputTopic = "orders.counts",
+    AggregateExpression = "COUNT",
+    KeyExpression = "$.customerId",
+    Window = new WindowConfig
+    {
+        Type        = WindowType.Tumbling,
+        Size        = TimeSpan.FromMinutes(5),
+        GracePeriod = TimeSpan.FromSeconds(30)
+    }
+};</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Join Configuration</h2>
+                    <p>Stream-stream joins correlate messages from two topics within a time window:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var config = new FunctionConfig
+{
+    Name       = "join-orders-payments",
+    Type       = FunctionType.Join,
+    InputTopic = "orders.created",
+    OutputTopic = "orders.with-payment",
+    Join = new JoinConfig
+    {
+        RightTopic         = "payments.completed",
+        Type               = JoinType.Inner,
+        LeftKeyExpression  = "$.orderId",
+        RightKeyExpression = "$.orderId",
+        Window             = TimeSpan.FromMinutes(10)
+    }
+};</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>State Management</h2>
+                    <p>Stateful functions (<code>Aggregate</code>, <code>Window</code>, <code>Join</code>) use <code>IFunctionStateStore</code> for persisting state between invocations:</p>
+                    <table>
+                        <thead><tr><th>Method</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>GetAsync(key)</code></td><td>Retrieve state by key</td></tr>
+                            <tr><td><code>PutAsync(key, value)</code></td><td>Store or update state</td></tr>
+                            <tr><td><code>DeleteAsync(key)</code></td><td>Remove state entry</td></tr>
+                            <tr><td><code>ListKeysAsync()</code></td><td>Enumerate all state keys</td></tr>
+                        </tbody>
+                    </table>
+                    <p>An <code>InMemoryFunctionStateStore</code> is provided for development and testing. For production, implement a persistent <code>IFunctionStateStore</code> backed by your storage provider.</p>
+                </section>
+
+                <section class="section">
+                    <h2>REST API Endpoints</h2>
+                    <table>
+                        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/functions</code></td><td>Deploy a new function</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/functions</code></td><td>List all functions</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/functions/{name}</code></td><td>Get function detail</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/functions/{name}/start</code></td><td>Start a function</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/functions/{name}/stop</code></td><td>Stop a function</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/functions/{name}/pause</code></td><td>Pause a function</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/functions/{name}/resume</code></td><td>Resume a paused function</td></tr>
+                            <tr><td><code>DELETE</code></td><td><code>/api/v1/functions/{name}</code></td><td>Delete a function</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="consumer-groups.html"><i class="bi bi-arrow-left"></i> Consumer Groups</a>
+                    <a href="connectors.html">Connectors <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

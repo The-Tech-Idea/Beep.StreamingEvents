@@ -1,0 +1,223 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cluster Management - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Node &amp; Cluster</span><span>›</span>
+                    <span>Cluster Management</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Cluster Management</h1>
+                    <p class="page-subtitle">Form multi-node clusters with Raft leader election, gossip discovery, and automatic failover.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Cluster Topology</h2>
+                    <p>A Beep cluster consists of one or more <strong>seed nodes</strong> and any number of <strong>peer nodes</strong>. Peers discover each other via gossip messages through seed nodes.</p>
+                    <ul>
+                        <li><strong>Raft consensus</strong> — leader election and log replication</li>
+                        <li><strong>Gossip protocol</strong> — membership propagation and failure detection</li>
+                        <li><strong>Minimum 3 nodes</strong> recommended — tolerates 1 node failure</li>
+                    </ul>
+                    <div class="warning"><strong>Odd number of nodes</strong> Always use an odd number of nodes (3, 5, 7…) to ensure a quorum majority can be reached.</div>
+                </section>
+
+                <section class="section">
+                    <h2>Command Reference</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>cluster status</code></td><td>Overall cluster health and node list</td></tr>
+                            <tr><td><code>cluster join --seed &lt;addr&gt;</code></td><td>Join this node to an existing cluster</td></tr>
+                            <tr><td><code>cluster leave</code></td><td>Gracefully leave the cluster</td></tr>
+                            <tr><td><code>cluster health</code></td><td>Per-node health and replication lag</td></tr>
+                            <tr><td><code>cluster topology</code></td><td>ASCII tree of all nodes and their roles</td></tr>
+                            <tr><td><code>cluster leader</code></td><td>Show current Raft leader node</td></tr>
+                            <tr><td><code>cluster rebalance</code></td><td>Redistribute partition leadership evenly</td></tr>
+                            <tr><td><code>cluster failover --node &lt;name&gt;</code></td><td>Manually trigger failover from a specific node</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Forming a 3-Node Cluster</h2>
+                    <div class="code-example">
+                        <h4>Node 1 — Seed</h4>
+                        <pre><code class="language-bash"># beep-node.json
+{
+  "beep": {
+    "node": { "name": "node-1", "port": 9100, "role": "seed" },
+    "cluster": { "enabled": true, "seedAddresses": ["node-1:9100"] }
+  }
+}
+beep-stream node start</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Node 2 — Peer</h4>
+                        <pre><code class="language-bash">beep-stream node start \
+  --set node.name=node-2 \
+  --set node.port=9200 \
+  --set cluster.enabled=true \
+  --set cluster.seedAddresses="node-1:9100"</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Node 3 — Peer</h4>
+                        <pre><code class="language-bash">beep-stream node start \
+  --set node.name=node-3 \
+  --set node.port=9300 \
+  --set cluster.seedAddresses="node-1:9100"</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Topology Tree</h2>
+                    <div class="code-example">
+                        <h4>cluster topology output</h4>
+                        <pre><code class="language-bash">$ beep-stream cluster topology
+
+Cluster Topology
+├── node-1 [LEADER]  9100  ✔  uptime: 4h 12m
+├── node-2 [PEER]    9200  ✔  uptime: 4h 10m
+└── node-3 [PEER]    9300  ✔  uptime: 4h 08m
+
+Partitions: 24 total, 8 per node (balanced)
+Leader: node-1 (term 3)</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>docker-compose — 3-Node Cluster</h2>
+                    <div class="code-example">
+                        <h4>docker-compose.cluster.yml</h4>
+                        <pre><code class="language-yaml">version: "3.9"
+services:
+  node-1:
+    image: thetechidea/beep-stream:latest
+    container_name: beep-node-1
+    ports: ["9100:9100","9101:9101"]
+    environment:
+      BEEP_NODE_NAME: node-1
+      BEEP_NODE_ROLE: seed
+      BEEP_CLUSTER_ENABLED: "true"
+      BEEP_CLUSTER_SEED_ADDRESSES: "node-1:9100"
+      BEEP_STORAGE_PROVIDER: sqlite
+    volumes:
+      - node1-data:/app/data
+    networks: [beep-net]
+    healthcheck:
+      test: ["CMD","beep-stream","health","status","--quiet"]
+      interval: 10s
+      retries: 3
+
+  node-2:
+    image: thetechidea/beep-stream:latest
+    container_name: beep-node-2
+    ports: ["9200:9100","9201:9101"]
+    environment:
+      BEEP_NODE_NAME: node-2
+      BEEP_CLUSTER_ENABLED: "true"
+      BEEP_CLUSTER_SEED_ADDRESSES: "node-1:9100"
+      BEEP_STORAGE_PROVIDER: sqlite
+    volumes:
+      - node2-data:/app/data
+    networks: [beep-net]
+    depends_on: [node-1]
+
+  node-3:
+    image: thetechidea/beep-stream:latest
+    container_name: beep-node-3
+    ports: ["9300:9100","9301:9101"]
+    environment:
+      BEEP_NODE_NAME: node-3
+      BEEP_CLUSTER_ENABLED: "true"
+      BEEP_CLUSTER_SEED_ADDRESSES: "node-1:9100"
+      BEEP_STORAGE_PROVIDER: sqlite
+    volumes:
+      - node3-data:/app/data
+    networks: [beep-net]
+    depends_on: [node-1]
+
+volumes:
+  node1-data:
+  node2-data:
+  node3-data:
+
+networks:
+  beep-net:
+    driver: bridge</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Leader Election</h2>
+                    <p>Beep uses Raft for leader election. When the current leader goes down, a new election is triggered within <code>raftElectionTimeoutMs</code> (default 300ms jittered). The leader is responsible for:</p>
+                    <ul>
+                        <li>Accepting all produce operations</li>
+                        <li>Replicating log entries to followers</li>
+                        <li>Managing consumer offset commits</li>
+                    </ul>
+                    <div class="code-example">
+                        <h4>View current leader</h4>
+                        <pre><code class="language-bash">$ beep-stream cluster leader
+Current Leader: node-1 (term 5, since 2025-03-24T09:00:00Z)</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Cluster Configuration Keys</h2>
+                    <table>
+                        <thead><tr><th>Key</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>cluster.enabled</code></td><td><code>false</code></td><td>Enable clustering mode</td></tr>
+                            <tr><td><code>cluster.seedAddresses</code></td><td><code>[]</code></td><td>Comma-separated seed node addresses</td></tr>
+                            <tr><td><code>cluster.raftElectionTimeoutMs</code></td><td><code>300</code></td><td>Election timeout (jittered)</td></tr>
+                            <tr><td><code>cluster.gossipIntervalMs</code></td><td><code>1000</code></td><td>Membership gossip frequency</td></tr>
+                            <tr><td><code>cluster.replicationFactor</code></td><td><code>2</code></td><td>Number of partition replicas</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="node-management.html"><i class="bi bi-arrow-left"></i> Node Management</a>
+                    <a href="topic-management.html">Topic Management <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

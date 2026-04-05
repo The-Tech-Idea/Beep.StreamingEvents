@@ -1,0 +1,58 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Schema
+
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="200" />
+
+<MudPaper Style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:201;width:520px;max-height:90vh;overflow-y:auto"
+          Class="pa-6" Elevation="8">
+
+    <MudText Typo="Typo.h6" Class="mb-1">Validate Sample Payload</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+        Schema: <strong>@Schema.Subject</strong> v<strong>@Schema.Version</strong>
+    </MudText>
+    <MudDivider Class="mb-4" />
+
+    <MudTextField @bind-Value="_samplePayload"
+                  Label="Sample Payload (JSON)"
+                  Placeholder='{ "orderId": "abc", "amount": 99.99 }'
+                  Lines="7"
+                  Immediate="false"
+                  Style="font-family:monospace;font-size:13px"
+                  Class="mb-4" />
+
+    @if (_error is { } error)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">@error</MudAlert>
+    }
+
+    @if (_result is not null)
+    {
+        @if (_result.IsValid)
+        {
+            <MudAlert Severity="Severity.Success" Class="mb-3">Payload is valid ✓</MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">
+                Validation failed:
+                <MudList T="string" Dense="true" Class="mt-1">
+                    @foreach (var e in _result.Errors)
+                    {
+                        <MudListItem T="string" Icon="@Icons.Material.Filled.Error">@e</MudListItem>
+                    }
+                </MudList>
+            </MudAlert>
+        }
+    }
+
+    <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
+        <MudButton Variant="Variant.Text" OnClick="@(_ => OnClose.InvokeAsync())">Close</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.FactCheck"
+                   OnClick="RunValidation"
+                   Disabled="@_busy">
+            @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Validate
+        </MudButton>
+    </MudStack>
+</MudPaper>

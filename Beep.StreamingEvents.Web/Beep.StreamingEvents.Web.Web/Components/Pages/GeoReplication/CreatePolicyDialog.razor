@@ -1,0 +1,35 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.GeoReplication
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_vm.PolicyName" Label="Policy Name" Required="true" RequiredError="Required" />
+            <MudTextField @bind-Value="_vm.SourceClusterId" Label="Source Cluster ID" Required="true" RequiredError="Required" Class="mt-3" />
+            <MudTextField @bind-Value="_vm.TargetClusterId" Label="Target Cluster ID" Required="true" RequiredError="Required" Class="mt-3" />
+            <MudSelect @bind-Value="_vm.Mode" Label="Mode" Class="mt-3">
+                <MudSelectItem Value="@("ActivePassive")">Active-Passive</MudSelectItem>
+                <MudSelectItem Value="@("ActiveActive")">Active-Active</MudSelectItem>
+                <MudSelectItem Value="@("Selective")">Selective</MudSelectItem>
+            </MudSelect>
+            <MudSelect @bind-Value="_vm.ConflictStrategy" Label="Conflict Strategy" Class="mt-3">
+                <MudSelectItem Value="@("LastWriterWins")">Last Writer Wins</MudSelectItem>
+                <MudSelectItem Value="@("SourceWins")">Source Wins</MudSelectItem>
+                <MudSelectItem Value="@("TargetWins")">Target Wins</MudSelectItem>
+            </MudSelect>
+            <MudNumericField @bind-Value="_vm.SyncIntervalMs" Label="Sync Interval (ms)" Min="100" Class="mt-3" />
+            <MudNumericField @bind-Value="_vm.MaxBatchSize" Label="Max Batch Size" Min="1" Class="mt-3" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="_isSaving">
+            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Create
+        </MudButton>
+    </DialogActions>
+</MudDialog>

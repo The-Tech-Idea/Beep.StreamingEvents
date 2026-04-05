@@ -1,0 +1,499 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Examples - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Reference</span><span>›</span>
+                    <span>Code Examples</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Code Examples</h1>
+                    <p class="page-subtitle">Complete, runnable .NET 10 examples showing every major platform feature — from Hello World to multi-tenant saga choreography.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Hello World</h2>
+                    <p>Produce and consume a single message in a minimal console app:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using TheTechIdea.Beep.StreamingEvents;
+
+var host = Host.CreateDefaultBuilder(args)
+    .ConfigureServices(s =>
+        s.AddBeepStreaming(o =>
+        {
+            o.BrokerHost     = "localhost";
+            o.StorageProvider = "sqlite";
+            o.StoragePath    = "./data";
+        }))
+    .Build();
+
+var producer = host.Services.GetRequiredService&lt;IBeepStreamProducer&gt;();
+var consumer = host.Services.GetRequiredService&lt;IBeepStreamConsumer&gt;();
+
+// Produce
+await producer.ProduceAsync("hello",
+    new StreamMessage&lt;string&gt; { Key = "k1", Value = "Hello, Beep!" });
+
+// Consume
+await foreach (var msg in consumer.ConsumeAsync&lt;string&gt;(
+    "hello", "demo-group",
+    fromBeginning: true,
+    cancellationToken: new CancellationTokenSource(2000).Token))
+{
+    Console.WriteLine(msg.Value);
+    await consumer.CommitAsync(msg);
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>High-Throughput Producer</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class BurstProducerService : BackgroundService
+{
+    private readonly IBeepStreamProducer _producer;
+    const int BatchSize = 500;
+    const int TargetPerSec = 10_000;
+
+    public BurstProducerService(IBeepStreamProducer producer)
+        => _producer = producer;
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        var msgs = Enumerable.Range(0, BatchSize)
+            .Select(i => new StreamMessage&lt;SensorReading&gt;
+            {
+                Key   = $"sensor-{i % 100}",
+                Value = new SensorReading { DeviceId = i, Value = Random.Shared.NextDouble() }
+            })
+            .ToList();
+
+        while (!ct.IsCancellationRequested)
+        {
+            var sw = Stopwatch.StartNew();
+            await _producer.ProduceBatchAsync("sensor-readings", msgs, ct);
+            var delayMs = Math.Max(0, (BatchSize * 1000 / TargetPerSec) - (int)sw.ElapsedMilliseconds);
+            if (delayMs > 0) await Task.Delay(delayMs, ct);
+        }
+    }
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Durable Consumer Group (Manual Commit)</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class OrderProcessorService : BackgroundService
+{
+    private readonly IBeepStreamConsumer _consumer;
+    private readonly IOrderRepository    _repo;
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        await foreach (var msg in _consumer.ConsumeAsync&lt;Order&gt;(
+            topic: "orders",
+            group: "order-processor",
+            cancellationToken: ct))
+        {
+            try
+            {
+                await _repo.SaveAsync(msg.Value);
+                await _consumer.CommitAsync(msg);      // only on success
+            }
+            catch (ValidationException)
+            {
+                await _consumer.NegativeAckAsync(msg); // route to DLQ
+            }
+        }
+    }
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Schema-Validated Pipeline</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class ValidatingProducer
+{
+    private readonly IBeepStreamProducer _producer;
+    private readonly ISchemaRegistry     _registry;
+
+    public async Task SendOrderAsync(Order order, CancellationToken ct)
+    {
+        var (valid, errors) = await _registry.ValidateAsync("order-v2", order);
+        if (!valid)
+            throw new SchemaValidationException(string.Join(", ", errors));
+
+        await _producer.ProduceAsync("orders",
+            new StreamMessage&lt;Order&gt;
+            {
+                Key        = order.Id.ToString(),
+                Value      = order,
+                SchemaName = "order-v2"
+            }, ct);
+    }
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>DLQ Replay Automation</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Background service that auto-replays DLQ once per hour
+public class DlqReplayService : BackgroundService
+{
+    private readonly IBeepStreamBroker _broker;
+    private const int MaxDlqDepth = 500;
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            await Task.Delay(TimeSpan.FromHours(1), ct);
+
+            var dlqDepth = await _broker.GetDlqDepthAsync("orders");
+            if (dlqDepth > 0 &amp;&amp; dlqDepth &lt;= MaxDlqDepth)
+            {
+                await _broker.ReplayDlqAsync("orders", ct);
+            }
+        }
+    }
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Multi-Tenant App</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// In ASP.NET Core — tenant resolved from JWT claim
+app.Use(async (ctx, next) =>
+{
+    var tenantId = ctx.User.FindFirstValue("tenant_id");
+    ctx.Items["TenantId"] = tenantId;
+    await next();
+});
+
+// In a controller / service
+public class OrderController : ControllerBase
+{
+    private readonly IBeepStreamProducer _producer;
+
+    [HttpPost]
+    public async Task&lt;IActionResult&gt; CreateOrder(
+        [FromBody] Order order,
+        [FromServices] IHttpContextAccessor httpCtx)
+    {
+        var tenantId = httpCtx.HttpContext!.Items["TenantId"] as string;
+        var topic    = $"{tenantId}:orders";   // scoped topic
+
+        await _producer.ProduceAsync(topic, new StreamMessage&lt;Order&gt;
+        {
+            Key   = order.Id.ToString(),
+            Value = order
+        });
+
+        return Accepted();
+    }
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Saga Choreography — Order Flow</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Step 1 — Order Service
+await producer.ProduceAsync("orders.created",
+    new StreamMessage&lt;OrderCreated&gt; { Key = orderId, Value = evt });
+
+// Step 2 — Inventory Service (listens to orders.created)
+await foreach (var msg in consumer.ConsumeAsync&lt;OrderCreated&gt;(
+    "orders.created", "inventory-svc", ct))
+{
+    await inventory.ReserveAsync(msg.Value.Items);
+    await producer.ProduceAsync("inventory.reserved",
+        new StreamMessage&lt;InventoryReserved&gt; { Key = msg.Key, Value = new() });
+    await consumer.CommitAsync(msg);
+}
+
+// Step 3 — Payment Service (listens to inventory.reserved)
+await foreach (var msg in consumer.ConsumeAsync&lt;InventoryReserved&gt;(
+    "inventory.reserved", "payment-svc", ct))
+{
+    await payment.ChargeAsync(msg.Key);
+    await producer.ProduceAsync("payment.completed",
+        new StreamMessage&lt;PaymentCompleted&gt; { Key = msg.Key, Value = new() });
+    await consumer.CommitAsync(msg);
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>ASP.NET Core Health Check Integration</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Register health checks
+builder.Services
+    .AddHealthChecks()
+    .AddBeepStreamingHealthCheck();     // includes all IHealthContributor instances
+
+// Map endpoint
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
+});
+
+// Returns JSON: { "status": "Healthy", "entries": { "beep-broker": { "status": "Healthy" } } }</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>REPL Script Automation</h2>
+                    <div class="code-example">
+                        <h4>daily-ops.beep</h4>
+                        <pre><code class="language-bash"># Run daily: beep-stream repl --run daily-ops.beep --non-interactive
+
+# Health check
+health
+.output ./reports/health-{{ date }}.txt
+health watch --once
+.output off
+
+# Lag report
+group lag order-processor --topic orders
+group lag analytics-svc   --topic orders
+
+# DLQ summary
+dlq list orders
+dlq list payments</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Run from cron or Task Scheduler</h4>
+                        <pre><code class="language-bash"># Linux cron
+0 6 * * * beep-stream repl --run /opt/beep/daily-ops.beep --non-interactive >> /var/log/beep-daily.log 2>&amp;1
+
+# Windows Task Scheduler
+beep-stream.exe repl --run C:\ops\daily-ops.beep --non-interactive</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Stream Function</h2>
+                    <p>Deploy a stateless filter function that routes high-value orders to a separate topic:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class HighValueOrderFilter : IStatelessFunction
+{
+    public string Name => "high-value-filter";
+    public FunctionType Type => FunctionType.Filter;
+
+    public async Task&lt;FunctionResult&gt; ProcessAsync(
+        StreamMessage&lt;object&gt; input, CancellationToken ct)
+    {
+        var order = JsonSerializer.Deserialize&lt;Order&gt;(input.Value.ToString()!);
+        return order?.Amount >= 1000
+            ? FunctionResult.Emit(input)
+            : FunctionResult.Drop();
+    }
+}
+
+// Deploy
+var fm = host.Services.GetRequiredService&lt;FunctionManager&gt;();
+await fm.DeployAsync(new FunctionConfig
+{
+    Name = "high-value-filter",
+    InputTopic = "orders.created",
+    OutputTopic = "orders.high-value",
+    FunctionType = FunctionType.Filter
+});</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Source Connector</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">[ConnectorAttribute(Name = "postgres-cdc", Direction = ConnectorDirection.Source)]
+public class PostgresCdcConnector : ISourceConnector
+{
+    public async IAsyncEnumerable&lt;ConnectorRecord&gt; PollAsync(
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        // Poll PostgreSQL logical replication slot
+        await foreach (var change in _replicationStream.ReadAllAsync(ct))
+        {
+            yield return new ConnectorRecord
+            {
+                Key = change.PrimaryKey,
+                Value = change.NewRow,
+                Timestamp = change.CommitTimestamp
+            };
+        }
+    }
+}
+
+// Deploy via ConnectorManager
+await connectorManager.DeployAsync(new ConnectorConfig
+{
+    Name = "pg-orders-cdc",
+    ConnectorType = "postgres-cdc",
+    OutputTopic = "orders.cdc",
+    Properties = new Dictionary&lt;string, string&gt;
+    {
+        ["host"] = "db.example.com",
+        ["slot"] = "beep_orders_slot"
+    }
+});</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>BeepQL Query</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var executor = host.Services.GetRequiredService&lt;QueryExecutor&gt;();
+
+// Pull query — snapshot
+var result = await executor.ExecuteAsync(
+    "SELECT orderId, amount FROM orders.created WHERE amount > 500 LIMIT 20");
+
+foreach (var row in result.Rows)
+    Console.WriteLine($"{row["orderId"]}: ${row["amount"]}");
+
+// Push query — continuous
+await foreach (var row in executor.ExecuteStreamAsync(
+    @"SELECT customerId, COUNT(*) as cnt, SUM(amount) as total
+      FROM orders.created
+      WINDOW TUMBLING (SIZE 1 MINUTE)
+      GROUP BY customerId
+      EMIT CHANGES"))
+{
+    Console.WriteLine($"Customer {row["customerId"]}: {row["cnt"]} orders, ${row["total"]}");
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Encryption &amp; Auth</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Configure per-topic encryption
+var keyStore = new FileKeyStore("./keys");
+keyStore.StoreKey("orders-key", keyMaterial);
+
+var encProvider = new AesGcmEncryptionProvider(keyStore);
+byte[] encrypted = encProvider.Encrypt(payloadBytes, "orders-key");
+
+// OIDC token validation
+var validator = new OidcTokenValidator(new OidcConfig
+{
+    Authority = "https://login.microsoftonline.com/{tenantId}/v2.0",
+    Audience = "api://beep-streaming"
+});
+
+var tokenResult = await validator.ValidateAsync(bearerToken);
+if (tokenResult.IsValid)
+    Console.WriteLine($"Authenticated: {tokenResult.Claims["sub"]}");</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>KV Store &amp; Object Store</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Key-Value store
+var kv = broker.GetKeyValueStore&lt;FeatureFlags&gt;("feature-flags");
+await kv.PutAsync("dark-mode", new FeatureFlags { Enabled = true });
+var entry = await kv.GetAsync("dark-mode");
+Console.WriteLine($"dark-mode enabled: {entry!.Value.Enabled}, rev: {entry.Revision}");
+
+// Object store (claim-check pattern)
+var objStore = BeepStreaming.CreateObjectStore(node, "attachments");
+using var file = File.OpenRead("report.pdf");
+var info = await objStore.PutAsync("reports/q4.pdf", file);
+Console.WriteLine($"Stored {info.SizeBytes} bytes, checksum: {info.Checksum}");
+
+// Lightweight reference on topic
+await producer.ProduceAsync("reports.uploaded", new StreamMessage&lt;object&gt;
+{
+    Key = "q4",
+    Value = new { ObjectRef = "reports/q4.pdf", Checksum = info.Checksum }
+});</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Chaos Testing</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">using var kit = new BeepTestKit();
+var chaos = new ChaosEngine(kit.Broker);
+
+// Inject 20% produce failures
+chaos.AddFailureFault(new FailureFaultConfig
+{
+    Target = ChaosTarget.Produce,
+    ExceptionType = typeof(TimeoutException),
+    Probability = 0.2
+});
+chaos.Enable();
+
+// Run test scenario
+await kit.CreateTopicAsync("chaos-test", partitions: 3);
+int successes = 0, failures = 0;
+for (int i = 0; i &lt; 100; i++)
+{
+    try
+    {
+        await kit.ProduceAsync("chaos-test", new { Id = i });
+        successes++;
+    }
+    catch { failures++; }
+}
+
+chaos.Disable();
+Console.WriteLine($"Success: {successes}, Failures: {failures}");
+Console.WriteLine($"Report: {chaos.GetReport().TotalFaultsInjected} faults injected");</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="best-practices.html"><i class="bi bi-arrow-left"></i> Best Practices</a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

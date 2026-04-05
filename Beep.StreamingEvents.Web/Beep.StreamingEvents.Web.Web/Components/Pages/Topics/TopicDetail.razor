@@ -1,0 +1,158 @@
+@page "/topics/{TopicName}"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics
+
+<PageTitle>@TopicName — Topics — Beep Streaming Admin</PageTitle>
+
+@* Breadcrumb *@
+<MudBreadcrumbs Items="@_breadcrumbs" Class="mb-2 px-0" />
+
+@if (_isLoading && _topic is null)
+{
+    <MudProgressLinear Indeterminate="true" Class="mb-4" />
+}
+else if (_error is not null && _topic is null)
+{
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+}
+else
+{
+    var topic = _topic;
+
+    <div class="d-flex justify-space-between align-center mb-4">
+        <div class="d-flex align-center gap-2">
+            <MudText Typo="Typo.h4">@TopicName</MudText>
+            @if (topic?.IsInternal == true)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined" Label="true">
+                    internal
+                </MudChip>
+            }
+        </div>
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Error"
+                   StartIcon="@Icons.Material.Filled.Delete"
+                   Disabled="@(topic?.IsInternal == true)"
+                   OnClick="ConfirmDelete">
+            Delete
+        </MudButton>
+    </div>
+
+    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" Class="mb-4">
+
+        @* ── Partitions Tab ──────────────────────────────────────────── *@
+        <MudTabPanel Text="Partitions" Icon="@Icons.Material.Filled.AccountTree">
+            <MudTable T="PartitionInfoDto"
+                      Items="@(topic?.Partitions ?? [])"
+                      Dense="true"
+                      Striped="true"
+                      Hover="true"
+                      Class="mt-3">
+                <HeaderContent>
+                    <MudTh>Partition</MudTh>
+                    <MudTh>Leader</MudTh>
+                    <MudTh>Replicas</MudTh>
+                    <MudTh>ISR</MudTh>
+                    <MudTh>Start Offset</MudTh>
+                    <MudTh>End Offset</MudTh>
+                    <MudTh>Messages</MudTh>
+                    <MudTh>Fill</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Partition">@context.PartitionId</MudTd>
+                    <MudTd DataLabel="Leader">@context.LeaderNodeId</MudTd>
+                    <MudTd DataLabel="Replicas">@string.Join(", ", context.ReplicaNodeIds)</MudTd>
+                    <MudTd DataLabel="ISR">@string.Join(", ", context.InSyncReplicaIds)</MudTd>
+                    <MudTd DataLabel="Start Offset">@context.StartOffset.ToString("N0")</MudTd>
+                    <MudTd DataLabel="End Offset">@context.EndOffset.ToString("N0")</MudTd>
+                    <MudTd DataLabel="Messages">@context.MessageCount.ToString("N0")</MudTd>
+                    <MudTd>
+                        <PartitionBar PartitionId="@context.PartitionId"
+                                      StartOffset="@context.StartOffset"
+                                      EndOffset="@context.EndOffset"
+                                      IsLeader="@(context.LeaderNodeId == _topic?.Name)" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Color="Color.Secondary" Class="pa-4">No partition data.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+
+        @* ── Configuration Tab ───────────────────────────────────────── *@
+        <MudTabPanel Text="Configuration" Icon="@Icons.Material.Filled.Settings">
+            @if (_isSavingConfig)
+            {
+                <MudProgressLinear Indeterminate="true" Class="mb-2" />
+            }
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Class="mb-2">@_error</MudAlert>
+            }
+            <MudTable T="KeyValuePair<string,string>"
+                      Items="@_editableConfig"
+                      Dense="true"
+                      Hover="true"
+                      Class="mt-3">
+                <HeaderContent>
+                    <MudTh>Key</MudTh>
+                    <MudTh>Value</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Key">@context.Key</MudTd>
+                    <MudTd DataLabel="Value">
+                        <MudTextField Value="@context.Value"
+                                      ValueChanged="@((string v) => UpdateConfigValue(context.Key, v))"
+                                      Variant="Variant.Text"
+                                      Margin="Margin.Dense"
+                                      DisableUnderLine="false" />
+                    </MudTd>
+                    <MudTd></MudTd>
+                </RowTemplate>
+            </MudTable>
+
+            <div class="d-flex justify-end mt-3">
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           OnClick="SaveConfig"
+                           Disabled="@_isSavingConfig">
+                    Save Configuration
+                </MudButton>
+            </div>
+        </MudTabPanel>
+
+        @* ── Messages Tab (link-out) ─────────────────────────────────── *@
+        <MudTabPanel Text="Messages" Icon="@Icons.Material.Filled.Message">
+            <div class="d-flex flex-column align-center pa-8 gap-3">
+                <MudText Typo="Typo.body1" Color="Color.Secondary">
+                    Message browsing is available in the Messages view.
+                </MudText>
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           Href="@($"/messages?topic={Uri.EscapeDataString(TopicName)}")">
+                    Browse Messages
+                </MudButton>
+            </div>
+        </MudTabPanel>
+
+    </MudTabs>
+}
+
+@if (_confirmDeleteVisible)
+{
+    <MudDialog Visible="true" Options="@(new DialogOptions { CloseButton = false, MaxWidth = MaxWidth.ExtraSmall })">
+        <TitleContent>
+            <MudText Typo="Typo.h6">Delete Topic</MudText>
+        </TitleContent>
+        <DialogContent>
+            <MudText>
+                Are you sure you want to delete <strong>@TopicName</strong>? This action cannot be undone.
+            </MudText>
+        </DialogContent>
+        <DialogActions>
+            <MudButton OnClick="CancelDelete">Cancel</MudButton>
+            <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="ExecuteDelete">Delete</MudButton>
+        </DialogActions>
+    </MudDialog>
+}

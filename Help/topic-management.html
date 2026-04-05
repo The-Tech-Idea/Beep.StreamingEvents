@@ -1,0 +1,175 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Topic Management - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Messaging</span><span>›</span>
+                    <span>Topic Management</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Topic Management</h1>
+                    <p class="page-subtitle">Create, configure, and manage streaming topics with per-partition retention and compaction policies.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Topic Model</h2>
+                    <p>A <strong>topic</strong> is a logical stream of messages, subdivided into one or more <strong>partitions</strong>. Messages within a partition are ordered by their offset.</p>
+                    <ul>
+                        <li><strong>Partitions</strong> — parallel units of storage and consumption; more partitions = higher throughput</li>
+                        <li><strong>Retention</strong> — time-based or size-based; expired messages are purged automatically</li>
+                        <li><strong>Compaction</strong> — keep only the latest message per key (log compaction mode)</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>Command Reference</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>topic create &lt;name&gt;</code></td><td>Create a new topic</td></tr>
+                            <tr><td><code>topic list</code></td><td>List all topics with partition counts</td></tr>
+                            <tr><td><code>topic describe &lt;name&gt;</code></td><td>Show topic config, offsets, and partition details</td></tr>
+                            <tr><td><code>topic delete &lt;name&gt;</code></td><td>Delete a topic and all its data</td></tr>
+                            <tr><td><code>topic alter &lt;name&gt;</code></td><td>Change retention, partitions, or other settings</td></tr>
+                            <tr><td><code>topic purge &lt;name&gt;</code></td><td>Delete all messages but keep the topic</td></tr>
+                            <tr><td><code>topic offsets &lt;name&gt;</code></td><td>Show earliest and latest offset per partition</td></tr>
+                            <tr><td><code>topic import --file &lt;path&gt;</code></td><td>Bulk create topics from a YAML file</td></tr>
+                            <tr><td><code>topic export --file &lt;path&gt;</code></td><td>Export all topic configs to YAML</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Creating Topics</h2>
+                    <div class="code-example">
+                        <h4>Basic creation</h4>
+                        <pre><code class="language-bash">beep-stream topic create orders \
+  --partitions 4 \
+  --retention-ms 604800000</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>With compaction and schema</h4>
+                        <pre><code class="language-bash">beep-stream topic create product-catalog \
+  --partitions 6 \
+  --compaction true \
+  --key-schema "product-key-v1"</code></pre>
+                    </div>
+
+                    <h3>Create Flags</h3>
+                    <table>
+                        <thead><tr><th>Flag</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>--partitions</code></td><td>1</td><td>Number of partitions</td></tr>
+                            <tr><td><code>--retention-ms</code></td><td>604800000 (7d)</td><td>Message retention time</td></tr>
+                            <tr><td><code>--retention-bytes</code></td><td>-1 (unlimited)</td><td>Per-partition size limit</td></tr>
+                            <tr><td><code>--compaction</code></td><td>false</td><td>Enable log compaction</td></tr>
+                            <tr><td><code>--key-schema</code></td><td>null</td><td>Schema Registry schema name for keys</td></tr>
+                            <tr><td><code>--value-schema</code></td><td>null</td><td>Schema Registry schema name for values</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>YAML Format</h2>
+                    <div class="code-example">
+                        <h4>topics.yaml — full annotated example</h4>
+                        <pre><code class="language-yaml">topics:
+  - name: orders
+    partitions: 4
+    retention-ms: 604800000       # 7 days
+    retention-bytes: -1           # no size limit
+    compaction: false
+    key-schema: null
+    value-schema: order-v2
+
+  - name: product-catalog
+    partitions: 6
+    retention-ms: -1              # keep forever
+    retention-bytes: -1
+    compaction: true              # log compaction
+    key-schema: product-key-v1
+    value-schema: product-v3
+
+  - name: audit-log
+    partitions: 2
+    retention-ms: 2592000000      # 30 days
+    compaction: false</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Bulk Import / Export</h2>
+                    <div class="code-example">
+                        <h4>Export all topics to YAML</h4>
+                        <pre><code class="language-bash">beep-stream topic export --file ./topics-backup.yaml</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Import topics from YAML (idempotent)</h4>
+                        <pre><code class="language-bash">beep-stream topic import --file ./topics-backup.yaml
+# Existing topics are updated; new topics are created.</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Offset Inspection</h2>
+                    <div class="code-example">
+                        <h4>topic offsets output</h4>
+                        <pre><code class="language-bash">$ beep-stream topic offsets orders
+
+  Topic: orders
+
+  Partition  Earliest  Latest   Messages
+  ---------  --------  ------   --------
+  0          0         48,293   48,293
+  1          0         51,077   51,077
+  2          0         49,802   49,802
+  3          0         50,148   50,148
+
+  Total messages: 199,320</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="cluster-management.html"><i class="bi bi-arrow-left"></i> Cluster Management</a>
+                    <a href="produce-consume.html">Produce &amp; Consume <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

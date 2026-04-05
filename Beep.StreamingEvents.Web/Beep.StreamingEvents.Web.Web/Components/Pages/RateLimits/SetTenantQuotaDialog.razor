@@ -1,0 +1,31 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.RateLimits
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_model.TenantId" Label="Tenant ID" Required="true"
+                          RequiredError="Tenant ID is required" />
+            <MudNumericField @bind-Value="_model.MaxTopics" Label="Max Topics" />
+            <MudNumericField @bind-Value="_model.MaxPartitionsPerTopic" Label="Max Partitions/Topic" />
+            <MudNumericField @bind-Value="_model.MaxStorageBytes" Label="Max Storage (bytes)" />
+            <MudNumericField @bind-Value="_model.MaxMessagesPerSecond" Label="Max Messages/sec" />
+            <MudNumericField @bind-Value="_model.MaxConsumerGroups" Label="Max Consumer Groups" />
+            <MudSelect @bind-Value="_model.Enforcement" Label="Enforcement">
+                <MudSelectItem Value="@("Hard")">Hard</MudSelectItem>
+                <MudSelectItem Value="@("Soft")">Soft</MudSelectItem>
+            </MudSelect>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="_isSaving">
+            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Save
+        </MudButton>
+    </DialogActions>
+</MudDialog>

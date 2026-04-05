@@ -1,0 +1,31 @@
+@using MudBlazor
+
+<MudPaper Elevation="1" Class="pa-4">
+    <MudText Typo="Typo.subtitle1" Class="mb-2">Consumer Lag Over Time</MudText>
+    @if (Series.Count == 0 || !Series.Any(s => s.Data.Length > 0))
+    {
+        <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">No lag data available.</MudText>
+    }
+    else
+    {
+        <MudChart ChartType="ChartType.Line"
+                  XAxisLabels="@TimeLabels"
+                  ChartSeries="@Series"
+                  Width="100%"
+                  Height="@Height"
+                  ChartOptions="@_options" />
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public string            Height     { get; set; } = "200px";
+    [Parameter] public string[]          TimeLabels { get; set; } = [];
+    [Parameter] public List<ChartSeries> Series     { get; set; } = [];
+
+    private readonly ChartOptions _options = new()
+    {
+        YAxisLines    = true,
+        XAxisLines    = false,
+        LineStrokeWidth = 2
+    };
+}

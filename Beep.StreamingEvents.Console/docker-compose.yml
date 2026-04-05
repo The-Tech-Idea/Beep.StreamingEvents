@@ -1,0 +1,17 @@
+version: "3.9"
+
+services:
+  beep-node:
+    build:
+      context: ..
+      dockerfile: Beep.StreamingEvents.Console/Dockerfile
+    environment:
+      BEEP_NODE_ID: node-01
+      BEEP_STORAGE_PROVIDER: sqlite
+      BEEP_STORAGE_SQLITE_CONNSTR: "Data Source=/data/node.db"
+    volumes:
+      - beep-data:/data
+    restart: unless-stopped
+
+volumes:
+  beep-data:

@@ -1,0 +1,186 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- metadata docs_file: ArchitectureOverview.md -->
+    <title>Architecture Overview - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a>
+                    <span>›</span>
+                    <span>Architecture</span>
+                    <span>›</span>
+                    <span>Architecture Overview</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Architecture Overview</h1>
+                    <p class="page-subtitle">Component map, data flow, extension points, and project structure for the Beep Streaming Platform.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Platform Overview</h2>
+                    <p>Beep Streaming is a lightweight, embeddable event streaming platform for .NET. It provides Kafka-like capabilities without external infrastructure dependencies.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Component Map</h2>
+                    <p>The platform is organized into four main layers: Factory/Configuration, Coordinator (data plane), Broker/Storage/Cluster layers, and feature extension layers (Interceptors, Pipeline, Reactive, Sagas, Replay, Schema Registry).</p>
+                    <table>
+                        <thead><tr><th>Component</th><th>Role</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>BeepStreaming</code></td><td>Public factory facade — <code>CreateInMemory()</code>, <code>CreateFromConfig()</code>, <code>CreateWithStorage()</code>, <code>CreateCluster()</code></td></tr>
+                            <tr><td><code>BeepStreamConfigFile</code></td><td><code>.properties</code> file parser and config merger</td></tr>
+                            <tr><td><code>EventStreamingCoordinator</code></td><td>Data-plane hub: publish, consume, interceptors, DLQ, outbox, health</td></tr>
+                            <tr><td><code>IBrokerAdapter</code></td><td>Pluggable message broker (InMemory, StorageBacked, external)</td></tr>
+                            <tr><td><code>IStreamStorageProvider</code></td><td>Durable storage (File, SQLite, LiteDB, custom)</td></tr>
+                            <tr><td><code>ClusterRouter</code> / <code>ClusterController</code></td><td>Partition assignment, failover, rebalance</td></tr>
+                            <tr><td>Interceptors</td><td>ClaimCheck, Schema Validation, Tenant Isolation, W3C Trace, Correlation, Telemetry</td></tr>
+                            <tr><td>Pipeline</td><td>ManagedConsumer, WorkerPool, BackpressureController, RetryRouter</td></tr>
+                            <tr><td>Reactive</td><td><code>IReactiveEventStream&lt;T&gt;</code> with LINQ-style operators</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Ownership Boundaries</h2>
+                    <p>The top-level runtime is split into four ownership areas:</p>
+                    <ul>
+                        <li><strong><code>BeepStreamingCluster</code></strong> — cluster-wide composition and orchestration</li>
+                        <li><strong><code>ClusterController</code></strong> — control-plane metadata and rebalance decisions</li>
+                        <li><strong><code>BeepStreamingNode</code></strong> — node-host lifecycle and assignment mirrors</li>
+                        <li><strong><code>EventStreamingCoordinator</code></strong> — data-plane publish/consume execution</li>
+                    </ul>
+                    <p>See <a href="architecture-boundaries.html">Architecture Boundaries</a> for detailed ownership rules and current overlap hotspots.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Publish Data Flow</h2>
+                    <div class="code-example">
+                        <pre><code class="language-text">Application → EventEnvelope&lt;T&gt;
+    → Serialize (IEventSerializer)
+    → Producer Interceptors (Tenant → Schema → Correlation → W3C → ClaimCheck)
+    → IBrokerAdapter.PublishAsync()
+    → Storage Provider (append to partition)
+    → Telemetry (counter + latency histogram)</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Consume Data Flow</h2>
+                    <div class="code-example">
+                        <pre><code class="language-text">IBrokerAdapter.SubscribeAsync()
+    → Consumer Interceptors (ClaimCheck rehydrate → Tenant validate → W3C extract)
+    → Deserialize (IEventSerializer)
+    → Idempotency Check
+    → ManagedConsumer → WorkerPool → Handler
+    → Ack/Nack → Retry Router (on failure)
+    → Telemetry (counter + handler duration)</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Extension Points</h2>
+                    <table>
+                        <thead><tr><th>Extension Point</th><th>Interface</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td>Broker adapter</td><td><code>IBrokerAdapter</code></td><td>Custom message broker (Kafka, RabbitMQ, etc.)</td></tr>
+                            <tr><td>Storage provider</td><td><code>IStreamStorageProvider</code></td><td>Custom durable storage</td></tr>
+                            <tr><td>Serializer</td><td><code>IEventSerializer</code></td><td>Custom serialization (Protobuf, Avro, etc.)</td></tr>
+                            <tr><td>Schema registry</td><td><code>IEventSchemaRegistry</code></td><td>Custom schema storage</td></tr>
+                            <tr><td>Saga state store</td><td><code>ISagaStateStore&lt;T&gt;</code></td><td>Custom saga persistence</td></tr>
+                            <tr><td>Outbox store</td><td><code>IOutboxStore</code></td><td>Custom outbox persistence</td></tr>
+                            <tr><td>Tenant registry</td><td><code>ITenantRegistry</code></td><td>Custom tenant management</td></tr>
+                            <tr><td>Lag monitor</td><td><code>IConsumerLagMonitor</code></td><td>Custom lag reporting</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Configuration Architecture</h2>
+                    <div class="code-example">
+                        <pre><code class="language-text">.properties file → BeepStreamConfigFile → BeepStreamingOptions
+                                        → BeepStreamClusterConfig
+                                        → Storage provider selection
+                                        → Topic definitions
+                                        → Consumer configuration</code></pre>
+                    </div>
+                    <p>Configuration is text-based (<code>.properties</code> format), similar to Apache Kafka. All settings are <code>key=value</code> pairs with <code>#</code> comments.</p>
+
+                    <h3>Canonical Runtime Bootstrap</h3>
+                    <div class="code-example">
+                        <pre><code class="language-text">IConfiguration/env vars
+  → BeepStreamHostConfiguration.Create(...)
+  → BeepStreamConfigFile
+  → BeepStreamRuntimeFactory.Create(...)
+  → BeepStreamRuntime.Node</code></pre>
+                    </div>
+                    <p><code>BeepStreaming</code> remains the public convenience facade. <code>BeepStreamHostConfiguration</code> plus <code>BeepStreamRuntimeFactory</code> is the shared host bootstrap path used by the repository's console and web hosts.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Top-Level Contract Taxonomy</h2>
+                    <table>
+                        <thead><tr><th>Contract</th><th>Category</th><th>Why It Exists</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>BeepStreaming</code></td><td>Public API</td><td>Primary caller-facing facade for node and cluster creation.</td></tr>
+                            <tr><td><code>BeepStreamingOptions</code></td><td>Public API</td><td>Caller-supplied option bag for single-node creation.</td></tr>
+                            <tr><td><code>IStreamEndpoint</code></td><td>Public API</td><td>Narrow publish and stream contract for adapters and edge integrations.</td></tr>
+                            <tr><td><code>BeepStreamHostConfiguration</code></td><td>Operational support</td><td>Normalizes host configuration dialects into engine keys.</td></tr>
+                            <tr><td><code>BeepStreamConfigFile</code></td><td>Operational support</td><td>Shared configuration carrier, parser, merger, and typed projection source.</td></tr>
+                            <tr><td><code>BeepStreamRuntime</code></td><td>Operational support</td><td>Bundles the fully built runtime pieces hosts register into DI.</td></tr>
+                            <tr><td><code>BeepStreamRuntimeFactory</code></td><td>Operational support</td><td>Canonical single-node runtime builder for host integration.</td></tr>
+                            <tr><td><code>IConsumerOffsetStore</code></td><td>Runtime support</td><td>Unified contract for committed offset persistence.</td></tr>
+                            <tr><td><code>IBeepStreamProviderFactory</code></td><td>Internal composition</td><td>Provider-package seam for turning provider names into concrete stores.</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="getting-started.html"><i class="bi bi-arrow-left"></i> Getting Started</a>
+                    <a href="architecture-boundaries.html">Architecture Boundaries <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+
+            </div>
+        </main>
+    </div>
+
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+    <script>new NavigationManager();</script>
+</body>
+</html>

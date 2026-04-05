@@ -1,0 +1,154 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Runtime Bootstrap - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Getting Started</span><span>›</span>
+                    <span>Runtime Bootstrap</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Runtime Bootstrap</h1>
+                    <p class="page-subtitle">Canonical host bootstrap flow for single-node runtime startup.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Canonical Path</h2>
+                    <p>For host-integrated node startup, use the shared bootstrap path:</p>
+                    <div class="code-example">
+                        <pre><code class="language-text">IConfiguration / environment variables
+  -> BeepStreamHostConfiguration.Create(...)
+  -> BeepStreamConfigFile
+  -> BeepStreamRuntimeFactory.Create(...)
+  -> BeepStreamRuntime.Node</code></pre>
+                    </div>
+                    <p>This is the canonical path used by the repository's host applications.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Roles</h2>
+                    <table>
+                        <thead><tr><th>Type</th><th>Role</th><th>Use It When</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>BeepStreaming</strong></td><td>Public convenience facade</td><td>You want quick in-memory, config-file, storage-backed, or cluster helpers.</td></tr>
+                            <tr><td><strong>BeepStreamHostConfiguration</strong></td><td>Host configuration normalizer</td><td>You start from IConfiguration, env vars, or another key/value source.</td></tr>
+                            <tr><td><strong>BeepStreamRuntimeFactory</strong></td><td>Canonical runtime builder</td><td>You need a full node runtime with node, broker, storage, serializer, payload store, and optional tier migration service.</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Recommended Host Flow</h2>
+                    <div class="code-example">
+                        <h4>Shared host bootstrap</h4>
+                        <pre><code class="language-csharp">using TheTechIdea.Beep.StreamandEvents;
+
+var streamConfig = BeepStreamHostConfiguration.Create(key => configuration[key]);
+var streamRuntime = BeepStreamRuntimeFactory.Create(
+    streamConfig,
+    configuration["nodeId"] ?? "api-node");
+
+var node = streamRuntime.Node;
+var coordinator = streamRuntime.Coordinator;
+var broker = streamRuntime.BrokerAdapter;
+var storage = streamRuntime.StorageProvider;
+var payloadStore = streamRuntime.PayloadStore;
+var tierMigration = streamRuntime.TierMigrationService;</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Real Repository Usage</h2>
+                    <ul>
+                        <li><code>Beep.StreamingEvents.Console/PlatformHost.cs</code></li>
+                        <li><code>Beep.StreamingEvents.Web/Beep.StreamingEvents.Web.ApiService/Program.cs</code></li>
+                        <li><code>Beep.StreamingEvents.Web/Beep.StreamingEvents.Demo.Node/Program.cs</code></li>
+                    </ul>
+                    <p>All three normalize host configuration, create a <code>BeepStreamConfigFile</code>, then build the runtime with <code>BeepStreamRuntimeFactory</code>.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Relationship To BeepStreaming</h2>
+                    <p><code>BeepStreaming</code> remains the public facade, but it is not the canonical host-composition path.</p>
+                    <table>
+                        <thead><tr><th>Entry Point</th><th>Best Use</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>CreateInMemory()</code></td><td>Fast development and test path. Intentionally separate from shared host bootstrap.</td></tr>
+                            <tr><td><code>CreateFromConfig()</code></td><td>Convenience wrapper for config-file-driven node startup.</td></tr>
+                            <tr><td><code>CreateWithStorage()</code></td><td>Programmatic storage-backed node startup.</td></tr>
+                            <tr><td><code>CreateCluster*</code></td><td>Cluster composition, separate from single-node host bootstrap.</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Do And Do Not</h2>
+                    <div class="feature-grid">
+                        <div class="feature-card">
+                            <h3>Do</h3>
+                            <p>Use <code>BeepStreamHostConfiguration.Create(...)</code> when the host starts from IConfiguration or environment variables.</p>
+                            <p>Use <code>BeepStreamRuntimeFactory.Create(...)</code> when the host needs the fully built runtime surface.</p>
+                        </div>
+                        <div class="feature-card">
+                            <h3>Do Not</h3>
+                            <p>Hand-assemble <code>EventStreamingCoordinator</code> in standard hosts that already fit the shared bootstrap path.</p>
+                            <p>Use <code>CreateInMemory()</code> as the canonical host integration pattern.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Validation Baseline</h2>
+                    <div class="code-example">
+                        <pre><code class="language-powershell">dotnet build .\Beep.StreamingEvents\Beep.StreamingEvents.csproj --no-restore -p:TargetFramework=net10.0 -v minimal</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="getting-started.html"><i class="bi bi-arrow-left"></i> Getting Started</a>
+                    <a href="configuration-reference.html">Configuration Reference <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="configuration-reference.html">Configuration Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

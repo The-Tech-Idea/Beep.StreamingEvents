@@ -1,0 +1,134 @@
+@page "/rate-limits"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.RateLimits
+
+<PageTitle>Rate Limits &amp; Quotas</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Rate Limits &amp; Quotas</MudText>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true"
+              CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+<MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" Class="mt-2">
+
+    @* ── Rate Limits Tab ──────────────────────────────────────────── *@
+    <MudTabPanel Text="Rate Limits" Icon="@Icons.Material.Filled.Speed">
+        <MudGrid Class="mt-2">
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_clientId" Label="Client ID" Adornment="Adornment.End"
+                              AdornmentIcon="@Icons.Material.Filled.Search" OnAdornmentClick="LookupRateLimit" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_rlTopic" Label="Topic" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenSetRateLimitDialog"
+                           StartIcon="@Icons.Material.Filled.Edit" Class="mr-2">Set Rate Limit</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="RemoveRateLimit"
+                           StartIcon="@Icons.Material.Filled.Delete"
+                           Disabled="@(_selectedLimit is null)">Remove</MudButton>
+            </MudItem>
+        </MudGrid>
+
+        @if (_selectedLimit is { } rl)
+        {
+            <MudSimpleTable Class="mt-4" Dense="true" Striped="true" Hover="true">
+                <thead><tr><MudTh>Property</MudTh><MudTh>Value</MudTh></tr></thead>
+                <tbody>
+                    <tr><td>Client ID</td><td>@rl.ClientId</td></tr>
+                    <tr><td>Topic</td><td>@rl.Topic</td></tr>
+                    <tr><td>Max Msgs/sec</td><td>@(rl.MaxMessagesPerSecond?.ToString("N0") ?? "–")</td></tr>
+                    <tr><td>Max Bytes/sec</td><td>@(rl.MaxBytesPerSecond?.ToString("N0") ?? "–")</td></tr>
+                    <tr><td>Burst Multiplier</td><td>@rl.BurstMultiplier</td></tr>
+                    <tr><td>Window (sec)</td><td>@rl.WindowSizeSeconds</td></tr>
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudTabPanel>
+
+    @* ── Quotas Tab ───────────────────────────────────────────────── *@
+    <MudTabPanel Text="Tenant Quotas" Icon="@Icons.Material.Filled.AccountBalance">
+        <MudGrid Class="mt-2">
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="_tenantId" Label="Tenant ID" Adornment="Adornment.End"
+                              AdornmentIcon="@Icons.Material.Filled.Search" OnAdornmentClick="LookupQuota" />
+            </MudItem>
+            <MudItem xs="12" md="8">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenSetQuotaDialog"
+                           StartIcon="@Icons.Material.Filled.Edit" Class="mr-2">Set Quota</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Info" OnClick="LookupUsage"
+                           StartIcon="@Icons.Material.Filled.BarChart"
+                           Disabled="@string.IsNullOrWhiteSpace(_tenantId)">View Usage</MudButton>
+            </MudItem>
+        </MudGrid>
+
+        @if (_selectedQuota is { } q)
+        {
+            <MudSimpleTable Class="mt-4" Dense="true" Striped="true" Hover="true">
+                <thead><tr><MudTh>Property</MudTh><MudTh>Value</MudTh></tr></thead>
+                <tbody>
+                    <tr><td>Tenant ID</td><td>@q.TenantId</td></tr>
+                    <tr><td>Max Topics</td><td>@(q.MaxTopics?.ToString("N0") ?? "∞")</td></tr>
+                    <tr><td>Max Partitions/Topic</td><td>@(q.MaxPartitionsPerTopic?.ToString("N0") ?? "∞")</td></tr>
+                    <tr><td>Max Storage</td><td>@(q.MaxStorageBytes is { } s ? FormatBytes(s) : "∞")</td></tr>
+                    <tr><td>Max Msgs/sec</td><td>@(q.MaxMessagesPerSecond?.ToString("N0") ?? "∞")</td></tr>
+                    <tr><td>Max Consumer Groups</td><td>@(q.MaxConsumerGroups?.ToString("N0") ?? "∞")</td></tr>
+                    <tr><td>Enforcement</td><td>@q.Enforcement</td></tr>
+                </tbody>
+            </MudSimpleTable>
+        }
+
+        @if (_selectedUsage is { } u)
+        {
+            <MudText Typo="Typo.h6" Class="mt-4 mb-2">Usage — @u.TenantId</MudText>
+            <MudSimpleTable Dense="true" Striped="true" Hover="true">
+                <thead><tr><MudTh>Metric</MudTh><MudTh>Current</MudTh><MudTh>%</MudTh></tr></thead>
+                <tbody>
+                    <tr><td>Topics</td><td>@u.TopicCount</td><td>@GetPct(u, "Topics")</td></tr>
+                    <tr><td>Storage</td><td>@FormatBytes(u.StorageBytes)</td><td>@GetPct(u, "Storage")</td></tr>
+                    <tr><td>Msgs/sec</td><td>@u.CurrentMessagesPerSecond.ToString("N1")</td><td>@GetPct(u, "MessagesPerSecond")</td></tr>
+                    <tr><td>Consumer Groups</td><td>@u.ConsumerGroupCount</td><td>@GetPct(u, "ConsumerGroups")</td></tr>
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudTabPanel>
+
+    @* ── Scheduling Tab ───────────────────────────────────────────── *@
+    <MudTabPanel Text="Scheduled Messages" Icon="@Icons.Material.Filled.Schedule">
+        <MudGrid Class="mt-2">
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="_schedTopic" Label="Topic" Adornment="Adornment.End"
+                              AdornmentIcon="@Icons.Material.Filled.Search" OnAdornmentClick="LookupScheduled" />
+            </MudItem>
+        </MudGrid>
+
+        <MudTable Items="_scheduledMessages" Loading="_isLoading" Hover="true" Dense="true"
+                  Striped="true" Class="mt-4" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>Schedule ID</MudTh>
+                <MudTh>Topic</MudTh>
+                <MudTh>Event ID</MudTh>
+                <MudTh>Deliver At</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh Style="width:80px">Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Schedule ID">@context.ScheduleId</MudTd>
+                <MudTd DataLabel="Topic">@context.Topic</MudTd>
+                <MudTd DataLabel="Event ID">@context.EventId</MudTd>
+                <MudTd DataLabel="Deliver At">@context.DeliverAt.ToString("g")</MudTd>
+                <MudTd DataLabel="Status">@context.Status</MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small"
+                                   OnClick="() => CancelScheduled(context.ScheduleId)" />
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText>No scheduled messages. Enter a topic above to search.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+</MudTabs>

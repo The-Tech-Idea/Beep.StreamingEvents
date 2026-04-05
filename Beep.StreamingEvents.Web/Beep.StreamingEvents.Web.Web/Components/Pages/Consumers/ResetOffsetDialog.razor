@@ -1,0 +1,64 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Consumers
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Reset Offsets — @GroupId</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" @bind-IsValid="_isValid">
+            <MudSelect T="string"
+                       Label="Topic"
+                       @bind-Value="_model.Topic"
+                       Required="true"
+                       RequiredError="Topic is required."
+                       Class="mb-3">
+                @foreach (var t in Topics)
+                {
+                    <MudSelectItem T="string" Value="@t">@t</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudText Typo="Typo.subtitle2" Class="mb-1">Reset Mode</MudText>
+            <MudRadioGroup T="string" @bind-Value="_model.Target" Class="mb-3">
+                <MudRadio T="string" Value="@("Earliest")" Color="Color.Primary">Earliest</MudRadio>
+                <MudRadio T="string" Value="@("Latest")" Color="Color.Primary">Latest</MudRadio>
+                <MudRadio T="string" Value="@("SpecificOffset")" Color="Color.Primary">To Offset</MudRadio>
+            </MudRadioGroup>
+
+            @if (_model.Target == "SpecificOffset")
+            {
+                <MudNumericField T="long?"
+                                 Label="Target Offset"
+                                 @bind-Value="_model.Offset"
+                                 Required="true"
+                                 RequiredError="Target offset is required."
+                                 Min="0"
+                                 Class="mb-3" />
+            }
+
+            <MudAlert Severity="Severity.Warning" Dense="true">
+                This will reset offsets for <strong>all partitions</strong> of the selected topic.
+                Ensure consumers are stopped before resetting.
+            </MudAlert>
+        </MudForm>
+
+        @if (_isResetting)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Warning" Class="mt-3" />
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@Cancel" Disabled="@_isResetting">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Warning"
+                   OnClick="@Submit"
+                   Disabled="@(!_isValid || _isResetting)">
+            Reset
+        </MudButton>
+    </DialogActions>
+</MudDialog>

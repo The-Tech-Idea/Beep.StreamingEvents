@@ -1,0 +1,169 @@
+using Beep.StreamingEvents.Web.Contracts.Constants;
+using TheTechIdea.Beep.StreamandEvents;
+using TheTechIdea.Beep.StreamandEvents.Admin;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Beep.StreamingEvents.Web.ApiService.Endpoints;
+
+public static class ClusterEndpoints
+{
+    public static IEndpointRouteBuilder MapClusterEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup(ApiRouteConstants.Cluster).WithTags("Cluster").WithOpenApi();
+
+        // ── Read ──────────────────────────────────────────────────────────────
+
+        group.MapGet("/", async (IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.GetClusterSummaryAsync(ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("GetClusterSummary")
+        .WithSummary("Get cluster summary");
+
+        group.MapGet("/nodes", async (IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.GetNodesAsync(ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("GetNodes")
+        .WithSummary("List broker nodes");
+
+        // ── Node Administration ───────────────────────────────────────────────
+
+        group.MapPost("/nodes", async (NodeSpec spec, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminRegisterNodeAsync(spec, ct);
+            return result.IsSuccess ? Results.Created($"/cluster/nodes/{spec.NodeId}", result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("RegisterNode")
+        .WithSummary("Register a new broker node");
+
+        group.MapPost("/nodes/discover", async (NodeDiscoveryRequest request, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.DiscoverNodesAsync(request, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("DiscoverNodes")
+        .WithSummary("Probe localhost, explicit addresses, or a subnet range for nodes");
+
+        group.MapPut("/nodes/{nodeId}", async (string nodeId, NodeSpec spec, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminUpdateNodeAsync(nodeId, spec, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("UpdateNode")
+        .WithSummary("Update a broker node registration and config");
+
+        group.MapDelete("/nodes/{nodeId}", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminRemoveNodeAsync(nodeId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("RemoveNode")
+        .WithSummary("Remove a broker node from the cluster");
+
+        group.MapPatch("/nodes/{nodeId}/role", async (string nodeId, RoleUpdateRequest req, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminSetNodeRoleAsync(nodeId, req.Role, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("SetNodeRole")
+        .WithSummary("Change the role of a node (ControllerBroker / Broker / Observer)");
+
+        group.MapPatch("/nodes/{nodeId}/storage", async (string nodeId, NodeStorageUpdateRequest req, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var storageConfig = req.StorageConfig?.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase)
+                                ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var result = await service.AdminSetNodeStorageAsync(nodeId, req.Provider, storageConfig, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("SetNodeStorage")
+        .WithSummary("Change the storage provider and provider-specific config for a node");
+
+        group.MapPatch("/nodes/{nodeId}/cluster", async (string nodeId, NodeClusterAssignmentRequest req, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var seeds = (req.Seeds ?? Array.Empty<string>())
+                .Where(seed => !string.IsNullOrWhiteSpace(seed))
+                .Select(seed => seed.Trim())
+                .ToArray();
+            var result = await service.AdminAssignNodeToClusterAsync(nodeId, seeds, req.ReplicationFactor, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("AssignNodeToCluster")
+        .WithSummary("Assign a node to a cluster by writing cluster seed URLs and replication factor");
+
+        group.MapDelete("/nodes/{nodeId}/cluster", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminRemoveNodeFromClusterAsync(nodeId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("RemoveNodeFromCluster")
+        .WithSummary("Remove a node's cluster binding without unregistering the node");
+
+        group.MapGet("/nodes/{nodeId}/config", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminGetNodeConfigAsync(nodeId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("GetNodeConfig")
+        .WithSummary("Get the config file for a specific node");
+
+        group.MapPost("/clusters", async (ClusterSpec spec, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminCreateClusterAsync(spec, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("CreateCluster")
+        .WithSummary("Bootstrap a new cluster with the given node specs");
+
+        // ── Topic Seeding ─────────────────────────────────────────────────────
+
+        group.MapPost("/topics/seed", async (SeedTopicsRequest req, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.SeedTopicsAsync(req.Topics, req.PartitionCount, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("SeedTopics")
+        .WithSummary("Ensure a set of topics exist in the cluster, creating absent ones with default config");
+
+        return app;
+    }
+}
+
+/// <summary>Request body for <c>PATCH /cluster/nodes/{nodeId}/role</c>.</summary>
+public sealed record RoleUpdateRequest(string Role);
+
+/// <summary>Request body for <c>PATCH /cluster/nodes/{nodeId}/storage</c>.</summary>
+public sealed class NodeStorageUpdateRequest
+{
+    public string Provider { get; init; } = "memory";
+    public IReadOnlyDictionary<string, string> StorageConfig { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>Request body for <c>PATCH /cluster/nodes/{nodeId}/cluster</c>.</summary>
+public sealed class NodeClusterAssignmentRequest
+{
+    public IReadOnlyList<string> Seeds { get; init; } = [];
+    public int ReplicationFactor { get; init; } = 1;
+}
+
+/// <summary>Request body for <c>POST /cluster/topics/seed</c>.</summary>
+public sealed record SeedTopicsRequest
+{
+    public IReadOnlyList<string> Topics       { get; init; } = [];
+    public int                   PartitionCount { get; init; } = 1;
+}

@@ -1,0 +1,70 @@
+@page "/storage/backup"
+
+<PageTitle>Backup &amp; Restore</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">Backup &amp; Restore</MudText>
+
+@if (_isLoading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
+}
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+}
+
+<!-- Last backup summary -->
+@if (_lastBackup is not null)
+{
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudText Typo="Typo.subtitle1">Last Backup</MudText>
+        <MudText Typo="Typo.body2">
+            @_lastBackup.Timestamp.ToString("yyyy-MM-dd HH:mm UTC") — @FormatBytes(_lastBackup.SizeBytes) — @_lastBackup.Status
+        </MudText>
+    </MudPaper>
+}
+
+<MudStack Row="true" Spacing="2" Class="mb-4">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenBackupDialog">+ New Backup</MudButton>
+    <MudButton Variant="Variant.Text" OnClick="Reload">Refresh</MudButton>
+</MudStack>
+
+<MudTable Items="_backupHistory" Hover="true" Dense="true" Striped="true" Loading="_isLoading">
+    <HeaderContent>
+        <MudTh>ID</MudTh>
+        <MudTh>Timestamp</MudTh>
+        <MudTh>Size</MudTh>
+        <MudTh>Scope</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd><MudText Typo="Typo.body2" Style="font-family:monospace">@context.BackupId</MudText></MudTd>
+        <MudTd>@context.Timestamp.ToString("yyyy-MM-dd HH:mm")</MudTd>
+        <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
+        <MudTd>@context.Scope</MudTd>
+        <MudTd>
+            <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+        </MudTd>
+        <MudTd>
+            <MudIconButton Icon="@Icons.Material.Filled.Restore" Size="Size.Small" Color="Color.Primary"
+                           Title="Restore" OnClick="() => OpenRestoreDialog(context)" />
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                           Title="Delete" OnClick="() => DeleteBackup(context.BackupId)" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No backups found. Click &quot;+ New Backup&quot; to create one.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@if (_showBackupDialog)
+{
+    <BackupDialog OnClose="CloseBackupDialog" />
+}
+
+@if (_showRestoreDialog && _selectedBackup is not null)
+{
+    <RestoreDialog Backup="_selectedBackup" OnClose="CloseRestoreDialog" />
+}

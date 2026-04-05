@@ -1,0 +1,87 @@
+@page "/outbox"
+@layout AdminLayout
+@inherits FluxorComponent
+
+<PageTitle>Outbox Monitor</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h5">Outbox Monitor</MudText>
+    <MudSpacer />
+    <MudIconButton Icon="@Icons.Material.Filled.Refresh"
+                   Title="Refresh"
+                   OnClick="@(() => Dispatcher.Dispatch(new LoadOutboxAction()))" />
+</MudStack>
+
+@if (_state.Value.Error is { } err)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@err</MudAlert>
+}
+
+<MudPaper Class="pa-4 mb-4" Elevation="1">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="4">
+        <MudTextField @bind-Value="_searchTerm"
+                      Placeholder="Filter by topic or key…"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true"
+                      DebounceInterval="300"
+                      Clearable="true"
+                      Style="min-width:260px" />
+        <MudCheckBox @bind-Value="_pendingOnly" Label="Pending only" />
+    </MudStack>
+</MudPaper>
+
+<MudTable T="OutboxEntryDto"
+          Items="@FilteredEntries"
+          Dense="true"
+          Hover="true"
+          Loading="@_state.Value.IsLoadingOutbox"
+          LoadingProgressColor="Color.Primary">
+    <HeaderContent>
+        <MudTh>Topic</MudTh>
+        <MudTh>Key</MudTh>
+        <MudTh>Scheduled</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Dispatched At</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Topic">@context.Topic</MudTd>
+        <MudTd DataLabel="Key">
+            @if (!string.IsNullOrEmpty(context.Key))
+            {
+                <MudText Typo="Typo.caption" Style="font-family:monospace">@context.Key</MudText>
+            }
+            else
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">—</MudText>
+            }
+        </MudTd>
+        <MudTd DataLabel="Scheduled">@context.ScheduledAt?.ToLocalTime().ToString("g")</MudTd>
+        <MudTd DataLabel="Status">
+            @if (context.Dispatched)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Success">Dispatched</MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning">Pending</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="Dispatched At">
+            @if (context.DispatchedAt.HasValue)
+            {
+                @context.DispatchedAt.Value.ToLocalTime().ToString("g")
+            }
+            else
+            {
+                <MudText Color="Color.Secondary">—</MudText>
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+            <MudIcon Icon="@Icons.Material.Filled.Outbox" Color="Color.Secondary" Size="Size.Large" />
+            <MudText Typo="Typo.body1" Color="Color.Secondary">No outbox entries.</MudText>
+        </MudStack>
+    </NoRecordsContent>
+</MudTable>

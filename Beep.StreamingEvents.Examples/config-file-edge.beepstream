@@ -1,0 +1,22 @@
+# All-File edge configuration
+# No database dependency — pure file-system storage for edge/IoT devices.
+# Note: lag.monitor is not available for the file provider.
+
+node.id = edge-device-01
+storage.provider = file
+storage.file.data.dir = ./data/streams
+
+checkpoint.provider = file
+idempotency.provider = file
+outbox.provider = file
+dlq.provider = file
+dlq.reprocessor.provider = file
+event.store.provider = file
+payload.store.provider = file
+saga.store.provider = file
+offset.seeker.provider = file
+schema.registry.provider = file
+lock.provider = file
+leader.election.provider = file
+tenant.registry.provider = file
+snapshot.store.provider = file

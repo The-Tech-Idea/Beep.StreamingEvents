@@ -1,0 +1,74 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+
+<MudPaper Elevation="2" Class=@($"pa-4 beep-node-card {(Node.Role is "Leader" or "ControllerBroker" ? "role-leader" : "")}")>
+
+    @* ── Header: NodeId + role icon + status ─────────────────────────── *@
+    <div class="d-flex justify-space-between align-center mb-2">
+        <div class="d-flex align-center gap-2">
+            @if (Node.Role is "Leader" or "ControllerBroker")
+            {
+                <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Small" Title="Cluster Controller" />
+            }
+            else
+            {
+                <MudIcon Icon="@Icons.Material.Filled.Dns" Color="Color.Default" Size="Size.Small" />
+            }
+            <MudText Typo="Typo.subtitle2" Class="font-weight-bold beep-mono">@Node.NodeId</MudText>
+        </div>
+        <StatusBadge Status="@Node.Status" />
+    </div>
+
+    @* ── Role + endpoint ───────────────────────────────────────────────── *@
+    <div class="d-flex align-center gap-3 mb-2">
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default"
+                 Style="height:18px;font-size:.68rem">
+            @Node.Role
+        </MudChip>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="beep-mono">
+            @Node.Host:@Node.Port
+        </MudText>
+    </div>
+
+    <MudDivider Class="my-2" />
+
+    @* ── Stats grid ────────────────────────────────────────────────────── *@
+    <MudGrid Spacing="1" Class="mb-2">
+        <MudItem xs="6">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Partitions</MudText>
+            <MudText Typo="Typo.body2" Class="font-weight-bold beep-mono">@Node.AssignedPartitionCount</MudText>
+        </MudItem>
+        <MudItem xs="6">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Uptime</MudText>
+            <MudText Typo="Typo.body2" Class="beep-mono">@FormatUptime(Node.Uptime)</MudText>
+        </MudItem>
+    </MudGrid>
+
+    @* ── CPU usage bar ─────────────────────────────────────────────────── *@
+    @if (Node.CpuPercent.HasValue)
+    {
+        <div class="mb-2">
+            <div class="d-flex justify-space-between">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">CPU</MudText>
+                <MudText Typo="Typo.caption" Class="beep-mono">@Node.CpuPercent.Value.ToString("F0")%</MudText>
+            </div>
+            <div class="beep-usage-bar mt-1">
+                <div class="fill @CpuFillClass" style="width:@(Math.Min(Node.CpuPercent.Value,100).ToString("F0"))%"></div>
+            </div>
+        </div>
+    }
+
+    @* ── Memory usage bar ──────────────────────────────────────────────── *@
+    @if (Node.MemoryPercent.HasValue)
+    {
+        <div>
+            <div class="d-flex justify-space-between">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Memory</MudText>
+                <MudText Typo="Typo.caption" Class="beep-mono">@Node.MemoryPercent.Value.ToString("F0")%</MudText>
+            </div>
+            <div class="beep-usage-bar mt-1">
+                <div class="fill @MemFillClass" style="width:@(Math.Min(Node.MemoryPercent.Value,100).ToString("F0"))%"></div>
+            </div>
+        </div>
+    }
+
+</MudPaper>

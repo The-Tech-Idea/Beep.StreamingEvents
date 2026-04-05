@@ -1,0 +1,199 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Node Management - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Node &amp; Cluster</span><span>›</span>
+                    <span>Node Management</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Node Management</h1>
+                    <p class="page-subtitle">Start, stop, configure, and monitor a Beep Streaming node process.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Overview</h2>
+                    <p>A <strong>node</strong> is the basic unit of the Beep Streaming Platform. It runs the broker, handles topic storage, and participates in cluster consensus when clustering is enabled.</p>
+                    <p>Node roles:</p>
+                    <ul>
+                        <li><strong>Standalone</strong> — single-node deployment, no clustering</li>
+                        <li><strong>Seed</strong> — cluster bootstrap node; peers connect to its seed address</li>
+                        <li><strong>Peer</strong> — regular cluster member, joins via a seed node</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>Command Reference</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>node start</code></td><td>Start the node in the foreground</td></tr>
+                            <tr><td><code>node start --daemon</code></td><td>Start as a background daemon process</td></tr>
+                            <tr><td><code>node stop</code></td><td>Gracefully stop the running node</td></tr>
+                            <tr><td><code>node status</code></td><td>Show node state, uptime, and storage stats</td></tr>
+                            <tr><td><code>node config show</code></td><td>Print the current resolved configuration</td></tr>
+                            <tr><td><code>node config set &lt;key&gt; &lt;value&gt;</code></td><td>Update a config value in beep-node.json</td></tr>
+                            <tr><td><code>node reset</code></td><td>Clear all data and return to factory defaults</td></tr>
+                            <tr><td><code>node export</code></td><td>Export full node state to a ZIP archive</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Starting a Node</h2>
+                    <div class="code-example">
+                        <h4>Foreground (development)</h4>
+                        <pre><code class="language-bash">beep-stream node start</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Expected output</h4>
+                        <pre><code class="language-bash">[2025-03-24 10:00:01] INFO  Beep Streaming Platform v1.0
+[2025-03-24 10:00:01] INFO  Node: my-node  Storage: sqlite  Port: 9100
+[2025-03-24 10:00:01] INFO  Loading 3 topics from storage...
+[2025-03-24 10:00:02] INFO  Metrics server started on :9101
+[2025-03-24 10:00:02] INFO  ✔ Node ready — listening on 0.0.0.0:9100</code></pre>
+                    </div>
+
+                    <h3>Checking Status</h3>
+                    <div class="code-example">
+                        <h4>node status output</h4>
+                        <pre><code class="language-bash">$ beep-stream node status
+
+  Node:        my-node
+  State:       Running
+  Uptime:      2h 14m 33s
+  Storage:     SQLite (./data/beep.db — 12 MB)
+  Topics:      8
+  Partitions:  24
+  Messages:    1,482,993
+  Consumers:   3 active groups
+  Cluster:     disabled</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Daemon Mode</h2>
+                    <div class="code-example">
+                        <h4>Start as daemon</h4>
+                        <pre><code class="language-bash">beep-stream node start --daemon
+# Writes PID to ./beep-node.pid
+# Logs written to ./logs/beep.log</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Stop daemon</h4>
+                        <pre><code class="language-bash">beep-stream node stop</code></pre>
+                    </div>
+                    <div class="note"><strong>Note</strong> The PID file path can be overridden with <code>--pid-file /var/run/beep.pid</code>.</div>
+                </section>
+
+                <section class="section">
+                    <h2>systemd Service (Linux)</h2>
+                    <div class="code-example">
+                        <h4>/etc/systemd/system/beep-stream.service</h4>
+                        <pre><code class="language-ini">[Unit]
+Description=Beep Streaming Platform Node
+After=network.target
+
+[Service]
+Type=simple
+User=beep
+WorkingDirectory=/opt/beep
+ExecStart=/usr/local/bin/beep-stream node start
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+Environment=BEEP_CONFIG=/etc/beep/beep-node.json
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Enable and start</h4>
+                        <pre><code class="language-bash">sudo systemctl daemon-reload
+sudo systemctl enable beep-stream
+sudo systemctl start beep-stream
+sudo systemctl status beep-stream</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Windows Service</h2>
+                    <div class="code-example">
+                        <h4>Using sc.exe</h4>
+                        <pre><code class="language-powershell">sc.exe create BeepStream `
+    binPath= "C:\Tools\beep-stream\beep-stream.exe node start" `
+    start= auto `
+    DisplayName= "Beep Streaming Platform"
+
+sc.exe start BeepStream</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Using NSSM (alternative)</h4>
+                        <pre><code class="language-powershell">nssm install BeepStream "C:\Tools\beep-stream\beep-stream.exe"
+nssm set BeepStream AppParameters "node start"
+nssm set BeepStream AppDirectory "C:\ProgramData\beep"
+nssm start BeepStream</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Node Configuration Keys</h2>
+                    <table>
+                        <thead><tr><th>Key</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>node.name</code></td><td>string</td><td><code>my-node</code></td><td>Unique node identifier</td></tr>
+                            <tr><td><code>node.bindAddress</code></td><td>string</td><td><code>0.0.0.0</code></td><td>IP address to bind</td></tr>
+                            <tr><td><code>node.port</code></td><td>int</td><td><code>9100</code></td><td>Broker listening port</td></tr>
+                            <tr><td><code>node.advertisedAddress</code></td><td>string</td><td><code>127.0.0.1</code></td><td>Address advertised to clients and peers</td></tr>
+                            <tr><td><code>node.role</code></td><td>string</td><td><code>standalone</code></td><td><code>standalone</code>, <code>seed</code>, <code>peer</code></td></tr>
+                            <tr><td><code>node.maxConnections</code></td><td>int</td><td><code>1000</code></td><td>Maximum concurrent connections</td></tr>
+                            <tr><td><code>node.shutdownTimeoutMs</code></td><td>int</td><td><code>10000</code></td><td>Graceful shutdown timeout</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="bootstrap-wizard.html"><i class="bi bi-arrow-left"></i> Bootstrap Wizard</a>
+                    <a href="cluster-management.html">Cluster Management <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  # ── Publish self-contained binaries for each platform ─────────────────────
+  publish-binaries:
+    name: Publish — ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            os: ubuntu-latest
+          - rid: win-x64
+            os: windows-latest
+          - rid: osx-x64
+            os: macos-latest
+          - rid: osx-arm64
+            os: macos-latest
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Set version
+        id: get-version
+        shell: bash
+        run: echo "version=${GITHUB_REF_NAME#v}" >> $GITHUB_OUTPUT
+
+      - name: Publish ${{ matrix.rid }}
+        shell: bash
+        run: |
+          dotnet publish Beep.StreamingEvents.Console/Beep.StreamingEvents.Console.csproj \
+            -c Release \
+            -r ${{ matrix.rid }} \
+            --self-contained true \
+            /p:PublishSingleFile=true \
+            /p:DebugType=none \
+            /p:DebugSymbols=false \
+            /p:VERSION=${{ steps.get-version.outputs.version }} \
+            -o ./dist/${{ matrix.rid }}
+
+      - name: Compress (Linux / macOS)
+        if: matrix.rid != 'win-x64'
+        shell: bash
+        run: |
+          cd dist/${{ matrix.rid }}
+          tar czf ../../beep-stream-${{ steps.get-version.outputs.version }}-${{ matrix.rid }}.tar.gz .
+
+      - name: Compress (Windows)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\win-x64\* `
+            -DestinationPath "beep-stream-${{ steps.get-version.outputs.version }}-win-x64.zip"
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: "beep-stream-*"
+          generate_release_notes: true
+
+  # ── Build and push multi-arch Docker image to GHCR ────────────────────────
+  publish-docker:
+    name: Docker — multi-arch push
+    runs-on: ubuntu-latest
+    needs: publish-binaries
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set version
+        id: get-version
+        shell: bash
+        run: echo "version=${GITHUB_REF_NAME#v}" >> $GITHUB_OUTPUT
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Beep.StreamingEvents.Console/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=${{ steps.get-version.outputs.version }}
+          tags: |
+            ghcr.io/the-tech-idea/beep-stream:latest
+            ghcr.io/the-tech-idea/beep-stream:${{ github.ref_name }}

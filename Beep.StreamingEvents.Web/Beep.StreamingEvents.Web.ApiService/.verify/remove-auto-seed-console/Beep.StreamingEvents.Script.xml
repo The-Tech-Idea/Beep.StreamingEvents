@@ -1,0 +1,145 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Beep.StreamingEvents.Script</name>
+    </assembly>
+    <members>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Script.CommandAliases">
+            <summary>
+            Manages short command aliases. Replaces the first token of an input line
+            when it matches a registered alias.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.CommandAliases.Resolve(System.String)">
+            <summary>
+            If the first token of <paramref name="input"/> matches an alias, replace it
+            with the expansion and return the modified line; otherwise return unchanged.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Script.CommandHistory">
+            <summary>
+            Manages per-session command history and persists it to ~/.beep/history.txt.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.CommandHistory.GetEntry(System.Int32)">
+            <summary>Returns the entry at 1-based index, or null if out of range.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.CommandHistory.GetIndexed(System.Int32)">
+            <summary>Returns entries with their 1-based index numbers.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.CommandHistory.ToReadLineList">
+            <summary>Returns the full list as a <see cref="T:System.Collections.Generic.List`1"/> for ReadLine integration.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Script.ScriptContext">
+            <summary>
+            Tracks the current script/session context (active node/tenant/topic).
+            Affects the prompt prefix and can optionally auto-qualify command arguments.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.ScriptContext.BuildPrompt">
+            <summary>
+            Returns the prompt string with context annotations
+            e.g. "beep [tenant-acme]> " or "beep [topic: orders]> "
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.ScriptContext.ApplyTenantContext(System.String)">
+            <summary>
+            When a tenant is active, injects the tenant prefix into bare topic names in
+            --topic &lt;value&gt; positions (where value does not already contain '/').
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.ScriptContext.ApplyTopicContext(System.String)">
+            <summary>
+            When a topic context is active, injects it as the first positional argument
+            after produce/consume/stream if not already supplied.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Script.ScriptStats">
+            <summary>Summary statistics returned after running a .beep script file.</summary>
+            <param name="TotalLines">Total (non-comment, non-blank) lines executed.</param>
+            <param name="Succeeded">Lines that exited with code 0.</param>
+            <param name="Failed">Lines that exited with a non-zero code.</param>
+            <param name="Elapsed">Wall-clock time for the whole script.</param>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.ScriptStats.#ctor(System.Int32,System.Int32,System.Int32,System.TimeSpan)">
+            <summary>Summary statistics returned after running a .beep script file.</summary>
+            <param name="TotalLines">Total (non-comment, non-blank) lines executed.</param>
+            <param name="Succeeded">Lines that exited with code 0.</param>
+            <param name="Failed">Lines that exited with a non-zero code.</param>
+            <param name="Elapsed">Wall-clock time for the whole script.</param>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Script.ScriptStats.TotalLines">
+            <summary>Total (non-comment, non-blank) lines executed.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Script.ScriptStats.Succeeded">
+            <summary>Lines that exited with code 0.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Script.ScriptStats.Failed">
+            <summary>Lines that exited with a non-zero code.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Script.ScriptStats.Elapsed">
+            <summary>Wall-clock time for the whole script.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Script.ScriptRunner">
+             <summary>
+             Reads a <c>.beep</c> script file line by line and dispatches each command through
+             <see cref="T:TheTechIdea.Beep.StreamandEvents.Script.IScriptDispatcher"/>.
+            
+             <para><b>P6-04 G-1 — No authorization gate:</b> The script layer does not perform any
+             authentication or authorization check. Commands run with the same privileges as the
+             hosting process. An optional <c>ICommandAuthorizationPolicy</c> should be introduced
+             before accepting scripts from untrusted sources.</para>
+            
+             <para><b>P6-04 G-3 — No iteration guard:</b> There is no line-count limit or wall-clock
+             timeout on <see cref="M:TheTechIdea.Beep.StreamandEvents.Script.ScriptRunner.RunAsync(System.String,System.Boolean,TheTechIdea.Beep.StreamandEvents.Script.ScriptContext,TheTechIdea.Beep.StreamandEvents.Script.ScriptVariables,TheTechIdea.Beep.StreamandEvents.Script.CommandAliases,System.Action{System.String},System.IProgress{System.ValueTuple{System.Int32,System.String,System.Int32}},System.Threading.CancellationToken)"/>. A very large or malicious script can occupy a
+             dispatcher thread indefinitely (until <see cref="T:System.Threading.CancellationToken"/> is triggered).</para>
+            
+             Script syntax:
+             <list type="bullet">
+               <item>Lines starting with <c>#</c> and blank lines are skipped.</item>
+               <item>Quoted strings (single or double) are preserved as one token.</item>
+               <item>Script variables (<c>$VAR</c>), aliases, and context are applied before dispatch.</item>
+             </list>
+             </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.ScriptRunner.RunAsync(System.String,System.Boolean,TheTechIdea.Beep.StreamandEvents.Script.ScriptContext,TheTechIdea.Beep.StreamandEvents.Script.ScriptVariables,TheTechIdea.Beep.StreamandEvents.Script.CommandAliases,System.Action{System.String},System.IProgress{System.ValueTuple{System.Int32,System.String,System.Int32}},System.Threading.CancellationToken)">
+            <summary>
+            Executes all commands in <paramref name="filePath"/>.
+            </summary>
+            <param name="filePath">Path to the <c>.beep</c> script file.</param>
+            <param name="abortOnError">
+              When <see langword="true"/>, stop execution after the first failed command.
+              Defaults to <see langword="false"/> (continue on error).
+            </param>
+            <param name="context">Optional script context for tenant/topic prefix injection.</param>
+            <param name="vars">Optional variable store for <c>$VAR</c> substitution.</param>
+            <param name="aliases">Optional alias store for first-token alias expansion.</param>
+            <param name="output">Optional output callback for error/status messages.</param>
+            <param name="progress">Optional per-line progress callback.</param>
+            <param name="ct">Cancellation token.</param>
+            <returns>A <see cref="T:TheTechIdea.Beep.StreamandEvents.Script.ScriptStats"/> summary of the run.</returns>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.ScriptRunner.ScriptShellSplit(System.String)">
+            <summary>
+            Splits a shell-like command line into tokens, respecting single and double quotes.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Script.IScriptDispatcher">
+            <summary>
+            Abstraction over command dispatch — lets <see cref="T:TheTechIdea.Beep.StreamandEvents.Script.ScriptRunner"/> avoid a direct
+            dependency on the console project's <c>CommandDispatch</c>.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Script.ScriptVariables">
+            <summary>
+            Manages session variables ($VAR) and substitutes them in command lines.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Script.ScriptVariables.Expand(System.String)">
+            <summary>
+            Replaces all $VAR tokens in <paramref name="line"/> with their values.
+            Unknown variables expand to empty string and print a warning to stderr.
+            </summary>
+        </member>
+    </members>
+</doc>

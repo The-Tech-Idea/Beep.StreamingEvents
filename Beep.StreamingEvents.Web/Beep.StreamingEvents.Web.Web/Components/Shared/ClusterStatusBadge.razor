@@ -1,0 +1,28 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+
+@if (ClusterState.Value.Summary is { } summary)
+{
+    <div class="d-flex align-center gap-2">
+        <MudIcon Icon="@StatusIcon"
+                 Color="@StatusColor"
+                 Size="Size.Small" />
+        <MudText Typo="Typo.body2" Class="font-weight-medium">
+            @summary.ClusterId
+        </MudText>
+        <MudChip T="string"
+                 Size="Size.Small"
+                 Color="Color.Info"
+                 Variant="Variant.Outlined"
+                 Label="true">
+            Leader: @summary.LeaderNodeId
+        </MudChip>
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            @summary.NodeCount node@(summary.NodeCount == 1 ? "" : "s")
+        </MudText>
+    </div>
+}
+else if (ClusterState.Value.IsLoading)
+{
+    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+}

@@ -1,0 +1,227 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Observability - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Observability</span><span>›</span>
+                    <span>Alerts, Lineage &amp; History</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Advanced Observability</h1>
+                    <p class="page-subtitle">Metric history with automatic downsampling, stream lineage DAGs with Mermaid export, and a rule-based alerting engine with webhook and delegate channels.</p>
+                </div>
+
+                <!-- ── Metric History ── -->
+                <section class="section">
+                    <h2>Metric History Store</h2>
+                    <p><code>MetricHistoryStore</code> retains historical telemetry data and automatically downsamples through four tiers:</p>
+                    <table>
+                        <thead><tr><th>Tier</th><th>Resolution</th><th>Retention</th></tr></thead>
+                        <tbody>
+                            <tr><td>Raw</td><td>As recorded</td><td>1 hour</td></tr>
+                            <tr><td>5-Minute</td><td>5 min aggregates</td><td>24 hours</td></tr>
+                            <tr><td>1-Hour</td><td>1 hour aggregates</td><td>7 days</td></tr>
+                            <tr><td>1-Day</td><td>1 day aggregates</td><td>90 days</td></tr>
+                        </tbody>
+                    </table>
+                    <p>Each aggregate stores <code>Min</code>, <code>Max</code>, <code>Avg</code>, <code>Sum</code>, and <code>Count</code>.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var store = new MetricHistoryStore();
+
+// Record a metric
+store.Record("topic.orders.throughput", 1250.0);
+
+// Query history (auto-selects appropriate tier)
+var points = store.Query("topic.orders.throughput",
+    from: DateTimeOffset.UtcNow.AddHours(-6),
+    to: DateTimeOffset.UtcNow);
+
+// Query specific tier
+var dailyPoints = store.Query("topic.orders.throughput",
+    from: DateTimeOffset.UtcNow.AddDays(-30),
+    to: DateTimeOffset.UtcNow,
+    tier: MetricTier.OneDay);</code></pre>
+                    </div>
+                </section>
+
+                <!-- ── Telemetry Instrumentation ── -->
+                <section class="section">
+                    <h2>Telemetry Instrumentation</h2>
+                    <p><code>StreamTelemetryInstrumentation</code> provides OpenTelemetry-compatible counters and histograms:</p>
+                    <table>
+                        <thead><tr><th>Metric</th><th>Type</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>beep.messages.produced</code></td><td>Counter</td><td>Messages produced</td></tr>
+                            <tr><td><code>beep.messages.consumed</code></td><td>Counter</td><td>Messages consumed</td></tr>
+                            <tr><td><code>beep.messages.failed</code></td><td>Counter</td><td>Failed message operations</td></tr>
+                            <tr><td><code>beep.messages.dlq</code></td><td>Counter</td><td>Messages sent to DLQ</td></tr>
+                            <tr><td><code>beep.consumer.lag</code></td><td>Counter</td><td>Consumer group lag</td></tr>
+                            <tr><td><code>beep.replication.lag</code></td><td>Counter</td><td>Geo-replication lag</td></tr>
+                            <tr><td><code>beep.functions.invoked</code></td><td>Counter</td><td>Stream function invocations</td></tr>
+                            <tr><td><code>beep.queries.executed</code></td><td>Counter</td><td>BeepQL queries executed</td></tr>
+                            <tr><td><code>beep.produce.latency</code></td><td>Histogram</td><td>Produce latency (ms)</td></tr>
+                            <tr><td><code>beep.consume.latency</code></td><td>Histogram</td><td>Consume latency (ms)</td></tr>
+                            <tr><td><code>beep.query.latency</code></td><td>Histogram</td><td>Query latency (ms)</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <!-- ── Stream Lineage ── -->
+                <section class="section">
+                    <h2>Stream Lineage Tracker</h2>
+                    <p><code>StreamLineageTracker</code> builds a directed acyclic graph (DAG) of data flow: which topics feed into which functions, and which functions produce to which output topics.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var lineage = new StreamLineageTracker();
+
+// Register edges (automatic during function deployment)
+lineage.AddEdge("orders.created", "enrich-orders-fn");
+lineage.AddEdge("enrich-orders-fn", "orders.enriched");
+lineage.AddEdge("orders.enriched", "aggregate-totals-fn");
+lineage.AddEdge("aggregate-totals-fn", "customer.totals");
+
+// Query lineage
+var upstream = lineage.GetUpstream("customer.totals");
+// → ["aggregate-totals-fn", "orders.enriched", "enrich-orders-fn", "orders.created"]
+
+var downstream = lineage.GetDownstream("orders.created");
+// → ["enrich-orders-fn", "orders.enriched", "aggregate-totals-fn", "customer.totals"]
+
+// Export as Mermaid diagram
+string mermaid = lineage.ExportMermaid();
+// graph LR
+//     orders.created --> enrich-orders-fn
+//     enrich-orders-fn --> orders.enriched
+//     ...</code></pre>
+                    </div>
+                </section>
+
+                <!-- ── Alerting ── -->
+                <section class="section">
+                    <h2>Alerting Engine</h2>
+                    <p>The <code>AlertManager</code> evaluates rules against live metrics and dispatches notifications through configurable channels.</p>
+                    <div class="code-example">
+                        <h4>Alert rule configuration</h4>
+                        <pre><code class="language-csharp">alertManager.AddRule(new AlertRule
+{
+    Name = "high-consumer-lag",
+    MetricName = "beep.consumer.lag",
+    Condition = AlertCondition.GreaterThan,
+    Threshold = 10_000,
+    Duration = TimeSpan.FromMinutes(5),  // Must exceed for this long
+    Severity = AlertSeverity.Warning,
+    Labels = new Dictionary&lt;string, string&gt;
+    {
+        ["team"] = "platform",
+        ["environment"] = "production"
+    }
+});</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Alert Channels</h2>
+                    <p>Alerts are dispatched via <code>IAlertNotificationChannel</code> implementations:</p>
+                    <table>
+                        <thead><tr><th>Channel</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>WebhookAlertChannel</code></td><td>POST alert payload to an HTTP endpoint (Slack, PagerDuty, etc.)</td></tr>
+                            <tr><td><code>DelegateAlertChannel</code></td><td>Invoke an in-process callback — useful for testing and custom routing</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Webhook channel (e.g. Slack incoming webhook)
+alertManager.AddChannel(new WebhookAlertChannel(
+    "slack-alerts",
+    "https://hooks.slack.com/services/T00/B00/xxxxx",
+    headers: new Dictionary&lt;string, string&gt;
+    {
+        ["Content-Type"] = "application/json"
+    }));
+
+// In-process delegate channel
+alertManager.AddChannel(new DelegateAlertChannel(
+    "log-alerts",
+    alert => logger.LogWarning("ALERT: {Name} — {Message}", alert.RuleName, alert.Message)));</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Alert History</h2>
+                    <p>The AlertManager retains a rolling history of fired alerts, queryable by severity, time range, or rule name:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var recentAlerts = alertManager.GetHistory(
+    from: DateTimeOffset.UtcNow.AddHours(-24),
+    severity: AlertSeverity.Warning);
+
+foreach (var alert in recentAlerts)
+{
+    Console.WriteLine($"[{alert.FiredAt}] {alert.RuleName}: {alert.Message}");
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>REST API Endpoints</h2>
+                    <table>
+                        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/metrics/history/{name}</code></td><td>Query metric history</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/lineage</code></td><td>Full lineage DAG</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/lineage/{node}/upstream</code></td><td>Upstream dependencies</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/lineage/{node}/downstream</code></td><td>Downstream dependents</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/lineage/mermaid</code></td><td>Export lineage as Mermaid</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/alerts/rules</code></td><td>List alert rules</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/alerts/rules</code></td><td>Create alert rule</td></tr>
+                            <tr><td><code>DELETE</code></td><td><code>/api/v1/alerts/rules/{name}</code></td><td>Delete alert rule</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/alerts/history</code></td><td>Query alert history</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="health-metrics.html"><i class="bi bi-arrow-left"></i> Health &amp; Metrics</a>
+                    <a href="storage-management.html">Storage Management <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

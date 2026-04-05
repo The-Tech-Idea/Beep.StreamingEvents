@@ -1,0 +1,160 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Saga &amp; Outbox - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Reliability</span><span>›</span>
+                    <span>Saga &amp; Outbox</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Saga &amp; Outbox</h1>
+                    <p class="page-subtitle">Coordinate multi-step distributed transactions with saga orchestration and guarantee at-least-once delivery with the transactional outbox pattern.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Choreography vs Orchestration</h2>
+                    <p>Beep supports both saga patterns:</p>
+                    <table>
+                        <thead><tr><th></th><th>Choreography</th><th>Orchestration</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>Who decides</strong></td><td>Each service reacts to events</td><td>Central coordinator directs steps</td></tr>
+                            <tr><td><strong>Coupling</strong></td><td>Low — services only know events</td><td>Higher — coordinator knows all steps</td></tr>
+                            <tr><td><strong>Visibility</strong></td><td>Low — distributed across services</td><td>High — all state in coordinator</td></tr>
+                            <tr><td><strong>Best for</strong></td><td>Simple flows (2–3 steps)</td><td>Complex flows with compensations</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Saga Commands</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>saga list</code></td><td>List active and recently completed sagas</td></tr>
+                            <tr><td><code>saga describe &lt;id&gt;</code></td><td>Show saga steps, current state, and timeline</td></tr>
+                            <tr><td><code>saga retry &lt;id&gt;</code></td><td>Retry the failed step of a stuck saga</td></tr>
+                            <tr><td><code>saga cancel &lt;id&gt;</code></td><td>Cancel a saga and trigger compensations</td></tr>
+                            <tr><td><code>saga timeline &lt;id&gt;</code></td><td>Visual step-by-step timeline</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Outbox Commands</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>outbox list</code></td><td>List pending outbox entries</td></tr>
+                            <tr><td><code>outbox dispatch</code></td><td>Manually trigger the outbox dispatcher</td></tr>
+                            <tr><td><code>outbox stats</code></td><td>Show dispatch rate, pending count, and failures</td></tr>
+                            <tr><td><code>outbox replay &lt;id&gt;</code></td><td>Re-dispatch a specific outbox entry</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Saga Timeline View</h2>
+                    <div class="code-example">
+                        <h4>saga timeline output</h4>
+                        <pre><code class="language-bash">$ beep-stream saga timeline saga-0c2f4a
+
+  Saga: order-fulfillment   ID: saga-0c2f4a
+
+  ✔  [14:01:00]  PlaceOrder       → order-service      (200ms)
+  ✔  [14:01:01]  ReserveInventory → inventory-service  (350ms)
+  ✔  [14:01:02]  ChargePayment    → payment-service    (610ms)
+  ✗  [14:01:03]  ShipOrder        → shipping-service   FAILED
+                   Error: AddressValidationException
+  ◷  [pending]   Compensation: RefundPayment
+  ◷  [pending]   Compensation: ReleaseInventory</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>ISagaCoordinator C# Code</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class OrderFulfillmentSaga : ISagaCoordinator
+{
+    public string SagaType => "order-fulfillment";
+
+    public async Task&lt;SagaResult&gt; ExecuteAsync(SagaContext ctx)
+    {
+        var orderId = ctx.GetInput&lt;string&gt;("orderId");
+
+        await ctx.ExecuteStepAsync("ReserveInventory", async () =>
+            await inventorySvc.ReserveAsync(orderId));
+
+        await ctx.ExecuteStepAsync("ChargePayment", async () =>
+            await paymentSvc.ChargeAsync(orderId),
+            compensate: async () =>
+                await paymentSvc.RefundAsync(orderId));
+
+        await ctx.ExecuteStepAsync("ShipOrder", async () =>
+            await shippingSvc.ShipAsync(orderId),
+            compensate: async () =>
+                await shippingSvc.CancelAsync(orderId));
+
+        return SagaResult.Success();
+    }
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Outbox Guarantees</h2>
+                    <p>The transactional outbox ensures messages are published <strong>at-least-once</strong> even if the broker is temporarily unavailable:</p>
+                    <ol class="steps">
+                        <li>Your service writes both the DB change <em>and</em> the outbox entry in the same local transaction.</li>
+                        <li>The outbox dispatcher polls the outbox table and produces messages to the broker.</li>
+                        <li>Once acknowledged by the broker, the outbox entry is marked as dispatched.</li>
+                        <li>If the dispatcher crashes, it restarts and replays un-dispatched entries.</li>
+                    </ol>
+                    <div class="tip">
+                        <strong>Tip:</strong> Make your consumers idempotent to handle duplicate deliveries gracefully.
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="dead-letter-queue.html"><i class="bi bi-arrow-left"></i> Dead Letter Queue</a>
+                    <a href="schema-registry.html">Schema Registry <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

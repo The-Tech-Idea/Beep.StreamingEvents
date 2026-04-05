@@ -1,0 +1,205 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BeepQL Query Engine - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Stream Processing</span><span>›</span>
+                    <span>BeepQL Query Engine</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>BeepQL Query Engine</h1>
+                    <p class="page-subtitle">A SQL-like query language for streams and materialized views — SELECT, JOIN, GROUP BY, WINDOW, and continuous queries with EMIT CHANGES.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Overview</h2>
+                    <p>BeepQL lets you query streaming topics as if they were database tables. It supports both <strong>pull queries</strong> (point-in-time snapshots) and <strong>push queries</strong> (continuous streams of results). The engine includes a full lexer, parser, query planner, and executor.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Statement Types</h2>
+                    <table>
+                        <thead><tr><th>Statement</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>SELECT ... FROM topic</code></td><td>Pull query — read current topic data with filters</td></tr>
+                            <tr><td><code>SELECT ... EMIT CHANGES</code></td><td>Push query — continuous result stream</td></tr>
+                            <tr><td><code>CREATE STREAM name AS SELECT ...</code></td><td>Continuous query that writes to a new topic</td></tr>
+                            <tr><td><code>CREATE MATERIALIZED VIEW name AS SELECT ...</code></td><td>Aggregated view maintained in real time</td></tr>
+                            <tr><td><code>DROP STREAM name</code></td><td>Stop and remove a continuous stream query</td></tr>
+                            <tr><td><code>DROP MATERIALIZED VIEW name</code></td><td>Stop and remove a materialized view</td></tr>
+                            <tr><td><code>EXPLAIN SELECT ...</code></td><td>Show the execution plan without running the query</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Query Syntax</h2>
+                    <div class="code-example">
+                        <h4>Basic SELECT with filter</h4>
+                        <pre><code class="language-sql">SELECT orderId, amount, currency
+FROM orders.created
+WHERE amount > 100 AND currency = 'USD'
+LIMIT 50</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Windowed aggregation</h4>
+                        <pre><code class="language-sql">SELECT customerId, COUNT(*) as order_count, SUM(amount) as total
+FROM orders.created
+WINDOW TUMBLING (SIZE 5 MINUTES)
+GROUP BY customerId
+EMIT CHANGES</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Stream-stream JOIN</h4>
+                        <pre><code class="language-sql">SELECT o.orderId, o.amount, p.paymentId, p.status
+FROM orders.created o
+JOIN payments.completed p
+    WITHIN 10 MINUTES
+    ON o.orderId = p.orderId
+EMIT CHANGES</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>CREATE STREAM (continuous query)</h4>
+                        <pre><code class="language-sql">CREATE STREAM high_value_orders AS
+SELECT orderId, customerId, amount
+FROM orders.created
+WHERE amount > 1000
+EMIT CHANGES</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>CREATE MATERIALIZED VIEW</h4>
+                        <pre><code class="language-sql">CREATE MATERIALIZED VIEW customer_totals AS
+SELECT customerId, SUM(amount) as lifetime_total, COUNT(*) as order_count
+FROM orders.created
+GROUP BY customerId</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Aggregate Functions</h2>
+                    <table>
+                        <thead><tr><th>Function</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>COUNT(*)</code></td><td>Count of records in group/window</td></tr>
+                            <tr><td><code>SUM(column)</code></td><td>Sum of numeric values</td></tr>
+                            <tr><td><code>AVG(column)</code></td><td>Average of numeric values</td></tr>
+                            <tr><td><code>MIN(column)</code></td><td>Minimum value</td></tr>
+                            <tr><td><code>MAX(column)</code></td><td>Maximum value</td></tr>
+                            <tr><td><code>DISTINCT_COUNT(column)</code></td><td>Count of distinct values</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Window Types</h2>
+                    <table>
+                        <thead><tr><th>Window</th><th>Syntax</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td>Tumbling</td><td><code>WINDOW TUMBLING (SIZE 5 MINUTES)</code></td><td>Non-overlapping, fixed-size windows</td></tr>
+                            <tr><td>Hopping</td><td><code>WINDOW HOPPING (SIZE 10 MINUTES, ADVANCE 2 MINUTES)</code></td><td>Overlapping windows with a slide interval</td></tr>
+                            <tr><td>Sliding</td><td><code>WINDOW SLIDING (SIZE 1 HOUR)</code></td><td>Continuous sliding window</td></tr>
+                            <tr><td>Session</td><td><code>WINDOW SESSION (GAP 30 SECONDS)</code></td><td>Activity-based windows with inactivity gap</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Operators</h2>
+                    <table>
+                        <thead><tr><th>Category</th><th>Operators</th></tr></thead>
+                        <tbody>
+                            <tr><td>Comparison</td><td><code>=</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code></td></tr>
+                            <tr><td>Logical</td><td><code>AND</code>, <code>OR</code>, <code>NOT</code></td></tr>
+                            <tr><td>Arithmetic</td><td><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code></td></tr>
+                            <tr><td>Pattern</td><td><code>LIKE</code></td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Execution Plan</h2>
+                    <p>Use <code>EXPLAIN</code> to inspect the query plan before execution:</p>
+                    <div class="code-example">
+                        <pre><code class="language-sql">EXPLAIN SELECT customerId, SUM(amount)
+FROM orders.created
+WINDOW TUMBLING (SIZE 5 MINUTES)
+GROUP BY customerId</code></pre>
+                    </div>
+                    <p>The planner produces a tree of <code>PlanNode</code> objects with kinds: <code>Scan</code>, <code>Filter</code>, <code>Project</code>, <code>Aggregate</code>, <code>Window</code>, <code>Join</code>, <code>Sink</code> — each with an estimated cost.</p>
+                </section>
+
+                <section class="section">
+                    <h2>QueryResult</h2>
+                    <p>Queries return a <code>QueryResult</code> object:</p>
+                    <table>
+                        <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>ColumnNames</code></td><td><code>IReadOnlyList&lt;string&gt;</code></td><td>Column names in result set</td></tr>
+                            <tr><td><code>Rows</code></td><td><code>IReadOnlyList&lt;QueryRow&gt;</code></td><td>Row data (column → value dict)</td></tr>
+                            <tr><td><code>Mode</code></td><td><code>QueryMode</code></td><td><code>Pull</code> or <code>Push</code></td></tr>
+                            <tr><td><code>ElapsedMs</code></td><td><code>long</code></td><td>Execution time in milliseconds</td></tr>
+                            <tr><td><code>ErrorMessage</code></td><td><code>string?</code></td><td>Error details if query failed</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>REST API Endpoints</h2>
+                    <table>
+                        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/query</code></td><td>Execute a BeepQL query</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/query/explain</code></td><td>Explain a query plan</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/query/continuous</code></td><td>List continuous queries</td></tr>
+                            <tr><td><code>DELETE</code></td><td><code>/api/v1/query/continuous/{id}</code></td><td>Stop a continuous query</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="connectors.html"><i class="bi bi-arrow-left"></i> Connectors</a>
+                    <a href="dead-letter-queue.html">Dead Letter Queue <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

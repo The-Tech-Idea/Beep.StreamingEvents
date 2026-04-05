@@ -1,0 +1,215 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI &amp; MCP Integration - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Developer Tools</span><span>›</span>
+                    <span>AI &amp; MCP Integration</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>AI &amp; MCP Integration</h1>
+                    <p class="page-subtitle">A built-in Model Context Protocol (MCP) server that exposes the Beep streaming platform to AI agents — tools, resources, prompts, and a natural-language query bridge.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Overview</h2>
+                    <p>The <code>BeepMcpServer</code> implements the <strong>Model Context Protocol</strong> (JSON-RPC 2.0) to let AI agents and LLMs interact with the streaming platform. It exposes four capability categories:</p>
+                    <table>
+                        <thead><tr><th>Capability</th><th>Registry Class</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>Tools</strong></td><td><code>McpToolRegistry</code></td><td>Callable operations (produce, consume, query, manage topics)</td></tr>
+                            <tr><td><strong>Resources</strong></td><td><code>McpResourceProvider</code></td><td>Read-only data (topic list, schemas, metrics, cluster health)</td></tr>
+                            <tr><td><strong>Prompts</strong></td><td><code>McpPromptProvider</code></td><td>Pre-built prompt templates for common workflows</td></tr>
+                            <tr><td><strong>NL Bridge</strong></td><td><code>NaturalLanguageQueryBridge</code></td><td>Convert natural language to BeepQL queries</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>MCP Server</h2>
+                    <p>The server listens for JSON-RPC 2.0 messages over stdio or HTTP:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var mcpServer = new BeepMcpServer(broker, options =>
+{
+    options.ServerName = "beep-streaming";
+    options.ServerVersion = "1.0.0";
+    options.Transport = McpTransport.Stdio;  // or Http
+});
+
+await mcpServer.StartAsync();</code></pre>
+                    </div>
+                    <p>Supported JSON-RPC methods:</p>
+                    <table>
+                        <thead><tr><th>Method</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>initialize</code></td><td>Handshake — negotiate capabilities</td></tr>
+                            <tr><td><code>tools/list</code></td><td>List available tools</td></tr>
+                            <tr><td><code>tools/call</code></td><td>Execute a tool</td></tr>
+                            <tr><td><code>resources/list</code></td><td>List available resources</td></tr>
+                            <tr><td><code>resources/read</code></td><td>Read a resource</td></tr>
+                            <tr><td><code>prompts/list</code></td><td>List available prompts</td></tr>
+                            <tr><td><code>prompts/get</code></td><td>Get a prompt template</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Tools</h2>
+                    <p>Tools are registered in <code>McpToolRegistry</code> and let AI agents perform actions:</p>
+                    <table>
+                        <thead><tr><th>Tool</th><th>Parameters</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>beep_produce</code></td><td><code>topic</code>, <code>message</code>, <code>key?</code></td><td>Produce a message to a topic</td></tr>
+                            <tr><td><code>beep_consume</code></td><td><code>topic</code>, <code>group</code>, <code>count?</code></td><td>Consume messages from a topic</td></tr>
+                            <tr><td><code>beep_query</code></td><td><code>beepql</code></td><td>Execute a BeepQL query</td></tr>
+                            <tr><td><code>beep_create_topic</code></td><td><code>name</code>, <code>partitions?</code>, <code>retention?</code></td><td>Create a new topic</td></tr>
+                            <tr><td><code>beep_delete_topic</code></td><td><code>name</code></td><td>Delete a topic</td></tr>
+                            <tr><td><code>beep_list_topics</code></td><td><code>pattern?</code></td><td>List topics matching pattern</td></tr>
+                            <tr><td><code>beep_health</code></td><td>—</td><td>Get cluster health status</td></tr>
+                            <tr><td><code>beep_nl_query</code></td><td><code>question</code></td><td>Natural language → BeepQL → execute</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="code-example">
+                        <h4>Tool call example (JSON-RPC)</h4>
+                        <pre><code class="language-json">{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "beep_query",
+    "arguments": {
+      "beepql": "SELECT orderId, amount FROM orders.created WHERE amount > 100 LIMIT 10"
+    }
+  },
+  "id": 1
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Resources</h2>
+                    <p>Resources provide read-only context that agents can include in their prompts:</p>
+                    <table>
+                        <thead><tr><th>URI</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>beep://topics</code></td><td>List of all topics with partition counts</td></tr>
+                            <tr><td><code>beep://topics/{name}/schema</code></td><td>Schema for a specific topic</td></tr>
+                            <tr><td><code>beep://topics/{name}/metrics</code></td><td>Throughput and lag metrics</td></tr>
+                            <tr><td><code>beep://cluster/health</code></td><td>Node status, leader election, partition map</td></tr>
+                            <tr><td><code>beep://consumers</code></td><td>Consumer group lag summary</td></tr>
+                            <tr><td><code>beep://functions</code></td><td>Deployed stream functions and states</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Prompts</h2>
+                    <p>Pre-built prompt templates guide agents through common workflows:</p>
+                    <table>
+                        <thead><tr><th>Prompt</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>troubleshoot_lag</code></td><td>Diagnose consumer group lag issues</td></tr>
+                            <tr><td><code>design_topology</code></td><td>Design a stream processing topology</td></tr>
+                            <tr><td><code>write_beepql</code></td><td>Write a BeepQL query from requirements</td></tr>
+                            <tr><td><code>capacity_plan</code></td><td>Estimate partitions and throughput</td></tr>
+                            <tr><td><code>security_audit</code></td><td>Review encryption and auth configuration</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Natural Language Query Bridge</h2>
+                    <p>The <code>NaturalLanguageQueryBridge</code> translates plain-English questions into BeepQL queries, executes them, and returns structured results:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var bridge = new NaturalLanguageQueryBridge(queryExecutor, schemaRegistry);
+
+// "Show me the top 5 customers by order count in the last hour"
+// → SELECT customerId, COUNT(*) as order_count
+//   FROM orders.created
+//   WINDOW TUMBLING (SIZE 1 HOUR)
+//   GROUP BY customerId
+//   ORDER BY order_count DESC
+//   LIMIT 5
+
+var result = await bridge.QueryAsync(
+    "Show me the top 5 customers by order count in the last hour");</code></pre>
+                    </div>
+                    <p>The bridge requires topic schemas to be registered in the schema registry so it can resolve column names and types.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Integration with AI Agents</h2>
+                    <div class="code-example">
+                        <h4>VS Code / Copilot MCP configuration</h4>
+                        <pre><code class="language-json">{
+  "mcpServers": {
+    "beep-streaming": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["run", "--project", "Beep.Mcp.Server"]
+    }
+  }
+}</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Claude Desktop configuration</h4>
+                        <pre><code class="language-json">{
+  "mcpServers": {
+    "beep-streaming": {
+      "command": "dotnet",
+      "args": ["run", "--project", "path/to/Beep.Mcp.Server"],
+      "env": {
+        "BEEP_BROKER_ENDPOINT": "localhost:9222"
+      }
+    }
+  }
+}</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="testing-dx.html"><i class="bi bi-arrow-left"></i> Testing &amp; DX</a>
+                    <a href="api-reference.html">API Reference <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

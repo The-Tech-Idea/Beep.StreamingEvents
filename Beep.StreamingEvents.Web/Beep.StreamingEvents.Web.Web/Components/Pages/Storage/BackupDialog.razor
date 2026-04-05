@@ -1,0 +1,32 @@
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="9" />
+<MudPaper Class="pa-6" Style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;min-width:440px;" Elevation="8">
+    <MudText Typo="Typo.h6" Class="mb-4">New Backup</MudText>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <MudSelect T="string" Label="Scope" @bind-Value="_model.Scope" Margin="Margin.Dense" Class="mb-3">
+        <MudSelectItem Value='@("All")'>All Topics</MudSelectItem>
+        <MudSelectItem Value='@("SelectedTopics")'>Selected Topics</MudSelectItem>
+    </MudSelect>
+
+    <MudSelect T="string" Label="Compression" @bind-Value="_model.Compression" Margin="Margin.Dense" Class="mb-3">
+        <MudSelectItem Value='@("None")'>None</MudSelectItem>
+        <MudSelectItem Value='@("GZip")'>GZip</MudSelectItem>
+        <MudSelectItem Value='@("Brotli")'>Brotli</MudSelectItem>
+    </MudSelect>
+
+    <MudTextField T="string" Label="Destination (optional)" @bind-Value="_model.Destination"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4"
+                  Placeholder="Local path or remote store identifier" />
+
+    <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
+        <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_isSaving">
+            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Start Backup
+        </MudButton>
+    </MudStack>
+</MudPaper>

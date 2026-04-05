@@ -1,0 +1,151 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tenant Management - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Multi-Tenancy</span><span>›</span>
+                    <span>Tenant Management</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Tenant Management</h1>
+                    <p class="page-subtitle">Isolate topics, enforce quotas, and manage independent namespace namespaces for multiple teams or customers on a single cluster.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Multi-Tenancy Model</h2>
+                    <p>Each <strong>tenant</strong> is an isolated namespace on the broker. Topics belonging to a tenant are prefixed with the tenant ID (<code>tenantId:topicName</code>), preventing cross-tenant access.</p>
+                    <ul>
+                        <li><strong>Namespace isolation</strong> — producers and consumers must declare their tenant; another tenant's topics are invisible.</li>
+                        <li><strong>Quota enforcement</strong> — cap maximum topics, producers, and message throughput per tenant.</li>
+                        <li><strong>Independent retention</strong> — each tenant can have its own default retention policy.</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>Command Reference</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>tenant create &lt;id&gt;</code></td><td>Create a new tenant namespace</td></tr>
+                            <tr><td><code>tenant list</code></td><td>List all tenants with usage summary</td></tr>
+                            <tr><td><code>tenant describe &lt;id&gt;</code></td><td>Show tenant config, topics, and quota usage</td></tr>
+                            <tr><td><code>tenant delete &lt;id&gt;</code></td><td>Delete tenant and all its topics</td></tr>
+                            <tr><td><code>tenant alter &lt;id&gt;</code></td><td>Update quotas or config for an existing tenant</td></tr>
+                            <tr><td><code>tenant migrate &lt;id&gt; --target &lt;node&gt;</code></td><td>Migrate all tenant data to another node / cluster</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Creating a Tenant</h2>
+                    <div class="code-example">
+                        <pre><code class="language-bash">beep-stream tenant create acme-corp \
+  --max-topics 50 \
+  --max-producers 20 \
+  --message-rate-limit 10000 \
+  --retention-ms 604800000</code></pre>
+                    </div>
+                    <h3>Create Flags</h3>
+                    <table>
+                        <thead><tr><th>Flag</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>--max-topics</code></td><td>100</td><td>Maximum number of topics in this tenant</td></tr>
+                            <tr><td><code>--max-producers</code></td><td>50</td><td>Maximum concurrent producers</td></tr>
+                            <tr><td><code>--message-rate-limit</code></td><td>unlimited</td><td>Maximum messages/sec across all topics</td></tr>
+                            <tr><td><code>--retention-ms</code></td><td>604800000</td><td>Default retention for tenant topics</td></tr>
+                            <tr><td><code>--description</code></td><td>""</td><td>Human-readable tenant description</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Namespace Scoping</h2>
+                    <p>Topics in a tenant are accessed using the <code>tenantId:topicName</code> syntax:</p>
+                    <div class="code-example">
+                        <pre><code class="language-bash"># Produce to a tenant-scoped topic
+beep-stream produce acme-corp:orders \
+  --key "order-7" \
+  --value '{"id":7}'
+
+# Consume from a tenant-scoped topic
+beep-stream consume acme-corp:orders \
+  --group acme-consumer-1 \
+  --from-beginning</code></pre>
+                    </div>
+                    <div class="tip">
+                        <strong>Tip:</strong> If the tenant ID is omitted, the default (system) namespace is used. Always prefix topic names in multi-tenant deployments to avoid collisions.
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>ITenantManager — C# Code</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class TenantProvisioningService
+{
+    private readonly ITenantManager _tenantManager;
+
+    public TenantProvisioningService(ITenantManager tenantManager)
+        => _tenantManager = tenantManager;
+
+    public async Task ProvisionAsync(string tenantId)
+    {
+        await _tenantManager.CreateTenantAsync(new TenantConfig
+        {
+            TenantId          = tenantId,
+            MaxTopics         = 50,
+            MaxProducers      = 20,
+            MessageRateLimit  = 10_000,
+            DefaultRetentionMs = 604_800_000
+        });
+    }
+
+    public async Task&lt;TenantUsage&gt; GetUsageAsync(string tenantId)
+        => await _tenantManager.GetUsageAsync(tenantId);
+}</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="schema-registry.html"><i class="bi bi-arrow-left"></i> Schema Registry</a>
+                    <a href="health-metrics.html">Health &amp; Metrics <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

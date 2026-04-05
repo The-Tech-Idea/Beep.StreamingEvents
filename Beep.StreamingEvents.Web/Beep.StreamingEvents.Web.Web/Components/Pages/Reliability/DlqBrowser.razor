@@ -1,0 +1,96 @@
+@page "/dlq"
+@layout AdminLayout
+
+<PageTitle>Dead Letter Queue</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h5">Dead Letter Queue</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Outlined"
+               Color="Color.Warning"
+               StartIcon="@Icons.Material.Filled.DeleteSweep"
+               OnClick="ConfirmPurge">Purge All</MudButton>
+</MudStack>
+
+@if (_error is { } err)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true">@err</MudAlert>
+}
+
+<MudPaper Class="pa-4 mb-4" Elevation="1">
+    <MudTextField @bind-Value="_searchTerm"
+                  Placeholder="Filter by topic or error type…"
+                  Adornment="Adornment.Start"
+                  AdornmentIcon="@Icons.Material.Filled.Search"
+                  Immediate="true"
+                  DebounceInterval="300"
+                  Clearable="true" />
+</MudPaper>
+
+<MudMessageBox @ref="_purgeBox" Title="Purge all DLQ entries?"
+               CancelText="Cancel" YesText="Purge">
+    <MessageContent>This will permanently delete all dead-letter entries. This action cannot be undone.</MessageContent>
+</MudMessageBox>
+
+<MudTable T="DlqEntryDto"
+          Items="@FilteredEntries"
+          Dense="true"
+          Hover="true"
+          Loading="@_isLoading"
+          LoadingProgressColor="Color.Primary">
+    <HeaderContent>
+        <MudTh>Original Topic</MudTh>
+        <MudTh>Error Type</MudTh>
+        <MudTh>Retries</MudTh>
+        <MudTh>Enqueued</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Topic">@context.Topic</MudTd>
+        <MudTd DataLabel="Error">
+            <MudTooltip Text="@context.ErrorMessage">
+                <MudText Typo="Typo.body2" Style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                    @context.ErrorType
+                </MudText>
+            </MudTooltip>
+        </MudTd>
+        <MudTd DataLabel="Retries">@context.RetryCount</MudTd>
+        <MudTd DataLabel="Enqueued">@RelativeTime(context.EnqueuedAt)</MudTd>
+        <MudTd>
+            <MudStack Row="true" Spacing="1">
+                <MudIconButton Icon="@Icons.Material.Filled.Replay"
+                               Size="Size.Small"
+                               Color="Color.Primary"
+                               Title="Replay"
+                               OnClick="@(() => OpenReplayDialog(context))" />
+                <MudIconButton Icon="@(IsExpanded(context.EntryId) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                               Size="Size.Small"
+                               Title="View"
+                               OnClick="@(() => ToggleEntry(context.EntryId))" />
+            </MudStack>
+        </MudTd>
+    </RowTemplate>
+    <ChildRowContent>
+        @if (IsExpanded(context.EntryId))
+        {
+            <MudTr>
+                <MudTd ColSpan="5" Style="padding:0">
+                    <DlqEntryDetail Entry="@context" />
+                </MudTd>
+            </MudTr>
+        }
+    </ChildRowContent>
+    <NoRecordsContent>
+        <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Large" />
+            <MudText Typo="Typo.body1" Color="Color.Secondary">No dead letter entries. 🎉</MudText>
+        </MudStack>
+    </NoRecordsContent>
+</MudTable>
+
+@* ── Inline Replay Dialog ── *@
+@if (_replayEntry is not null)
+{
+    <ReplayDlqDialog Entry="@_replayEntry"
+                     OnClose="CloseReplayDialog" />
+}

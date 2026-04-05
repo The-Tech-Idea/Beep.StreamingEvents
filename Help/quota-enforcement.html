@@ -1,0 +1,209 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- metadata docs_file: QuotaGuide.md -->
+    <title>Quota Enforcement - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a>
+                    <span>›</span>
+                    <span>Security &amp; Access</span>
+                    <span>›</span>
+                    <span>Quota Enforcement</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Quota Enforcement</h1>
+                    <p class="page-subtitle">Per-tenant resource limits with soft (warn) and hard (reject) enforcement modes. Includes the QUOTA-1 fix wiring in TenantAwareBrokerAdapter.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Overview</h2>
+                    <p><code>QuotaEnforcementService</code> tracks per-tenant resource consumption and enforces configurable limits:</p>
+                    <table>
+                        <thead><tr><th>Mode</th><th>Behaviour</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Soft</code></td><td>Log warning, emit <code>OnSoftLimitBreached</code> event, but <strong>allow</strong> the operation</td></tr>
+                            <tr><td><code>Hard</code></td><td><strong>Reject</strong> the operation with <code>QuotaExceededException</code></td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>TenantQuota Model</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public sealed class TenantQuota
+{
+    public string TenantId              { get; set; }   // required
+    public int?   MaxTopics             { get; set; }   // null = unlimited
+    public int?   MaxPartitionsPerTopic { get; set; }
+    public long?  MaxStorageBytes       { get; set; }
+    public int?   MaxMessagesPerSecond  { get; set; }
+    public int?   MaxConsumerGroups     { get; set; }
+    public QuotaEnforcement Enforcement { get; set; } = QuotaEnforcement.Hard;
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>QuotaCheckResult</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public sealed class QuotaCheckResult
+{
+    public bool             Allowed     { get; set; }
+    public string           Resource    { get; set; }  // "topics" | "storage" | "mps" | "consumerGroups"
+    public string           Message     { get; set; }
+    public QuotaEnforcement Enforcement { get; set; }
+
+    public static QuotaCheckResult Ok();
+    public static QuotaCheckResult Exceeded(string resource, string message, QuotaEnforcement enforcement);
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Managing Quotas</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var service = host.Services.GetRequiredService&lt;QuotaEnforcementService&gt;();
+
+service.SetQuota(new TenantQuota
+{
+    TenantId             = "tenant-acme",
+    MaxTopics            = 20,
+    MaxStorageBytes      = 10L * 1024 * 1024 * 1024,  // 10 GB
+    MaxMessagesPerSecond = 5_000,
+    MaxConsumerGroups    = 10,
+    Enforcement          = QuotaEnforcement.Hard
+});
+
+TenantQuota quota                  = service.GetQuota("tenant-acme");
+bool removed                       = service.RemoveQuota("tenant-acme");
+IReadOnlyList&lt;TenantQuota&gt; all     = service.ListQuotas();</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Reporting Usage</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Called by cluster / admin service during state changes
+service.ReportTopicCount("tenant-acme", 15);
+service.ReportStorageBytes("tenant-acme", 4_200_000_000L);
+service.ReportConsumerGroupCount("tenant-acme", 7);
+service.RecordMessagePublished("tenant-acme");   // increments sliding-window counter</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Checking Quotas</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Before creating a new topic
+var result = service.CheckTopicCreation("tenant-acme");
+if (!result.Allowed &amp;&amp; result.Enforcement == QuotaEnforcement.Hard)
+    throw new QuotaExceededException(result.Resource, result.Message);
+
+// Before publishing a message (payload size in bytes)
+var result = service.CheckPublish("tenant-acme", payloadBytes: 1024);
+if (!result.Allowed &amp;&amp; result.Enforcement == QuotaEnforcement.Hard)
+    throw new QuotaExceededException("tenant-acme", result.Resource, result.Message);</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Soft-Limit Event</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">service.OnSoftLimitBreached += (tenantId, resource, message) =&gt;
+{
+    alertManager.Fire(new Alert
+    {
+        Level    = AlertLevel.Warning,
+        TenantId = tenantId,
+        Message  = $"Soft quota breached — {resource}: {message}"
+    });
+};</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Usage Snapshot</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">TenantUsage usage = service.GetUsage("tenant-acme");
+
+Console.WriteLine($"Topics:  {usage.TopicCount}  ({usage.UsagePercentages["topics"]:F1}%)");
+Console.WriteLine($"Storage: {usage.StorageBytes / 1e9:F2} GB  ({usage.UsagePercentages["storage"]:F1}%)");
+Console.WriteLine($"Msg/s:   {usage.CurrentMessagesPerSecond:F0}  ({usage.UsagePercentages["mps"]:F1}%)");</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>QUOTA-1 Fix</h2>
+                    <p><strong>Problem:</strong> <code>TenantAwareBrokerAdapter.PublishAsync</code> only applied the token-bucket rate limiter. The <code>CheckPublish</code> call was missing so hard storage and message-rate quotas were never enforced.</p>
+                    <p><strong>Fix applied in Sprint-02:</strong> <code>CheckPublish</code> is now called <em>before</em> <code>AcquireAsync</code>:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// QUOTA-1: enforce publish quota before forwarding
+if (_quotaService is not null)
+{
+    var quotaResult = _quotaService.CheckPublish(tenantId, request.PayloadBytes?.Length ?? 0);
+    if (!quotaResult.Allowed)
+    {
+        if (quotaResult.Enforcement == QuotaEnforcement.Hard)
+            throw new QuotaExceededException(tenantId, quotaResult.Resource, quotaResult.Message);
+        _logger?.LogWarning("Soft quota breached for tenant '{TenantId}': {Msg}",
+            tenantId, quotaResult.Message);
+    }
+}
+// then rate-limiter AcquireAsync ...</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>QuotaExceededException</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public sealed class QuotaExceededException : Exception
+{
+    public string TenantId { get; }   // tenant that breached the limit
+    public string Resource { get; }   // "topics" | "storage" | "mps" | "consumerGroups"
+}</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="scheduling.html" class="prev-link">← Scheduling Guide</a>
+                    <a href="encryption-security.html" class="next-link">Encryption &amp; Security →</a>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <footer class="footer">
+        <p>Beep Streaming Platform — Documentation</p>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-csharp.min.js"></script>
+    <script src="navigation.js"></script>
+    <script>
+        const nav = new NavigationManager();
+        nav.initialize();
+    </script>
+</body>
+</html>

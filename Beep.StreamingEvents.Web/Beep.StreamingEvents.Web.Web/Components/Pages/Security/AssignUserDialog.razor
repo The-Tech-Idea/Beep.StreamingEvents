@@ -1,0 +1,58 @@
+@using TheTechIdea.Beep.StreamandEvents.Admin.Security
+
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="1200" />
+<MudPaper Class="pa-6 mx-auto mt-16" Elevation="8"
+          Style="position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:1300;width:calc(100% - 32px);max-width:480px;overflow-y:auto;max-height:calc(100vh - 96px)">
+    <MudText Typo="Typo.h6" Class="mb-4">Assign User Role</MudText>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <MudForm @ref="_form" @bind-IsValid="_isValid">
+        <MudGrid>
+            <MudItem xs="12">
+                <MudTextField Label="Principal ID"
+                              @bind-Value="_model.PrincipalId"
+                              Required="true"
+                              RequiredError="Principal ID is required."
+                              Disabled="_isSaving" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField Label="Email"
+                              @bind-Value="_model.Email"
+                              InputType="InputType.Email"
+                              Disabled="_isSaving" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudText Typo="Typo.body2" Class="mb-2">Roles</MudText>
+                @foreach (var role in _availableRoles)
+                {
+                    <MudCheckBox T="bool"
+                                 Label="@role"
+                                 Value="@_model.Roles.Contains(role)"
+                                 ValueChanged="@(v => ToggleRole(role, v))"
+                                 Disabled="_isSaving" />
+                }
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField Label="Tenant Scope (comma-separated, leave blank for all)"
+                              @bind-Value="_tenantScopeText"
+                              HelperText="e.g. tenant-a,tenant-b"
+                              Disabled="_isSaving" />
+            </MudItem>
+        </MudGrid>
+    </MudForm>
+
+    <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-4" Spacing="2">
+        <MudButton OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="MudBlazor.Color.Primary"
+                   OnClick="Submit"
+                   Disabled="_isSaving || !_isValid">
+            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Assign
+        </MudButton>
+    </MudStack>
+</MudPaper>

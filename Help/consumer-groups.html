@@ -1,0 +1,149 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consumer Groups - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Messaging</span><span>›</span>
+                    <span>Consumer Groups</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Consumer Groups</h1>
+                    <p class="page-subtitle">Coordinate multiple consumers across partitions with automatic partition assignment, lag monitoring, and offset reset.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Concept</h2>
+                    <p>A <strong>consumer group</strong> is a set of consumer instances that cooperate to consume a topic. Each partition is assigned to exactly one instance in the group at any time, enabling horizontal scaling without duplicate processing.</p>
+                    <ul>
+                        <li>Multiple groups consume the same topic independently — <strong>fan-out</strong> pattern.</li>
+                        <li>Partition assignment (<em>rebalance</em>) happens automatically when instances join or leave.</li>
+                        <li>Each group tracks its own committed offset per partition.</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>Command Reference</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>group list</code></td><td>List all consumer groups with member counts</td></tr>
+                            <tr><td><code>group describe &lt;id&gt; --topic &lt;t&gt;</code></td><td>Show group members, assignments, and per-partition lag</td></tr>
+                            <tr><td><code>group lag &lt;id&gt; --topic &lt;t&gt;</code></td><td>Compact lag view — total lag and latest offsets</td></tr>
+                            <tr><td><code>group lag &lt;id&gt; --watch</code></td><td>Live-updating lag dashboard</td></tr>
+                            <tr><td><code>group reset &lt;id&gt; --topic &lt;t&gt;</code></td><td>Reset committed offsets</td></tr>
+                            <tr><td><code>group delete &lt;id&gt;</code></td><td>Delete a group and its committed offsets</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Lag Dashboard</h2>
+                    <div class="code-example">
+                        <h4>group lag --watch (live view)</h4>
+                        <pre><code class="language-bash">$ beep-stream group lag order-processor --topic orders --watch
+
+  Group: order-processor   Topic: orders   Members: 3
+
+  Partition  Member               Committed  Latest   Lag
+  ---------  -------------------  ---------  ------   ---
+  0          consumer-01 (active) 48,200     48,293   93
+  1          consumer-02 (active) 50,980     51,077   97
+  2          consumer-03 (active) 49,700     49,802   102
+  3          consumer-01 (active) 50,050     50,148   98
+
+  Total lag: 390   [refreshed 2s ago]</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Resetting Offsets</h2>
+                    <div class="warning">
+                        <strong>Warning:</strong> Resetting offsets causes consumers to re-read messages. Ensure your processing is idempotent before using <code>--to-earliest</code>.
+                    </div>
+                    <div class="code-example">
+                        <h4>Reset strategies</h4>
+                        <pre><code class="language-bash"># Rewind to the beginning
+beep-stream group reset order-processor \
+  --topic orders --to-earliest
+
+# Jump to latest (skip all existing)
+beep-stream group reset order-processor \
+  --topic orders --to-latest
+
+# Jump to a specific offset on all partitions
+beep-stream group reset order-processor \
+  --topic orders --to-offset 45000
+
+# Reset to a point in time
+beep-stream group reset order-processor \
+  --topic orders --to-datetime "2025-01-01T00:00:00Z"
+
+# Dry-run first (preview what would change)
+beep-stream group reset order-processor \
+  --topic orders --to-earliest --dry-run</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Fan-out Pattern</h2>
+                    <p>Multiple independent consumer groups read the same topic in parallel. Every group receives every message — useful for sending events to analytics, billing, and audit services simultaneously:</p>
+                    <div class="code-example">
+                        <pre><code class="language-bash"># Three independent groups on the same topic
+beep-stream consume orders --group analytics-service &amp;
+beep-stream consume orders --group billing-service   &amp;
+beep-stream consume orders --group audit-service     &amp;</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Sticky Assignment</h2>
+                    <p>By default, Beep uses <strong>sticky assignment</strong>: on rebalance, partitions that were already assigned to a consumer stay with that consumer if possible. This minimises the number of partitions that change hands and reduces reprocessing risk.</p>
+                    <div class="tip">
+                        <strong>Tip:</strong> For best sticky assignment, keep consumer group membership stable. Avoid frequent rolling restarts during peak load.
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="produce-consume.html"><i class="bi bi-arrow-left"></i> Produce &amp; Consume</a>
+                    <a href="dead-letter-queue.html">Dead Letter Queue <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

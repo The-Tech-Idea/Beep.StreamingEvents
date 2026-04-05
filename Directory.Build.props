@@ -1,0 +1,30 @@
+<!--
+  Directory.Build.props — solution-wide MSBuild properties.
+  Placed at the solution root so every project inherits it.
+
+  Version injection:
+    CI/CD sets the VERSION environment variable (e.g. "1.2.3") before dotnet publish.
+    For local developer builds the version falls back to "0.0.0-local".
+-->
+<Project>
+  <PropertyGroup>
+    <!-- Version comes from the git tag `v1.2.3` stripped of the `v` prefix. -->
+    <!-- InformationalVersion can carry pre-release suffix; AssemblyVersion/FileVersion cannot. -->
+    <Version Condition="'$(VERSION)' != ''">$(VERSION)</Version>
+    <Version Condition="'$(VERSION)' == ''">0.0.0</Version>
+    <InformationalVersion Condition="'$(VERSION)' != ''">$(VERSION)</InformationalVersion>
+    <InformationalVersion Condition="'$(VERSION)' == ''">0.0.0-local</InformationalVersion>
+    <!-- AssemblyVersion and FileVersion require numeric-only segments -->
+    <AssemblyVersion>$(Version)</AssemblyVersion>
+    <FileVersion>$(Version)</FileVersion>
+  </PropertyGroup>
+
+  <!-- Trimmer roots — preserves Spectre.Console and dynamic provider assemblies when
+       PublishTrimmed=true is opted into via EnableTrimming=true. -->
+  <PropertyGroup>
+    <PublishTrimmed Condition="'$(EnableTrimming)' == 'true'">true</PublishTrimmed>
+    <TrimmerRootDescriptor
+        Condition="'$(EnableTrimming)' == 'true'"
+        >$(MSBuildThisFileDirectory)Beep.StreamingEvents.Console\trimmer-roots.xml</TrimmerRootDescriptor>
+  </PropertyGroup>
+</Project>

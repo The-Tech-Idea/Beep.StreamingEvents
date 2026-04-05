@@ -1,0 +1,24 @@
+# Mixed provider configuration
+# SQLite for core storage, File for checkpoints — demonstrates per-concern selection.
+
+node.id = mixed-node-01
+storage.provider = sqlite
+storage.sqlite.connection.string = Data Source=./data/beep_stream.db
+storage.file.data.dir = ./data/streams
+
+checkpoint.provider = file
+idempotency.provider = sqlite
+outbox.provider = sqlite
+dlq.provider = sqlite
+dlq.reprocessor.provider = sqlite
+event.store.provider = sqlite
+payload.store.provider = file
+saga.store.provider = sqlite
+offset.seeker.provider = sqlite
+schema.registry.provider = litedb
+storage.litedb.connection.string = Filename=./data/beep_schema.db;Connection=shared
+lock.provider = sqlite
+leader.election.provider = sqlite
+lag.monitor.provider = sqlite
+tenant.registry.provider = sqlite
+snapshot.store.provider = file

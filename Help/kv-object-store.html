@@ -1,0 +1,233 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KV &amp; Object Store - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Multi-Tenancy</span><span>›</span>
+                    <span>KV &amp; Object Store</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>KV &amp; Object Store</h1>
+                    <p class="page-subtitle">A built-in key-value store with version history and watches, plus a large-object store with SHA-256 checksums and the claim-check pattern.</p>
+                </div>
+
+                <!-- ─── Key-Value Store ─── -->
+                <section class="section">
+                    <h2>Key-Value Store</h2>
+                    <p>The KV store is backed by compacted topics and provides per-key revision history, TTL, watchers, and purge support — ideal for configuration, session state, and feature flags.</p>
+                </section>
+
+                <section class="section">
+                    <h2>IBeepKeyValueStore&lt;TValue&gt;</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public interface IBeepKeyValueStore&lt;TValue&gt;
+{
+    Task&lt;KvEntry&lt;TValue&gt;?&gt; GetAsync(string key);
+    Task&lt;long&gt; PutAsync(string key, TValue value);
+    Task DeleteAsync(string key);
+    Task&lt;IReadOnlyList&lt;string&gt;&gt; KeysAsync();
+
+    // Revision history
+    Task&lt;IReadOnlyList&lt;KvEntry&lt;TValue&gt;&gt;&gt; HistoryAsync(string key);
+
+    // Watch for changes
+    IAsyncEnumerable&lt;KvEntry&lt;TValue&gt;&gt; WatchAsync(string keyPattern,
+        CancellationToken ct = default);
+
+    // Permanently remove key and all revisions
+    Task PurgeAsync(string key);
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>KvEntry&lt;TValue&gt;</h2>
+                    <table>
+                        <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Key</code></td><td><code>string</code></td><td>Key identifier</td></tr>
+                            <tr><td><code>Value</code></td><td><code>TValue</code></td><td>Stored value (deserialized)</td></tr>
+                            <tr><td><code>Revision</code></td><td><code>long</code></td><td>Monotonically increasing revision number</td></tr>
+                            <tr><td><code>Created</code></td><td><code>DateTimeOffset</code></td><td>Timestamp of first creation</td></tr>
+                            <tr><td><code>Updated</code></td><td><code>DateTimeOffset</code></td><td>Timestamp of last update</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>KV Bucket Configuration</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var bucketConfig = new KvBucketConfig
+{
+    BucketName = "app-config",
+    MaxHistoryPerKey = 10,        // Keep last 10 revisions
+    Ttl = TimeSpan.FromHours(24), // Auto-expire after 24h (optional)
+    StorageBackend = "rocksdb",   // or "memory", "sqlite"
+    ReplicaCount = 3              // Cross-node replication
+};</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>KV Usage Example</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Create or get a KV bucket
+var kv = broker.GetKeyValueStore&lt;FeatureFlags&gt;("feature-flags");
+
+// Put a value (returns new revision number)
+long rev = await kv.PutAsync("dark-mode", new FeatureFlags { Enabled = true });
+
+// Get current value
+var entry = await kv.GetAsync("dark-mode");
+Console.WriteLine($"Value: {entry.Value.Enabled}, Rev: {entry.Revision}");
+
+// Watch for changes (async stream)
+await foreach (var change in kv.WatchAsync("*"))
+{
+    Console.WriteLine($"Key {change.Key} updated to rev {change.Revision}");
+}
+
+// View revision history
+var history = await kv.HistoryAsync("dark-mode");
+
+// Delete (soft — tombstone with new revision)
+await kv.DeleteAsync("dark-mode");
+
+// Purge (hard — remove key and all revisions)
+await kv.PurgeAsync("dark-mode");</code></pre>
+                    </div>
+                </section>
+
+                <!-- ─── Object Store ─── -->
+                <section class="section">
+                    <h2>Object Store</h2>
+                    <p>The object store handles large binary objects (files, images, model weights) that are too large for regular messages. It automatically chunks data into topic segments and uses SHA-256 checksums for integrity verification.</p>
+                </section>
+
+                <section class="section">
+                    <h2>IBeepObjectStore</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public interface IBeepObjectStore
+{
+    Task&lt;ObjectInfo&gt; PutAsync(string name, Stream data, ObjectMeta? meta = null);
+    Task&lt;ObjectResult&gt; GetAsync(string name, CancellationToken ct = default);
+    Task DeleteAsync(string name, CancellationToken ct = default);
+    Task&lt;IReadOnlyList&lt;ObjectInfo&gt;&gt; ListAsync(string? prefix = null, CancellationToken ct = default);
+    Task&lt;ObjectInfo&gt; InfoAsync(string name, CancellationToken ct = default);
+    IAsyncEnumerable&lt;ObjectWatchEvent&gt; WatchAsync(CancellationToken ct = default);
+    Task&lt;ObjectBucketStatus&gt; StatusAsync(CancellationToken ct = default);
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>ObjectInfo</h2>
+                    <table>
+                        <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Name</code></td><td><code>string</code></td><td>Object name / key</td></tr>
+                            <tr><td><code>Size</code></td><td><code>long</code></td><td>Total size in bytes</td></tr>
+                            <tr><td><code>Chunks</code></td><td><code>int</code></td><td>Number of chunks stored</td></tr>
+                            <tr><td><code>Checksum</code></td><td><code>string</code></td><td>SHA-256 digest of the full object</td></tr>
+                            <tr><td><code>Metadata</code></td><td><code>ObjectMeta</code></td><td>Custom metadata (content-type, tags)</td></tr>
+                            <tr><td><code>Created</code></td><td><code>DateTimeOffset</code></td><td>Upload timestamp</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Claim-Check Pattern</h2>
+                    <p>For large payloads, use the <strong>claim-check</strong> pattern: store the object, then send a lightweight reference message on the topic.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// 1. Create the object store from the running node/coordinator
+var objectStore = BeepStreaming.CreateObjectStore(node, "attachments");
+using var fileStream = File.OpenRead("report.pdf");
+var info = await objectStore.PutAsync("reports/2025/q4.pdf", fileStream,
+    new ObjectMeta { ContentType = "application/pdf" });
+
+// 2. Publish a lightweight claim-check message
+await producer.ProduceAsync("reports.uploaded", new
+{
+    ObjectRef = "reports/2025/q4.pdf",
+    Checksum = info.Checksum,
+    Size = info.SizeBytes
+});
+
+// 3. Consumer retrieves the object using the reference
+using var result = await objectStore.GetAsync("reports/2025/q4.pdf");
+using var stream = result.Data;</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>REST API Endpoints</h2>
+                    <h4>Key-Value Store</h4>
+                    <table>
+                        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/kv/{bucket}/keys</code></td><td>List keys in bucket</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/kv/{bucket}/{key}</code></td><td>Get current value</td></tr>
+                            <tr><td><code>PUT</code></td><td><code>/api/v1/kv/{bucket}/{key}</code></td><td>Put value</td></tr>
+                            <tr><td><code>DELETE</code></td><td><code>/api/v1/kv/{bucket}/{key}</code></td><td>Delete key</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/kv/{bucket}/{key}/history</code></td><td>Get revision history</td></tr>
+                        </tbody>
+                    </table>
+                    <h4>Object Store</h4>
+                    <table>
+                        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/objects</code></td><td>List objects (optional prefix filter)</td></tr>
+                            <tr><td><code>PUT</code></td><td><code>/api/v1/objects/{name}</code></td><td>Upload object</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/objects/{name}</code></td><td>Download object</td></tr>
+                            <tr><td><code>DELETE</code></td><td><code>/api/v1/objects/{name}</code></td><td>Delete object</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="geo-replication.html"><i class="bi bi-arrow-left"></i> Geo-Replication</a>
+                    <a href="health-metrics.html">Health &amp; Metrics <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

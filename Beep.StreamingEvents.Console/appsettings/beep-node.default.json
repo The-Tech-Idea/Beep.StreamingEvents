@@ -1,0 +1,32 @@
+{
+  "nodeId": "node-01",
+  "role": "ControllerBroker",
+  "storageProvider": "sqlite",
+  "storage": {
+    "sqlite": {
+      "connectionString": "Data Source=./beep-data/node.db"
+    },
+    "litedb": {
+      "connectionString": "Filename=./beep-data/node.litedb"
+    },
+    "postgres": {
+      "connectionString": "Host=localhost;Database=beep;Username=beep;Password=secret"
+    },
+    "sqlserver": {
+      "connectionString": "Server=localhost;Database=beep;Integrated Security=true"
+    },
+    "redis": {
+      "connectionString": "localhost:6379"
+    }
+  },
+  "cluster": {
+    "enabled": false,
+    "seeds": [],
+    "replicationFactor": 1
+  },
+  "topics": [],
+  "http": {
+    "enabled": false,
+    "port": 9090
+  }
+}

@@ -1,0 +1,160 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Schema Registry - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Reliability</span><span>›</span>
+                    <span>Schema Registry</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Schema Registry</h1>
+                    <p class="page-subtitle">Register, version, and enforce message schemas across all producers and consumers with configurable compatibility rules.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Why a Schema Registry?</h2>
+                    <p>Without a schema registry, producers and consumers are tightly coupled to implicit message formats. The Schema Registry provides a central contract store so producers can evolve messages without breaking consumers.</p>
+                    <ul>
+                        <li>Every schema is versioned — older consumers receive messages they understand.</li>
+                        <li>Compatibility checks prevent registration of breaking changes.</li>
+                        <li>Producers embed the schema ID in message headers; consumers look it up automatically.</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>Command Reference</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>schema list</code></td><td>List all registered schemas</td></tr>
+                            <tr><td><code>schema describe &lt;name&gt;</code></td><td>Show schema versions, type, and compatibility</td></tr>
+                            <tr><td><code>schema register &lt;name&gt;</code></td><td>Register a new schema or a new version</td></tr>
+                            <tr><td><code>schema delete &lt;name&gt;</code></td><td>Delete a schema (only if no topics reference it)</td></tr>
+                            <tr><td><code>schema validate &lt;name&gt; --file &lt;f&gt;</code></td><td>Validate a message file against a schema</td></tr>
+                            <tr><td><code>schema compat &lt;name&gt; --set &lt;level&gt;</code></td><td>Change the compatibility level</td></tr>
+                            <tr><td><code>schema export &lt;name&gt; --file &lt;f&gt;</code></td><td>Export schema definition to file</td></tr>
+                            <tr><td><code>schema versions &lt;name&gt;</code></td><td>List all versions of a schema</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Supported Schema Types</h2>
+                    <table>
+                        <thead><tr><th>Type</th><th>Extension</th><th>Human readable</th><th>Binary</th><th>Best for</th></tr></thead>
+                        <tbody>
+                            <tr><td>JSON Schema</td><td>.json</td><td class="check">✔</td><td class="cross">✘</td><td>Development, REST-adjacent APIs</td></tr>
+                            <tr><td>Apache Avro</td><td>.avsc</td><td class="partial">~</td><td class="check">✔</td><td>Production high-throughput</td></tr>
+                            <tr><td>Protobuf</td><td>.proto</td><td class="partial">~</td><td class="check">✔</td><td>Cross-language polyglot systems</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Registering a Schema</h2>
+                    <div class="code-example">
+                        <h4>Register from file</h4>
+                        <pre><code class="language-bash">beep-stream schema register order-v1 \
+  --type json \
+  --file ./schemas/order.schema.json \
+  --compat BACKWARD</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Example JSON schema file</h4>
+                        <pre><code class="language-json">{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Order",
+  "type": "object",
+  "required": ["id", "amount", "currency"],
+  "properties": {
+    "id":       { "type": "integer" },
+    "amount":   { "type": "number", "minimum": 0 },
+    "currency": { "type": "string", "enum": ["USD","EUR","GBP"] }
+  }
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Compatibility Levels</h2>
+                    <table>
+                        <thead><tr><th>Level</th><th>New readers read old?</th><th>Old readers read new?</th><th>Common use</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>BACKWARD</strong> (default)</td><td class="check">✔</td><td class="cross">✘</td><td>Add optional fields to consumers first</td></tr>
+                            <tr><td><strong>FORWARD</strong></td><td class="cross">✘</td><td class="check">✔</td><td>Deploy producers before consumers</td></tr>
+                            <tr><td><strong>FULL</strong></td><td class="check">✔</td><td class="check">✔</td><td>Strict — most restrictive</td></tr>
+                            <tr><td><strong>NONE</strong></td><td colspan="2">No checks — use with caution</td><td>Dev/test only</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="warning">
+                        <strong>Warning:</strong> Setting compatibility to <code>NONE</code> on a production schema disables all breaking-change prevention. Prefer <code>BACKWARD</code> for most schemas.
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>C# — ISchemaRegistry</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class OrderProducer
+{
+    private readonly IBeepStreamProducer _producer;
+    private readonly ISchemaRegistry _registry;
+
+    public async Task ProduceAsync(Order order)
+    {
+        // Validate before sending
+        var (valid, errors) = await _registry.ValidateAsync("order-v1", order);
+        if (!valid)
+            throw new SchemaValidationException(errors);
+
+        await _producer.ProduceAsync("orders",
+            new StreamMessage&lt;Order&gt; { Key = order.Id.ToString(), Value = order },
+            schemaName: "order-v1");
+    }
+}</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="saga-outbox.html"><i class="bi bi-arrow-left"></i> Saga &amp; Outbox</a>
+                    <a href="tenant-management.html">Tenant Management <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

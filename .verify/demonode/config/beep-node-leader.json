@@ -1,0 +1,31 @@
+{
+  "nodeId": "beep-broker-us-east-1",
+  "role": "ControllerBroker",
+  "metricsPort": 9091,
+  "region": "us-east-1",
+  "datacenter": "DC-Virginia-A",
+  "rack": "rack-01",
+  "environment": "production",
+
+  "storageProvider": "file",
+  "storage": {
+    "file": {
+      "dataDir": "./beep-shared-data"
+    }
+  },
+
+  "cluster": {
+    "clusterName": "beep-cluster-prod",
+    "seeds": "http://localhost:9091,http://localhost:9092,http://localhost:9093",
+    "replicationFactor": 3
+  },
+
+  "topics": [
+    "orders", "sensors", "analytics",
+    "payments", "inventory", "user-events"
+  ],
+
+  "http": {
+    "port": 9091
+  }
+}

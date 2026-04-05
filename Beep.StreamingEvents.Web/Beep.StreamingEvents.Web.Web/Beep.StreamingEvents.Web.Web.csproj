@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Beep.StreamingEvents.Web.ServiceDefaults\Beep.StreamingEvents.Web.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Web.Contracts\Beep.StreamingEvents.Web.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MudBlazor" Version="7.14.0" />
+    <PackageReference Include="Fluxor.Blazor.Web" Version="5.9.2" />
+    <PackageReference Include="Fluxor.Blazor.Web.ReduxDevTools" Version="5.9.2" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.0" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,171 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dead Letter Queue - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Reliability</span><span>›</span>
+                    <span>Dead Letter Queue</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Dead Letter Queue</h1>
+                    <p class="page-subtitle">Automatically capture undeliverable messages, inspect failures, and replay messages after fixing the root cause.</p>
+                </div>
+
+                <section class="section">
+                    <h2>What Is The DLQ?</h2>
+                    <p>When a consumer fails to process a message after the configured number of retries, the broker moves it to the <strong>Dead Letter Queue</strong> (DLQ) instead of blocking the consumer. Each topic has its own DLQ named <code>&lt;topic&gt;.__dlq</code>.</p>
+                    <ul>
+                        <li>The original message payload, key, headers, and error metadata are preserved.</li>
+                        <li>The consumer proceeds to the next message — no permanent stall.</li>
+                        <li>Operators can inspect, fix, and replay DLQ messages at any time.</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>Command Reference</h2>
+                    <table>
+                        <thead><tr><th>Command</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>dlq list &lt;topic&gt;</code></td><td>List all failed messages with error summary</td></tr>
+                            <tr><td><code>dlq inspect &lt;topic&gt; &lt;id&gt;</code></td><td>Show full message body and failure trace</td></tr>
+                            <tr><td><code>dlq replay &lt;topic&gt; &lt;id&gt;</code></td><td>Replay a single DLQ message to the original topic</td></tr>
+                            <tr><td><code>dlq replay &lt;topic&gt; --all</code></td><td>Replay all DLQ messages</td></tr>
+                            <tr><td><code>dlq watch &lt;topic&gt;</code></td><td>Live tail of new DLQ arrivals</td></tr>
+                            <tr><td><code>dlq export &lt;topic&gt; --file &lt;path&gt;</code></td><td>Export DLQ contents to CSV or JSON</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Inspecting a Failed Message</h2>
+                    <div class="code-example">
+                        <h4>dlq inspect output (annotated)</h4>
+                        <pre><code class="language-json">{
+  "dlqId": "dlq-00a3f2b1",
+  "originalTopic": "orders",
+  "originalPartition": 2,
+  "originalOffset": 49745,
+  "key": "order-99012",
+  "value": {
+    "id": 99012,
+    "amount": -1.00,       // ← invalid negative amount caused failure
+    "currency": "USD"
+  },
+  "headers": {
+    "correlation-id": "req-abc123",
+    "source": "checkout-svc"
+  },
+  "failedAt": "2025-06-01T14:32:05Z",
+  "retriesAttempted": 3,
+  "lastError": "ValidationException: amount must be positive",
+  "consumerGroup": "order-processor"
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Replaying Messages</h2>
+                    <div class="code-example">
+                        <h4>Replay a single message</h4>
+                        <pre><code class="language-bash">beep-stream dlq replay orders dlq-00a3f2b1</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Bulk replay with dry-run</h4>
+                        <pre><code class="language-bash"># Preview what would be replayed
+beep-stream dlq replay orders --all --dry-run
+
+# Replay everything
+beep-stream dlq replay orders --all</code></pre>
+                    </div>
+                    <div class="tip">
+                        <strong>Tip:</strong> Always run with <code>--dry-run</code> first. Fix the consumer-side validation bug before replaying, otherwise messages will loop back to the DLQ immediately.
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Configuring Retry Policy</h2>
+                    <div class="code-example">
+                        <h4>beep-node.json — retry policy</h4>
+                        <pre><code class="language-json">{
+  "consumer": {
+    "retryPolicy": {
+      "maxRetries": 3,
+      "retryDelayMs": 500,
+      "backoffMultiplier": 2.0,
+      "dlqEnabled": true,
+      "dlqRetentionMs": 2592000000
+    }
+  }
+}</code></pre>
+                    </div>
+                    <table>
+                        <thead><tr><th>Key</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>maxRetries</code></td><td>3</td><td>Attempts before moving to DLQ</td></tr>
+                            <tr><td><code>retryDelayMs</code></td><td>500</td><td>Initial delay between retries</td></tr>
+                            <tr><td><code>backoffMultiplier</code></td><td>2.0</td><td>Exponential backoff factor</td></tr>
+                            <tr><td><code>dlqEnabled</code></td><td>true</td><td>Move failures to DLQ (false = drop)</td></tr>
+                            <tr><td><code>dlqRetentionMs</code></td><td>2592000000 (30d)</td><td>How long DLQ messages are kept</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Exporting DLQ Data</h2>
+                    <div class="code-example">
+                        <pre><code class="language-bash"># Export to CSV for analysis
+beep-stream dlq export orders \
+  --file ./orders-dlq-2025-06.csv \
+  --format csv
+
+# Export to JSON
+beep-stream dlq export orders \
+  --file ./orders-dlq.json \
+  --format json</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="consumer-groups.html"><i class="bi bi-arrow-left"></i> Consumer Groups</a>
+                    <a href="saga-outbox.html">Saga &amp; Outbox <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

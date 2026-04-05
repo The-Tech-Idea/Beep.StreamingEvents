@@ -1,0 +1,32 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+
+@if (string.IsNullOrEmpty(Left) && string.IsNullOrEmpty(Right))
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary">No content to compare.</MudText>
+}
+else
+{
+    <MudGrid Spacing="2" Class="mt-2">
+        <MudItem xs="12" sm="6">
+            <MudPaper Class="pa-3" Elevation="0"
+                      Style="background-color:var(--mud-palette-background-grey);border-radius:4px">
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1">@LeftLabel</MudText>
+                <pre style="margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;font-family:monospace;max-height:420px;overflow:auto">@Left</pre>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6">
+            <MudPaper Class="pa-3" Elevation="0"
+                      Style="background-color:var(--mud-palette-background-grey);border-radius:4px">
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1">@RightLabel</MudText>
+                <pre style="margin:0;white-space:pre-wrap;word-break:break-all;font-size:12px;font-family:monospace;max-height:420px;overflow:auto">@Right</pre>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    [Parameter] public string? Left       { get; set; }
+    [Parameter] public string? Right      { get; set; }
+    [Parameter] public string  LeftLabel  { get; set; } = "Version A";
+    [Parameter] public string  RightLabel { get; set; } = "Version B";
+}

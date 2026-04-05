@@ -1,0 +1,198 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- metadata docs_file: InterceptorsGuide.md -->
+    <title>Interceptors Guide - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a>
+                    <span>›</span>
+                    <span>Architecture</span>
+                    <span>›</span>
+                    <span>Interceptors Guide</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Interceptors Guide</h1>
+                    <p class="page-subtitle">Middleware that runs in the producer/consumer pipeline to transform, enrich, validate, or filter events. Includes ClaimCheck, Schema Validation, Tenant Isolation, W3C Trace, Correlation, and Telemetry interceptors.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Overview</h2>
+                    <p>Interceptors are middleware that run in the producer and/or consumer pipeline. They can transform, enrich, validate, or filter events before they reach the broker or handler.</p>
+                    <table>
+                        <thead><tr><th>Interceptor</th><th>Purpose</th><th>Pipeline</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>ClaimCheck</strong></td><td>Offloads large payloads to external store</td><td>Producer + Consumer</td></tr>
+                            <tr><td><strong>Schema Validation</strong></td><td>Validates event payload against registered schema</td><td>Producer</td></tr>
+                            <tr><td><strong>Tenant Isolation</strong></td><td>Stamps and validates <code>x-tenant-id</code> header</td><td>Producer + Consumer</td></tr>
+                            <tr><td><strong>W3C Trace Context</strong></td><td>Propagates distributed trace headers</td><td>Producer + Consumer</td></tr>
+                            <tr><td><strong>Correlation ID</strong></td><td>Auto-generates <code>CorrelationId</code> if missing</td><td>Producer</td></tr>
+                            <tr><td><strong>Telemetry</strong></td><td>Records metrics (publish count, latency)</td><td>Producer + Consumer</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Interceptor Interface</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Producer interceptor
+public interface IProducerInterceptor
+{
+    Task&lt;EventEnvelope&lt;byte[]&gt;&gt; OnBeforePublishAsync(
+        EventEnvelope&lt;byte[]&gt; envelope, CancellationToken ct);
+}
+
+// Consumer interceptor
+public interface IConsumerInterceptor
+{
+    Task&lt;EventEnvelope&lt;byte[]&gt;&gt; OnAfterConsumeAsync(
+        EventEnvelope&lt;byte[]&gt; envelope, CancellationToken ct);
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Interceptor Ordering</h2>
+                    <p>Interceptors execute in ascending <code>Order</code> property order. A lower number means earlier execution.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Producer pipeline (ascending Order)
+//   Order = -100  → AuthInterceptor (always first)
+//   Order =   0   → TenantIsolationInterceptor
+//   Order =  10   → SchemaValidationInterceptor
+//   Order =  20   → CorrelationInterceptor
+//   Order =  30   → W3CTraceInterceptor
+//   Order =  50   → ClaimCheckInterceptor (last before broker)
+
+// Consumer pipeline (ascending Order)
+//   Order = -50   → ClaimCheckInterceptor (rehydrate first)
+//   Order =   0   → W3CTraceInterceptor
+//   Order =  10   → TenantIsolationInterceptor</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>ClaimCheck Interceptor</h2>
+                    <p>Large payloads (e.g., images, documents) are replaced with a reference token. The consumer retrieves the payload from the external store on consumption.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var pipelineBuilder = new StreamPipelineBuilder(coordinator);
+pipelineBuilder.UseClaimCheck(
+    new InMemoryPayloadStore(),
+    thresholdBytes: 256_000,       // 256 KB
+    ttl: TimeSpan.FromHours(24),
+    enableAutoDelete: true);</code></pre>
+                    </div>
+                    <p>From <code>.properties</code>:</p>
+                    <div class="code-example">
+                        <pre><code class="language-properties">interceptor.claim_check.enabled=true
+interceptor.claim_check.threshold.bytes=256000
+interceptor.claim_check.ttl=24h
+interceptor.claim_check.auto.delete=true</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Schema Validation Interceptor</h2>
+                    <p>Validates outgoing events against a registered JSON schema before publishing.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var registry = new InMemorySchemaRegistry();
+await registry.RegisterSchemaAsync("OrderPlaced", version: 1, schemaJson);
+
+// Schema validation runs automatically if the registry is configured</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Tenant Isolation Interceptor</h2>
+                    <p>Stamps and validates the <code>x-tenant-id</code> header on every envelope. Reject messages that do not match the active tenant context or that lack a tenant header.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Producer side — stamps x-tenant-id=acme on every outbound envelope
+coordinator.UseTenantIsolation("acme");
+
+// Consumer side — rejects envelopes whose x-tenant-id != "acme"
+// Throws TenantSuspendedException if tenant is suspended</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>W3C Trace Context Interceptor</h2>
+                    <p>Propagates <code>traceparent</code> and <code>tracestate</code> headers compatible with W3C Trace Context (RFC 7234), enabling distributed tracing across services.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">coordinator.UseW3CTraceContext();</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Correlation ID Interceptor</h2>
+                    <p>Auto-generates a <code>CorrelationId</code> on outbound events if one is not already present. Ensures every event can be correlated through a request chain.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">coordinator.UseCorrelationId();</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Custom Interceptor</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class AuditInterceptor : IProducerInterceptor
+{
+    public Task&lt;EventEnvelope&lt;byte[]&gt;&gt; OnBeforePublishAsync(
+        EventEnvelope&lt;byte[]&gt; envelope, CancellationToken ct)
+    {
+        envelope.Headers["x-audit-timestamp"] = DateTimeOffset.UtcNow.ToString("O");
+        return Task.FromResult(envelope);
+    }
+}
+
+coordinator.AddProducerInterceptor(new AuditInterceptor(), order: 40);</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="architecture-boundaries.html"><i class="bi bi-arrow-left"></i> Architecture Boundaries</a>
+                    <a href="pipeline.html">Pipeline Guide <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+
+            </div>
+        </main>
+    </div>
+
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+    <script>new NavigationManager();</script>
+</body>
+</html>

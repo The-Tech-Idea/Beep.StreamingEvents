@@ -1,0 +1,126 @@
+@page "/schemas/{Subject}"
+@layout AdminLayout
+
+<PageTitle>Schema: @Subject</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-4 pa-0" />
+
+@if (_error is { } err)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@err</MudAlert>
+}
+
+@* ── Header ── *@
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5" Style="word-break:break-all">@Subject</MudText>
+    <MudSpacer />
+    <MudSelect T="int" Value="@_selectedVersion"
+               Label="Version"
+               Style="min-width:120px"
+               ValueChanged="OnVersionChanged">
+        @foreach (var v in AvailableVersions)
+        {
+            <MudSelectItem Value="@v">v@v</MudSelectItem>
+        }
+    </MudSelect>
+    <MudButton Variant="Variant.Outlined"
+               StartIcon="@Icons.Material.Filled.Add"
+               OnClick="OpenRegisterDialog">Register New Version</MudButton>
+    <MudButton Variant="Variant.Outlined"
+               Color="Color.Error"
+               StartIcon="@Icons.Material.Filled.Delete"
+               Disabled="@(_selectedVersion <= 0)"
+               OnClick="PromptDelete">Delete v@_selectedVersion</MudButton>
+</MudStack>
+
+@if (_isLoading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+}
+else if (_schema is { } schema)
+{
+    @* ── Metadata ── *@
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudGrid Spacing="2">
+            <MudItem xs="6" sm="3">
+                <MudText Typo="Typo.overline" Color="Color.Secondary">Schema ID</MudText>
+                <MudText Typo="Typo.body2">@schema.SchemaId</MudText>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudText Typo="Typo.overline" Color="Color.Secondary">Format</MudText>
+                <MudChip T="string" Size="Size.Small" Color="@FormatColor(schema.Format)">@schema.Format</MudChip>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudText Typo="Typo.overline" Color="Color.Secondary">Compatibility</MudText>
+                <MudChip T="string" Size="Size.Small" Color="@CompatColor(schema.Compatibility)">@schema.Compatibility</MudChip>
+            </MudItem>
+            <MudItem xs="6" sm="3">
+                <MudText Typo="Typo.overline" Color="Color.Secondary">Registered</MudText>
+                <MudText Typo="Typo.body2">@schema.RegisteredAt?.ToLocalTime().ToString("g")</MudText>
+            </MudItem>
+        </MudGrid>
+
+        <MudDivider Class="my-3" />
+
+        <MudStack Row="true" Spacing="2">
+            <MudButton Variant="Variant.Outlined"
+                       StartIcon="@Icons.Material.Filled.FactCheck"
+                       OnClick="OpenValidateDialog">Validate Sample</MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Info"
+                       StartIcon="@Icons.Material.Filled.CompareArrows"
+                       OnClick="OpenCompatDialog">Check Compatibility</MudButton>
+            @if (_selectedVersion > 1)
+            {
+                <MudButton Variant="Variant.Outlined"
+                           StartIcon="@Icons.Material.Filled.Difference"
+                           OnClick="ToggleDiff">
+                    @(_showDiff ? "Hide Diff" : "Diff vs Previous")
+                </MudButton>
+            }
+        </MudStack>
+    </MudPaper>
+
+    @* ── Schema Content ── *@
+    @if (_showDiff && _previousSchema is not null)
+    {
+        <MudPaper Class="pa-4 mb-4" Elevation="1">
+            <MudText Typo="Typo.subtitle1" Class="mb-3">Schema Diff</MudText>
+            <SchemaDiffView Left="@_previousSchema.Content"
+                            Right="@schema.Content"
+                            LeftLabel="@($"v{_previousSchema.Version}")"
+                            RightLabel="@($"v{schema.Version}")" />
+        </MudPaper>
+    }
+    else
+    {
+        <MudPaper Class="pa-4 mb-4" Elevation="1">
+            <MudText Typo="Typo.subtitle2" Color="Color.Secondary" Class="mb-2">Schema Content</MudText>
+            <MessageValueViewer Value="@schema.Content" Encoding="json" />
+        </MudPaper>
+    }
+}
+
+<MudMessageBox @ref="_deleteBox" Title="Delete schema version?"
+               CancelText="Cancel" YesText="Delete">
+    <MessageContent>
+        Delete <strong>@Subject</strong> v<strong>@_selectedVersion</strong>? This cannot be undone.
+    </MessageContent>
+</MudMessageBox>
+
+@* ── Inline dialogs ── *@
+@if (_showRegister)
+{
+    <RegisterSchemaDialog Subject="@Subject"
+                          OnClose="CloseRegisterDialog" />
+}
+@if (_showValidate && _schema is not null)
+{
+    <ValidateSchemaDialog Schema="@_schema"
+                          OnClose="@(() => _showValidate = false)" />
+}
+@if (_showCompat && _schema is not null)
+{
+    <CheckCompatibilityDialog Schema="@_schema"
+                               OnClose="@(() => _showCompat = false)" />
+}

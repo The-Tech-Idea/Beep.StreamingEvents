@@ -1,0 +1,45 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+
+<div class="message-value-viewer mt-1">
+    <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="1" Class="mb-1">
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Text="@Encoding" />
+        <MudSpacer />
+        <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
+                       Size="Size.Small"
+                       Title="Copy value"
+                       OnClick="CopyAsync" />
+        @if (_isJson)
+        {
+            <MudToggleIconButton @bind-Toggled="_rawMode"
+                                 Icon="@Icons.Material.Filled.Code"
+                                 ToggledIcon="@Icons.Material.Filled.TextFormat"
+                                 Size="Size.Small"
+                                 Title="Show raw"
+                                 ToggledTitle="Show formatted" />
+        }
+    </MudStack>
+
+    @if (string.IsNullOrEmpty(Value))
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary">(empty)</MudText>
+    }
+    else if (_isJson && !_rawMode)
+    {
+        <pre class="mud-typography-body2"
+             style="white-space:pre-wrap;word-break:break-all;font-family:monospace;
+                    background:var(--mud-palette-background);
+                    padding:8px;border-radius:4px;max-height:320px;overflow-y:auto">@_pretty</pre>
+    }
+    else
+    {
+        <pre class="mud-typography-body2"
+             style="white-space:pre-wrap;word-break:break-all;font-family:monospace;
+                    background:var(--mud-palette-background);
+                    padding:8px;border-radius:4px;max-height:320px;overflow-y:auto">@Value</pre>
+    }
+
+    @if (_copied)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Success">Copied!</MudText>
+    }
+</div>

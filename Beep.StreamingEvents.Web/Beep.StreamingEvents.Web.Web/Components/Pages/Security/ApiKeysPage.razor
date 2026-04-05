@@ -1,0 +1,84 @@
+@page "/security/api-keys"
+@layout AdminLayout
+
+@using TheTechIdea.Beep.StreamandEvents.Admin.Security
+@using MudBlazor
+
+<PageTitle>API Keys</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h5">API Keys</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled"
+               Color="MudBlazor.Color.Primary"
+               StartIcon="@Icons.Material.Filled.VpnKey"
+               OnClick="OpenGenerate">
+        Generate Key
+    </MudButton>
+</MudStack>
+
+@if (_isLoading && !_apiKeys.Any())
+{
+    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+}
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+}
+
+<MudTable T="ApiKeyDto"
+          Items="@_apiKeys"
+          Dense="true"
+          Hover="true"
+          Elevation="2"
+          Loading="_isLoading">
+    <HeaderContent>
+        <MudTh>Key ID</MudTh>
+        <MudTh>Description</MudTh>
+        <MudTh>Scopes</MudTh>
+        <MudTh>Tenant Scope</MudTh>
+        <MudTh>Expires</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Key ID">
+            <MudText Typo="Typo.caption" Style="font-family:monospace">@context.KeyId[..Math.Min(8, context.KeyId.Length)]…</MudText>
+        </MudTd>
+        <MudTd DataLabel="Description">@context.Description</MudTd>
+        <MudTd DataLabel="Scopes">
+            @foreach (var scope in context.Scopes)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="mr-1">@scope</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="Tenant Scope">
+            @(string.IsNullOrWhiteSpace(context.TenantScope) ? "All" : context.TenantScope)
+        </MudTd>
+        <MudTd DataLabel="Expires">
+            @(context.ExpiresAt.HasValue ? context.ExpiresAt.Value.ToString("d") : "Never")
+        </MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Actions">
+            @if (context.Status == "Active")
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Block"
+                               Color="MudBlazor.Color.Error"
+                               Size="Size.Small"
+                               OnClick="@(() => Revoke(context.KeyId))"
+                               Title="Revoke Key" />
+            }
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No API keys found.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@if (_showGenerate)
+{
+    <GenerateApiKeyDialog OnClose="CloseGenerate" />
+}

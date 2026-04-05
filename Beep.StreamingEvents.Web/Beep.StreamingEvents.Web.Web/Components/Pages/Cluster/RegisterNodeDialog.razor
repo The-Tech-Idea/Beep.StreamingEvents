@@ -1,0 +1,129 @@
+@using MudBlazor
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="8">
+                    <MudTextField @bind-Value="_spec.NodeId"
+                                  Label="Node ID"
+                                  Placeholder="e.g. node-broker-1"
+                                  Required="true"
+                                  Disabled="@IsEditMode"
+                                  RequiredError="Node ID is required"
+                                  HelperText="Stable unique identifier for this node" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudSelect @bind-Value="_spec.Role" Label="Role" Required="true">
+                        <MudSelectItem Value="@("ControllerBroker")">ControllerBroker</MudSelectItem>
+                        <MudSelectItem Value="@("Broker")">Broker</MudSelectItem>
+                        <MudSelectItem Value="@("Observer")">Observer</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                        <strong>@SelectedRoleTitle</strong> @SelectedRoleDescription
+                    </MudAlert>
+                </MudItem>
+                <MudItem xs="12" sm="8">
+                    <MudTextField @bind-Value="_spec.Url"
+                                  Label="URL"
+                                  Placeholder="http://localhost:9091"
+                                  Required="true"
+                                  RequiredError="URL is required"
+                                  HelperText="Base URL for the node's admin HTTP server" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudNumericField @bind-Value="_spec.Port"
+                                     Label="Port"
+                                     Min="1" Max="65535"
+                                     Required="true"
+                                     HelperText="Metrics/health port" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_spec.Label"
+                                  Label="Label (optional)"
+                                  Placeholder="e.g. Primary broker — EU-West" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_spec.LeaderUrl"
+                                  Label="Leader URL (optional)"
+                                  Placeholder="http://leader-node:9091"
+                                  HelperText="URL of the leader node. Leave empty if this node IS the leader." />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect @bind-Value="_spec.StorageProvider" Label="Storage Provider">
+                        <MudSelectItem Value="@("memory")">Memory</MudSelectItem>
+                        <MudSelectItem Value="@("file")">File</MudSelectItem>
+                        <MudSelectItem Value="@("sqlite")">SQLite</MudSelectItem>
+                        <MudSelectItem Value="@("litedb")">LiteDB</MudSelectItem>
+                        <MudSelectItem Value="@("postgres")">PostgreSQL</MudSelectItem>
+                        <MudSelectItem Value="@("sqlserver")">SQL Server</MudSelectItem>
+                        <MudSelectItem Value="@("redis")">Redis</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField @bind-Value="_spec.ReplicationFactor"
+                                     Label="Replication Factor"
+                                     Min="1" Max="10" />
+                </MudItem>
+                @if (UsesDataDirectory)
+                {
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_fileDataDir"
+                                      Label="Data Directory"
+                                      Placeholder="./beep-data"
+                                      HelperText="Used by the file storage provider to persist local segments and metadata." />
+                    </MudItem>
+                }
+                else if (UsesConnectionString)
+                {
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_storageConnectionString"
+                                      Label="Connection String"
+                                      Placeholder="Server=...;Database=...;..."
+                                      HelperText="Provider-specific connection string for the selected storage backend." />
+                    </MudItem>
+                }
+                else
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                            The memory provider keeps data in-process only. No extra storage settings are required.
+                        </MudAlert>
+                    </MudItem>
+                }
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_clusterSeedsText"
+                                  Label="Cluster Seeds (optional)"
+                                  Placeholder="http://node1:9091, http://node2:9091"
+                                  HelperText="Comma-separated seed URLs — required for multi-node clusters"
+                                  Lines="2" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                        Node configuration is persisted per node and loaded back at startup. Topics are managed separately from the Topics admin page.
+                    </MudAlert>
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+
+        @if (_isBusy)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mt-3" />
+        }
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                   Disabled="@_isBusy"
+                   OnClick="Submit">
+            @(IsEditMode ? "Update" : "Register")
+        </MudButton>
+    </DialogActions>
+</MudDialog>

@@ -1,0 +1,218 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- metadata docs_file: AdaptersGuide.md -->
+    <title>Adapters Guide - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a>
+                    <span>›</span>
+                    <span>Stream Processing</span>
+                    <span>›</span>
+                    <span>Adapters Guide</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Adapters Guide</h1>
+                    <p class="page-subtitle">IBrokerAdapter taxonomy, tenant-aware multi-tenancy decorator (including QUOTA-1 fix), federated routing with topic mirroring, and edge/gRPC bridging adapters.</p>
+                </div>
+
+                <section class="section">
+                    <h2>IBrokerAdapter Contract</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public interface IBrokerAdapter
+{
+    string BrokerType { get; }
+
+    Task&lt;PublishResult&gt;                PublishAsync(BrokerPublishRequest request, CancellationToken ct = default);
+    Task&lt;IReadOnlyList&lt;PublishResult&gt;&gt; PublishBatchAsync(IEnumerable&lt;BrokerPublishRequest&gt; requests, CancellationToken ct = default);
+
+    IAsyncEnumerable&lt;BrokerMessage&gt;    SubscribeAsync(BrokerSubscribeRequest request, CancellationToken ct = default);
+
+    Task AckAsync(object ackHandle, CancellationToken ct = default);
+    Task NackAsync(object ackHandle, string reason, CancellationToken ct = default);
+
+    Task CreateTopicAsync(string topic, TopicConfig config, CancellationToken ct = default);
+    Task DeleteTopicAsync(string topic, CancellationToken ct = default);
+    Task&lt;TopicMetadata&gt; GetTopicMetadataAsync(string topic, CancellationToken ct = default);
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Adapter Taxonomy</h2>
+                    <table>
+                        <thead><tr><th>Adapter</th><th>BrokerType</th><th>Layer</th><th>Purpose</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>InMemoryBrokerAdapter</code></td><td><code>"in-memory"</code></td><td>Storage</td><td>Tests and single-process deployments</td></tr>
+                            <tr><td><code>StorageBackedBrokerAdapter</code></td><td><code>"storage-backed"</code></td><td>Storage</td><td>Durable WAL via IStorageProvider</td></tr>
+                            <tr><td><code>TenantAwareBrokerAdapter</code></td><td><code>"tenant-aware"</code></td><td>Decorator</td><td>Multi-tenant isolation, quota, rate-limit</td></tr>
+                            <tr><td><code>FederatedBrokerAdapter</code></td><td><code>"federated"</code></td><td>Router</td><td>Spans multiple named brokers via routing table</td></tr>
+                            <tr><td><code>EdgeStreamAdapter&lt;T&gt;</code></td><td>n/a</td><td>Bridge</td><td>SignalR / edge server-push bridging</td></tr>
+                            <tr><td><code>GrpcStreamAdapter</code></td><td>n/a</td><td>Bridge</td><td>gRPC bidirectional stream bridging</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>TenantAwareBrokerAdapter</h2>
+                    <p>Decorates any inner <code>IBrokerAdapter</code> with multi-tenant concerns:</p>
+                    <ul>
+                        <li>Translates logical topic names → physical names (<code>tenant-id__topic-name</code>)</li>
+                        <li>Blocks publish/subscribe for <strong>suspended tenants</strong> (<code>TenantSuspendedException</code>)</li>
+                        <li>Calls <code>QuotaEnforcementService.CheckPublish</code> <strong>before</strong> the rate limiter (QUOTA-1 fix)</li>
+                        <li>Stamps <code>x-tenant-id</code> header on every received message</li>
+                    </ul>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var adapter = new TenantAwareBrokerAdapter(
+    inner:        innerAdapter,
+    resolver:     tenantTopicResolver,
+    registry:     tenantStreamRegistry,
+    quotaService: quotaEnforcementService,   // enables QUOTA-1 enforcement
+    logger:       logger);</code></pre>
+                    </div>
+
+                    <h3>TenantSuspendedException</h3>
+                    <p>Thrown by both <code>PublishAsync</code> and <code>SubscribeAsync</code> when the tenant is suspended:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">try
+{
+    await adapter.PublishAsync(request, ct);
+}
+catch (TenantSuspendedException ex)
+{
+    Console.WriteLine($"Tenant {ex.TenantId} is suspended: {ex.SuspensionReason}");
+}</code></pre>
+                    </div>
+
+                    <h3>QUOTA-1 Fix</h3>
+                    <p>Before Sprint-02, the adapter only applied the token-bucket rate limiter. <code>CheckPublish</code> was missing, so hard storage and message-rate quotas were never enforced even when <code>QuotaEnforcementService</code> was injected.</p>
+                    <p><strong>Fix:</strong> <code>CheckPublish</code> is now called <em>before</em> <code>AcquireAsync</code>:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// QUOTA-1: enforce publish quota before forwarding
+var quotaResult = _quotaService.CheckPublish(tenantId, request.PayloadBytes?.Length ?? 0);
+if (!quotaResult.Allowed)
+{
+    if (quotaResult.Enforcement == QuotaEnforcement.Hard)
+        throw new QuotaExceededException(tenantId, quotaResult.Resource, quotaResult.Message);
+    _logger?.LogWarning("Soft quota breached for tenant '{TenantId}': {Msg}", tenantId, quotaResult.Message);
+}
+// then rate-limiter AcquireAsync ...</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>FederatedBrokerAdapter</h2>
+                    <p>Routes publish/subscribe across multiple named adapters using a <code>BrokerRoutingTable</code>:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var routing = new BrokerRoutingTable();
+routing.AddRoute("orders.*",  "broker-a");
+routing.AddRoute("events.*",  "broker-b");
+routing.AddDefaultBroker("broker-a");
+
+var federated = new FederatedBrokerAdapter(
+    routingTable: routing,
+    adapters: new Dictionary&lt;string, IBrokerAdapter&gt;
+    {
+        ["broker-a"] = brokerA,
+        ["broker-b"] = brokerB
+    });</code></pre>
+                    </div>
+
+                    <h3>Topic Mirroring</h3>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Start one-way mirror from broker-a to broker-b
+await fed.StartMirrorAsync("orders", sourceBroker: "broker-a", sinkBroker: "broker-b", ct);
+
+// Stop at any time
+await fed.StopMirrorAsync("orders");</code></pre>
+                    </div>
+
+                    <h3>Runtime Routing Update</h3>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var newTable = new BrokerRoutingTable();
+newTable.AddRoute("orders.*", "broker-c");
+fed.UpdateRoutingTable(newTable);   // atomic swap</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>EdgeStreamAdapter</h2>
+                    <p>Bridges <code>EventStreamingCoordinator</code> to SignalR hub methods:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// In a SignalR Hub — server-to-client streaming
+public IAsyncEnumerable&lt;EventEnvelope&lt;SensorReading&gt;&gt; StreamSensors(
+    string topicName, CancellationToken ct)
+{
+    return _edgeAdapter.StreamToClientAsync(topicName, "sensor-hub-group", ct);
+    // Auto-acks each delivered envelope
+}
+
+// Client-to-server streaming
+public Task UploadReadings(
+    IAsyncEnumerable&lt;EventEnvelope&lt;SensorReading&gt;&gt; stream, CancellationToken ct)
+{
+    return _edgeAdapter.StreamFromClientAsync("sensor-readings", stream, ct);
+}</code></pre>
+                    </div>
+                    <p><strong>Note:</strong> <code>EdgeStreamAdapter</code> auto-acknowledges each event as it is yielded. For explicit ack control, use <code>IStreamEndpoint.StreamAsync</code> directly and handle the <code>AckContext</code> yourself.</p>
+                </section>
+
+                <section class="section">
+                    <h2>GrpcStreamAdapter</h2>
+                    <p>Bridges a gRPC bidirectional call to the broker:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public override async Task StreamEvents(
+    IAsyncStreamReader&lt;ProtoEnvelope&gt; requestStream,
+    IServerStreamWriter&lt;ProtoEnvelope&gt; responseStream,
+    ServerCallContext context)
+{
+    await using var grpcAdapter = new GrpcStreamAdapter(
+        _coordinator, requestStream, responseStream);
+    await grpcAdapter.RunAsync(context.CancellationToken);
+}</code></pre>
+                    </div>
+                    <p>The adapter translates <code>ProtoEnvelope</code> ↔ <code>EventEnvelope&lt;byte[]&gt;</code> and forwards to the coordinator's publish/consume methods.</p>
+                </section>
+
+                <div class="nav-links">
+                    <a href="pipeline.html" class="prev-link">← Pipeline Guide</a>
+                    <a href="quota-enforcement.html" class="next-link">Quota Enforcement →</a>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <footer class="footer">
+        <p>Beep Streaming Platform — Documentation</p>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-csharp.min.js"></script>
+    <script src="navigation.js"></script>
+    <script>
+        const nav = new NavigationManager();
+        nav.initialize();
+    </script>
+</body>
+</html>

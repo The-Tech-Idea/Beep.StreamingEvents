@@ -1,0 +1,174 @@
+@using MudBlazor
+@using TheTechIdea.Beep.StreamandEvents
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" md="6">
+                    <MudSwitch @bind-Value="_request.IncludeLocalMachine"
+                               Color="Color.Primary"
+                               Label="Scan same machine" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSwitch @bind-Value="_request.RegisterDiscovered"
+                               Color="Color.Primary"
+                               Label="Automatically add all matches" />
+                </MudItem>
+                <MudItem xs="12" md="8">
+                    <MudTextField @bind-Value="_addressesText"
+                                  Label="Explicit addresses"
+                                  Placeholder="http://localhost:9091, 192.168.1.42, demo-node:9092"
+                                  HelperText="Comma-separated hosts, host:port values, or full URLs"
+                                  Lines="3" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudTextField @bind-Value="_portsText"
+                                  Label="Ports"
+                                  Placeholder="9090,9091,9092,9093"
+                                  HelperText="Used for localhost and subnet scans" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_request.NetworkPrefix"
+                                  Label="Network prefix (optional)"
+                                  Placeholder="192.168.1"
+                                  HelperText="Scans prefix.host across the range below" />
+                </MudItem>
+                <MudItem xs="6" md="3">
+                    <MudNumericField @bind-Value="_request.StartHost"
+                                     Label="Start Host"
+                                     Min="1" Max="254" />
+                </MudItem>
+                <MudItem xs="6" md="3">
+                    <MudNumericField @bind-Value="_request.EndHost"
+                                     Label="End Host"
+                                     Min="1" Max="254" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudNumericField @bind-Value="_request.TimeoutMs"
+                                     Label="Timeout (ms)"
+                                     Min="250" Max="10000" />
+                </MudItem>
+            </MudGrid>
+        </MudForm>
+
+        @if (_isBusy)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mt-3" />
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
+        }
+
+        @if (_statusMessage is not null)
+        {
+            <MudAlert Severity="@_statusSeverity" Class="mt-3">
+                @_statusMessage
+            </MudAlert>
+        }
+
+        @if (_result is not null && _result.Nodes.Count > 0)
+        {
+            <MudPaper Class="mt-3 pa-3 d-flex flex-wrap gap-2 align-center" Outlined="true">
+                <MudText Typo="Typo.body2">
+                    @SelectedCount selected
+                    @if (SelectedAddableCount > 0 || SelectedRegisteredCount > 0)
+                    {
+                        <span> — </span>
+                        @if (SelectedAddableCount > 0) { <span>@SelectedAddableCount to add  </span> }
+                        @if (SelectedRegisteredCount > 0) { <span>@SelectedRegisteredCount to remove</span> }
+                    }
+                </MudText>
+                <MudSpacer />
+                @if (AddableCount > 0)
+                {
+                    <MudButton Variant="Variant.Text"
+                               Disabled="@_isBusy"
+                               OnClick="SelectAllMissing">
+                        Select All Missing
+                    </MudButton>
+                }
+                <MudButton Variant="Variant.Text"
+                           Disabled="@(_isBusy || SelectedCount == 0)"
+                           OnClick="ClearSelection">
+                    Clear
+                </MudButton>
+                @if (SelectedAddableCount > 0)
+                {
+                    <MudButton Color="Color.Primary"
+                               Variant="Variant.Filled"
+                               Disabled="@_isBusy"
+                               OnClick="AddSelected">
+                        Add Selected (@SelectedAddableCount)
+                    </MudButton>
+                }
+                @if (SelectedRegisteredCount > 0)
+                {
+                    <MudButton Color="Color.Error"
+                               Variant="Variant.Outlined"
+                               Disabled="@_isBusy"
+                               OnClick="RemoveSelected">
+                        Remove Selected (@SelectedRegisteredCount)
+                    </MudButton>
+                }
+            </MudPaper>
+        }
+
+        @if (_result is not null)
+        {
+            <MudTable T="DiscoveredNodeInfo"
+                      Items="_result.Nodes"
+                      Dense="true"
+                      Hover="true"
+                      Class="mt-3">
+                <HeaderContent>
+                    <MudTh>Add</MudTh>
+                    <MudTh>Node</MudTh>
+                    <MudTh>URL</MudTh>
+                    <MudTh>Role</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh>Source</MudTh>
+                    <MudTh>Registered</MudTh>
+                    <MudTh>Uptime</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Add">
+                        <MudTooltip Text="@(context.AlreadyRegistered ? "Already registered — select to remove" : "Select to add")"
+                                    Placement="Placement.Right">
+                            <MudCheckBox T="bool"
+                                         Color="@(context.AlreadyRegistered ? Color.Error : Color.Primary)"
+                                         Value="@IsSelected(context)"
+                                         ValueChanged="@((bool value) => SetSelected(context, value))" />
+                        </MudTooltip>
+                    </MudTd>
+                    <MudTd DataLabel="Node">@context.NodeId</MudTd>
+                    <MudTd DataLabel="URL">@context.Url</MudTd>
+                    <MudTd DataLabel="Role">@context.Role</MudTd>
+                    <MudTd DataLabel="Status">@context.Status</MudTd>
+                    <MudTd DataLabel="Source">@context.DiscoverySource</MudTd>
+                    <MudTd DataLabel="Registered">@(context.AlreadyRegistered ? "Yes" : "No")</MudTd>
+                    <MudTd DataLabel="Uptime">@FormatUptime(context.Uptime)</MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText>No nodes responded to the selected scan targets.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Variant="Variant.Outlined"
+                   Disabled="@_isBusy"
+                   OnClick="Discover">
+            @(_request.RegisterDiscovered ? "Discover + Add All" : "Discover Only")
+        </MudButton>
+        <MudButton Color="Color.Primary"
+                   Disabled="@(_isBusy || _result is null)"
+                   OnClick="Close">
+            Close
+        </MudButton>
+    </DialogActions>
+</MudDialog>

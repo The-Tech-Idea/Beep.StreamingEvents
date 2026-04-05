@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net9.0;net10.0;net10.0</TargetFrameworks>
+    <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <PackageId>TheTechIdea.Beep.StreamingEvents.Query</PackageId>
+    <Authors>The Tech Idea</Authors>
+    <Version>1.0.0</Version>
+    <LangVersion>latest</LangVersion>
+    <Product>TheTechIdea.Beep.StreamingEvents.Query</Product>
+    <Description>BeepQL query engine — parser, planner, and executor for the Beep streaming query language.</Description>
+    <Copyright>2026</Copyright>
+    <PackageProjectUrl>https://github.com/The-Tech-Idea/Beep.StreamingEvents</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/The-Tech-Idea/Beep.StreamingEvents</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <GenerateDocumentationFile>True</GenerateDocumentationFile>
+    <ProduceReferenceAssembly>True</ProduceReferenceAssembly>
+  </PropertyGroup>
+
+  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
+    <Copy SourceFiles="$(TargetDir)$(MSBuildProjectName).dll" DestinationFolder="$(ProjectDir)..\..\outputDLL\$(PackageId)\$(TargetFramework)" SkipUnchangedFiles="false" />
+  </Target>
+
+  <Target Name="CopyPackage" AfterTargets="Pack">
+    <Copy SourceFiles="$(OutputPath)$(PackageId).$(PackageVersion).nupkg" DestinationFolder="..\..\..\LocalNugetFiles" />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Beep.StreamingEvents\Beep.StreamingEvents.csproj" />
+  </ItemGroup>
+
+</Project>

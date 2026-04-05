@@ -1,0 +1,77 @@
+version: "3.9"
+
+# 3-node Beep cluster backed by Redis
+#
+# Usage:
+#   docker compose -f docker-compose.cluster.redis.yml up --build
+#
+# After all three nodes are running:
+#   docker compose -f docker-compose.cluster.redis.yml exec node-01 \
+#       beep-stream cluster topology
+
+services:
+  node-01:
+    build:
+      context: ..
+      dockerfile: Beep.StreamingEvents.Console/Dockerfile
+    container_name: beep-node-01-redis
+    environment:
+      BEEP_nodeId: node-01
+      BEEP_role: ControllerBroker
+      BEEP_storageProvider: redis
+      BEEP_storage__redis__connectionString: "redis:6379"
+    command: daemon
+    ports:
+      - "9091:9090"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  node-02:
+    build:
+      context: ..
+      dockerfile: Beep.StreamingEvents.Console/Dockerfile
+    container_name: beep-node-02-redis
+    environment:
+      BEEP_nodeId: node-02
+      BEEP_role: Broker
+      BEEP_CLUSTER_SEEDS: "node-01:9090"
+      BEEP_storageProvider: redis
+      BEEP_storage__redis__connectionString: "redis:6379"
+    command: daemon
+    ports:
+      - "9092:9090"
+    depends_on:
+      - node-01
+    restart: unless-stopped
+
+  node-03:
+    build:
+      context: ..
+      dockerfile: Beep.StreamingEvents.Console/Dockerfile
+    container_name: beep-node-03-redis
+    environment:
+      BEEP_nodeId: node-03
+      BEEP_role: Observer
+      BEEP_CLUSTER_SEEDS: "node-01:9090"
+      BEEP_storageProvider: redis
+      BEEP_storage__redis__connectionString: "redis:6379"
+    command: daemon
+    ports:
+      - "9093:9090"
+    depends_on:
+      - node-01
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: beep-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped

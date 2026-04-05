@@ -1,0 +1,126 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- metadata docs_file: InMemoryFileMap.md -->
+    <title>InMemory File Map - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a>
+                    <span>›</span>
+                    <span>Reference</span>
+                    <span>›</span>
+                    <span>InMemory File Map</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>InMemory File Map</h1>
+                    <p class="page-subtitle">Inventory of every file in the InMemory/ folder, classified as provider implementation, feature helper, or cross-cutting utility, with planned migration destinations.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Classification Legend</h2>
+                    <table>
+                        <thead><tr><th>Category</th><th>Definition</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>Provider</strong></td><td>Persists or reads state via an in-memory backend. Provider-specific storage mechanics.</td></tr>
+                            <tr><td><strong>Feature</strong></td><td>Controls lifecycle, routing, replay, saga, telemetry, or orchestration behavior.</td></tr>
+                            <tr><td><strong>Cross-Cutting</strong></td><td>Serializer, schema, interception, or utility abstractions shared across providers.</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>InMemory/ File Inventory</h2>
+                    <table>
+                        <thead><tr><th>File</th><th>Class(es)</th><th>Implements</th><th>Category</th><th>Destination</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>InMemoryBrokerAdapter.cs</code></td><td><code>InMemoryBrokerAdapter</code></td><td><code>IBrokerAdapter</code></td><td>Provider</td><td><code>Providers/InMemory/InMemoryBrokerAdapter.cs</code></td></tr>
+                            <tr><td><code>InMemoryCheckpointStore.cs</code></td><td><code>InMemoryCheckpointStore</code></td><td><code>ICheckpointStore</code></td><td>Provider</td><td><code>Providers/InMemory/Stores/</code></td></tr>
+                            <tr><td><code>InMemoryStores.cs</code></td><td><code>InMemoryIdempotencyStore</code>, <code>InMemoryDeadLetterWriter</code></td><td><code>IIdempotencyStore</code>, <code>IDeadLetterWriter</code></td><td>Provider</td><td><code>Providers/InMemory/Stores/</code></td></tr>
+                            <tr><td><code>InMemoryOutboxStore.cs</code></td><td><code>InMemoryOutboxStore</code></td><td><code>IOutboxStore</code></td><td>Provider</td><td><code>Providers/InMemory/Stores/</code></td></tr>
+                            <tr><td><code>InMemorySagaStateStore.cs</code></td><td><code>InMemorySagaStateStore&lt;TState&gt;</code></td><td><code>ISagaStateStore&lt;TState&gt;</code></td><td>Provider</td><td><code>Providers/InMemory/Stores/</code></td></tr>
+                            <tr><td><code>InMemoryEventStore.cs</code></td><td><code>InMemoryEventStore</code></td><td><code>IEventStore</code></td><td>Provider</td><td><code>Providers/InMemory/Stores/</code></td></tr>
+                            <tr><td><code>InMemoryPayloadStore.cs</code></td><td><code>InMemoryPayloadStore</code></td><td><code>IPayloadStore</code></td><td>Provider</td><td><code>Providers/InMemory/Stores/</code></td></tr>
+                            <tr><td><code>InMemoryDistributedLock.cs</code></td><td><code>InMemoryDistributedLock</code></td><td><code>IDistributedLock</code></td><td>Provider</td><td><code>Providers/InMemory/</code></td></tr>
+                            <tr><td><code>InMemoryLeaderElection.cs</code></td><td><code>InMemoryLeaderElection</code></td><td><code>ILeaderElection</code></td><td>Provider</td><td><code>Providers/InMemory/</code></td></tr>
+                            <tr><td><code>InMemoryLagMonitor.cs</code></td><td><code>InMemoryLagMonitor</code></td><td><code>IConsumerLagMonitor</code></td><td>Provider</td><td><code>Providers/InMemory/</code></td></tr>
+                            <tr><td><code>InMemorySchemaRegistry.cs</code></td><td><code>InMemoryStreamSchemaRegistry</code></td><td><code>ISchemaRegistry</code></td><td>Cross-Cutting</td><td><code>Providers/InMemory/</code></td></tr>
+                            <tr><td><code>DefaultSerializerAndRegistry.cs</code></td><td><code>JsonEventSerializer</code>, <code>InMemorySchemaRegistry</code></td><td><code>IEventSerializer</code>, <code>IEventSchemaRegistry</code></td><td>Cross-Cutting</td><td><code>Providers/InMemory/</code></td></tr>
+                            <tr><td><code>JsonSchemaAwareSerializer.cs</code></td><td><code>JsonSchemaAwareSerializer&lt;T&gt;</code></td><td><code>ISchemaAwareSerializer&lt;T&gt;</code></td><td>Cross-Cutting</td><td><code>Providers/InMemory/</code></td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Storage/ Provider Files</h2>
+                    <table>
+                        <thead><tr><th>File</th><th>Class</th><th>Category</th><th>Destination</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>InMemoryStorageProvider.cs</code></td><td><code>InMemoryStorageProvider</code></td><td>Provider</td><td><code>Providers/InMemory/</code></td></tr>
+                            <tr><td><code>FileBasedStorageProvider.cs</code></td><td><code>FileBasedStorageProvider</code></td><td>Provider</td><td><code>Providers/File/</code></td></tr>
+                            <tr><td><code>SQLiteStorageProvider.cs</code></td><td><code>SQLiteStorageProvider</code></td><td>Provider</td><td><code>Providers/SQLite/</code></td></tr>
+                            <tr><td><code>LiteDBStorageProvider.cs</code></td><td><code>LiteDBStorageProvider</code></td><td>Provider</td><td><code>Providers/LiteDB/</code></td></tr>
+                            <tr><td><code>StorageBackedBrokerAdapter.cs</code></td><td><code>StorageBackedBrokerAdapter</code></td><td>Cross-Cutting</td><td>Stays in <code>Storage/</code> (provider-agnostic bridge)</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>InMemory/ Placement Rule</h2>
+                    <p>The root <code>InMemory/</code> folder is a <strong>compatibility shim layer</strong>. New in-memory implementations belong under <code>Providers/InMemory/</code>. Files in root <code>InMemory/</code> that forward to <code>Providers/InMemory/</code> implementations are acceptable during the migration window, but should not grow in scope.</p>
+                    <ul>
+                        <li>Do not add feature orchestration logic to root <code>InMemory/</code> files</li>
+                        <li>Do not add new storage provider classes to root <code>InMemory/</code></li>
+                        <li>New classes targeting in-memory semantics belong in <code>Providers/InMemory/</code></li>
+                    </ul>
+                </section>
+
+                <div class="nav-links">
+                    <a href="storage-providers.html"><i class="bi bi-arrow-left"></i> Storage Providers</a>
+                    <a href="best-practices.html">Best Practices <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+
+            </div>
+        </main>
+    </div>
+
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+    <script>new NavigationManager();</script>
+</body>
+</html>

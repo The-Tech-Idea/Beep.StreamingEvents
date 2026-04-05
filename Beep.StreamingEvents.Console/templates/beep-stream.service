@@ -1,0 +1,17 @@
+[Unit]
+Description=Beep Streaming Node
+After=network.target
+
+[Service]
+Type=simple
+User=beepstream
+WorkingDirectory=/opt/beep
+ExecStart=/usr/local/bin/beep-stream daemon
+EnvironmentFile=/etc/beep/beep-node.env
+Restart=on-failure
+RestartSec=5s
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

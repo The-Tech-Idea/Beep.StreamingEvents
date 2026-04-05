@@ -1,0 +1,102 @@
+@page "/security/audit"
+@layout AdminLayout
+
+@using TheTechIdea.Beep.StreamandEvents.Admin.Security
+@using MudBlazor
+
+<PageTitle>Audit Log</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">Audit Log</MudText>
+
+<MudExpansionPanels Class="mb-4">
+    <MudExpansionPanel Text="Filters" Icon="@Icons.Material.Filled.FilterList">
+        <MudGrid>
+            <MudItem xs="12" sm="3">
+                <MudTextField Label="Principal"
+                              @bind-Value="_filter.Principal"
+                              Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudTextField Label="Action"
+                              @bind-Value="_filter.Action"
+                              Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudSelect T="string" Label="Result" @bind-Value="_filter.Result" Clearable="true" Variant="Variant.Outlined">
+                    <MudSelectItem Value='@string.Empty'>All</MudSelectItem>
+                    <MudSelectItem Value='@("Success")'>Success</MudSelectItem>
+                    <MudSelectItem Value='@("Denied")'>Denied</MudSelectItem>
+                    <MudSelectItem Value='@("Error")'>Error</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudStack Row="true" AlignItems="AlignItems.End" Class="mt-1">
+                    <MudButton Variant="Variant.Filled"
+                               Color="MudBlazor.Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Search"
+                               OnClick="ApplyFilter">
+                        Apply
+                    </MudButton>
+                    <MudButton OnClick="ResetFilter">Reset</MudButton>
+                </MudStack>
+            </MudItem>
+        </MudGrid>
+    </MudExpansionPanel>
+</MudExpansionPanels>
+
+@if (_isLoading)
+{
+    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+}
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+}
+
+<MudTable T="AuditLogEntryDto"
+          Items="@_auditLog"
+          Dense="true"
+          Hover="true"
+          Elevation="2"
+          Loading="_isLoading">
+    <HeaderContent>
+        <MudTh>Timestamp</MudTh>
+        <MudTh>Principal</MudTh>
+        <MudTh>Action</MudTh>
+        <MudTh>Resource</MudTh>
+        <MudTh>Tenant</MudTh>
+        <MudTh>IP</MudTh>
+        <MudTh>Result</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Timestamp">
+            <MudText Typo="Typo.caption">@context.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")</MudText>
+        </MudTd>
+        <MudTd DataLabel="Principal">@context.Principal</MudTd>
+        <MudTd DataLabel="Action">
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@context.Action</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Resource">
+            <MudText Typo="Typo.caption" Style="font-family:monospace">@context.Resource</MudText>
+        </MudTd>
+        <MudTd DataLabel="Tenant">@(string.IsNullOrWhiteSpace(context.Tenant) ? "-" : context.Tenant)</MudTd>
+        <MudTd DataLabel="IP">@context.IpAddress</MudTd>
+        <MudTd DataLabel="Result">
+            <MudChip T="string" Size="Size.Small" Color="@ResultColor(context.Result)">@context.Result</MudChip>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No audit log entries.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.Center" Class="mt-4" Spacing="2">
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft"
+                   Disabled="_auditPage <= 1 || _isLoading"
+                   OnClick="PrevPage" />
+    <MudText>Page @_auditPage of @TotalPages</MudText>
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight"
+                   Disabled="_auditPage >= TotalPages || _isLoading"
+                   OnClick="NextPage" />
+</MudStack>

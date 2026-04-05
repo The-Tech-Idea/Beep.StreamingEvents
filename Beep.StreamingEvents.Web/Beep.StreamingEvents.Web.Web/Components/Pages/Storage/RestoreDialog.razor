@@ -1,0 +1,49 @@
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="9" />
+<MudPaper Class="pa-6" Style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;min-width:480px;" Elevation="8">
+    <MudText Typo="Typo.h6" Class="mb-1">Restore Backup</MudText>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+    }
+
+    @if (Backup is not null)
+    {
+        <MudStack Row="false" Spacing="1" Class="mb-4">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Backup: <strong>@Backup.BackupId</strong>
+            </MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Timestamp: @Backup.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")
+                &nbsp;|&nbsp; Size: @(Backup.SizeBytes / 1024 / 1024) MB
+                &nbsp;|&nbsp; Scope: @Backup.Scope
+            </MudText>
+        </MudStack>
+    }
+
+    <MudSelect T="string" Label="Restore Mode" @bind-Value="_model.RestoreMode" Margin="Margin.Dense" Class="mb-3">
+        <MudSelectItem Value="@("FullOverwrite")">Full Overwrite</MudSelectItem>
+        <MudSelectItem Value="@("Merge")">Merge (keep existing)</MudSelectItem>
+    </MudSelect>
+
+    @if (_model.RestoreMode == "FullOverwrite")
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+            Full overwrite will replace all existing data for the restored topics.
+        </MudAlert>
+    }
+
+    <MudTextField T="string" Label="Target Provider ID (leave blank for active)" @bind-Value="_model.TargetProviderId"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4"
+                  Placeholder="e.g. provider-2" />
+
+    <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
+        <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="Submit" Disabled="_isSaving">
+            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Restore
+        </MudButton>
+    </MudStack>
+</MudPaper>

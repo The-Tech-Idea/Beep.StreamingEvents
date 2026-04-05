@@ -1,0 +1,58 @@
+@page "/functions"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Functions
+
+<PageTitle>Functions</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Functions</MudText>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true"
+              CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+<MudToolBar Dense="true" Class="mb-2">
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+               OnClick="OpenDeployDialog">Deploy Function</MudButton>
+</MudToolBar>
+
+<MudTable Items="_items" Loading="@_isLoading" Hover="true" Dense="true"
+          Striped="true" Breakpoint="Breakpoint.Sm">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Type</MudTh>
+        <MudTh>Input</MudTh>
+        <MudTh>Output</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Parallelism</MudTh>
+        <MudTh>Processed</MudTh>
+        <MudTh>Errors</MudTh>
+        <MudTh Style="width:120px">Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">
+            <MudLink Href="@($"/functions/{context.Name}")">@context.Name</MudLink>
+        </MudTd>
+        <MudTd DataLabel="Type"><MudChip T="string" Size="Size.Small">@context.Type</MudChip></MudTd>
+        <MudTd DataLabel="Input">@context.InputTopic</MudTd>
+        <MudTd DataLabel="Output">@context.OutputTopic</MudTd>
+        <MudTd DataLabel="Status">@context.Status</MudTd>
+        <MudTd DataLabel="Parallelism">@context.Parallelism</MudTd>
+        <MudTd DataLabel="Processed">@context.MessagesProcessed.ToString("N0")</MudTd>
+        <MudTd DataLabel="Errors">@context.ErrorCount.ToString("N0")</MudTd>
+        <MudTd>
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true" Size="Size.Small">
+                <MudMenuItem OnClick="() => Start(context.Name)">Start</MudMenuItem>
+                <MudMenuItem OnClick="() => Stop(context.Name)">Stop</MudMenuItem>
+                <MudMenuItem OnClick="() => Pause(context.Name)">Pause</MudMenuItem>
+                <MudMenuItem OnClick="() => Resume(context.Name)">Resume</MudMenuItem>
+                <MudMenuItem OnClick="() => Delete(context.Name)">Delete</MudMenuItem>
+            </MudMenu>
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No functions deployed.</MudText>
+    </NoRecordsContent>
+</MudTable>

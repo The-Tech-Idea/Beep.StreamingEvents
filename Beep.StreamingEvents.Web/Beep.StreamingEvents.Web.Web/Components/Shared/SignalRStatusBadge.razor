@@ -1,0 +1,13 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+
+<MudTooltip Text="@TooltipText">
+    <MudChip T="string"
+             Color="@ChipColor"
+             Size="Size.Small"
+             Variant="Variant.Filled"
+             Label="true"
+             Icon="@ChipIcon">
+        @Label
+    </MudChip>
+</MudTooltip>

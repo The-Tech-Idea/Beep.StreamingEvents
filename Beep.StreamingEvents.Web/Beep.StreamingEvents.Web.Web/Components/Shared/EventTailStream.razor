@@ -1,0 +1,81 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+
+<MudPaper Elevation="1" Class="pa-3">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-2">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.Stream" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.subtitle2">Event Tail</MudText>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" Label="true">
+                @EventTailState.Value.Entries.Count events
+            </MudChip>
+        </MudStack>
+        <MudStack Row="true" Spacing="1">
+            <MudIconButton Icon="@PauseIcon"
+                           Size="Size.Small"
+                           OnClick="@TogglePause"
+                           Title="@(IsPaused ? "Resume" : "Pause")" />
+            <MudIconButton Icon="@Icons.Material.Filled.ClearAll"
+                           Size="Size.Small"
+                           OnClick="@Clear"
+                           Title="Clear"
+                           Disabled="@(!EventTailState.Value.Entries.Any())" />
+        </MudStack>
+    </MudStack>
+
+    @if (!EventTailState.Value.Entries.Any())
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true" NoIcon="true" Class="mt-1">
+            No events yet. Subscribe to a topic partition to begin tailing.
+        </MudAlert>
+    }
+    else
+    {
+        <div style="max-height:400px; overflow-y:auto;">
+            <MudSimpleTable Dense="true" Hover="true" Style="white-space:nowrap;">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Topic</th>
+                        <th>P</th>
+                        <th>Offset</th>
+                        <th>Key</th>
+                        <th>Value</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in EventTailState.Value.Entries.Reverse())
+                    {
+                        <tr>
+                            <td>
+                                <MudText Typo="Typo.caption">@entry.Timestamp.LocalDateTime.ToString("HH:mm:ss.fff")</MudText>
+                            </td>
+                            <td>@entry.Topic</td>
+                            <td>@entry.Partition</td>
+                            <td>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@entry.Offset</MudText>
+                            </td>
+                            <td>
+                                <MudText Typo="Typo.caption" Style="max-width:120px; overflow:hidden; text-overflow:ellipsis;">
+                                    @(entry.Key ?? "—")
+                                </MudText>
+                            </td>
+                            <td>
+                                <MudText Typo="Typo.caption" Style="max-width:300px; overflow:hidden; text-overflow:ellipsis;">
+                                    @(TruncateValue(entry.Value))
+                                </MudText>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        </div>
+
+        @if (IsPaused)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Text" Dense="true" Class="mt-2">
+                Stream paused — new events are buffered but not displayed.
+            </MudAlert>
+        }
+    }
+</MudPaper>

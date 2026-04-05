@@ -1,0 +1,131 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- metadata docs_file: ArchitectureBoundaries.md -->
+    <title>Architecture Boundaries - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a>
+                    <span>›</span>
+                    <span>Architecture</span>
+                    <span>›</span>
+                    <span>Architecture Boundaries</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Architecture Boundaries</h1>
+                    <p class="page-subtitle">Ownership boundaries between the four top-level orchestration types: cluster, controller, node, and coordinator.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Purpose</h2>
+                    <p>This guide defines ownership boundaries between the four top-level orchestration types. Use this document before adding new orchestration, routing, metadata, subscription, or admin behavior. If a change crosses one of these boundaries, introduce an explicit seam instead of letting responsibilities blur.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Ownership Model</h2>
+                    <table>
+                        <thead><tr><th>Concern</th><th>Plane</th><th>Primary Owner</th><th>Notes</th></tr></thead>
+                        <tbody>
+                            <tr><td>Cluster startup and shutdown</td><td>Platform composition</td><td><code>BeepStreamingCluster</code></td><td>Creates and stops controller, nodes, replication, router, watchdog</td></tr>
+                            <tr><td>Node creation and wiring</td><td>Platform composition</td><td><code>BeepStreamingCluster</code></td><td>Owns the coordinator factory and node host creation</td></tr>
+                            <tr><td>Controller leadership</td><td>Control plane</td><td><code>ClusterController</code></td><td>Election, renewal, standby watching</td></tr>
+                            <tr><td>Metadata mutation</td><td>Control plane</td><td><code>ClusterController</code></td><td>Node registration, heartbeats, topic metadata, assignments</td></tr>
+                            <tr><td>Rebalance and failover decisions</td><td>Control plane</td><td><code>ClusterController</code></td><td>Computes and commits assignment changes</td></tr>
+                            <tr><td>Partition assignment mirror on a node</td><td>Node host</td><td><code>BeepStreamingNode</code></td><td>Local copy only, not authoritative cluster state</td></tr>
+                            <tr><td>Node lifecycle and status</td><td>Node host</td><td><code>BeepStreamingNode</code></td><td>Wraps coordinator lifecycle and host identity</td></tr>
+                            <tr><td>Publish and consume execution</td><td>Data plane</td><td><code>EventStreamingCoordinator</code></td><td>Serializer, broker adapter, retries, handler flow</td></tr>
+                            <tr><td>Interceptors, idempotency, DLQ, outbox</td><td>Data plane</td><td><code>EventStreamingCoordinator</code></td><td>Runtime message-processing concerns</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Canonical State Ownership Matrix</h2>
+                    <p>When similar data appears in multiple layers, only one layer is authoritative. Everything else is a cache, mirror, or convenience read model.</p>
+                    <table>
+                        <thead><tr><th>State Slice</th><th>Canonical Owner</th><th>Boundary Rule</th></tr></thead>
+                        <tbody>
+                            <tr><td>Cluster topology and metadata versioning</td><td><code>ClusterMetadataStore</code></td><td>Treat as the single cluster-state authority. Reduce extra writers over time.</td></tr>
+                            <tr><td>Consumer-group membership, generation, and member assignment</td><td><code>ConsumerGroupCoordinator</code></td><td>Consumer-group runtime state is engine-owned. The coordinator facade does not own group membership.</td></tr>
+                            <tr><td>Committed consumer offsets</td><td>Durable <code>IConsumerOffsetStore</code> (runtime cache in <code>ConsumerGroupCoordinator</code>)</td><td>Restart-safe authority lives behind <code>IConsumerOffsetStore</code>. The in-memory dictionary must not become a second durable source of truth.</td></tr>
+                            <tr><td>Partition placement and group-coordinator routing</td><td><code>ClusterMetadataStore</code></td><td>Node-level assigned partition lists are mirrors only. Cross-node placement must resolve through metadata.</td></tr>
+                            <tr><td>Node liveness and cluster health</td><td><code>ClusterMetadataStore</code> + <code>BeepStreamingWatchdog</code></td><td>Distinguish authoritative cluster liveness from node-host uptime and topic-count snapshots.</td></tr>
+                            <tr><td>Topic and SLO runtime health</td><td><code>EventStreamingCoordinator</code></td><td>Data-plane health only. Do not treat it as node or cluster liveness.</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Type Boundaries</h2>
+
+                    <h3>BeepStreamingCluster</h3>
+                    <p><strong>Owns:</strong> cluster lifecycle; node composition and startup ordering; replication, replica fetchers, group-coordinator wiring, watchdog, and cluster router construction; cluster-wide convenience APIs that route to the correct node.</p>
+                    <p><strong>Does not own:</strong> per-message execution semantics; serializer or interceptor behavior; authoritative rules for metadata mutation when a controller is active.</p>
+                    <p><strong>Placement rule:</strong> If the change composes multiple nodes or services, it belongs here.</p>
+
+                    <h3>ClusterController</h3>
+                    <p><strong>Owns:</strong> control-plane leadership; metadata writes; node registration, deregistration, heartbeat processing; topic creation and deletion in cluster metadata; rebalance and failover state transitions.</p>
+                    <p><strong>Does not own:</strong> publish/consume loops; handler execution or retry behavior; node-local runtime state beyond metadata decisions.</p>
+                    <p><strong>Placement rule:</strong> If the change mutates <code>ClusterMetadata</code> or affects partition/group placement, it belongs here.</p>
+
+                    <h3>BeepStreamingNode</h3>
+                    <p><strong>Owns:</strong> node identity, role, and lifecycle status; local partition assignment mirrors applied by the cluster/controller; hosting a single <code>EventStreamingCoordinator</code>.</p>
+                    <p><strong>Does not own:</strong> cluster metadata authority; rebalance decisions; message-processing policy.</p>
+                    <p><strong>Placement rule:</strong> If the change is purely about hosting one runtime instance, it belongs here.</p>
+
+                    <h3>EventStreamingCoordinator</h3>
+                    <p><strong>Owns:</strong> data-plane publish and consume behavior; local subscription execution and broker request shaping; serializer, schema checks, interceptors, retry, idempotency, DLQ, outbox, and local health/telemetry surfaces; local runtime topic registration.</p>
+                    <p><strong>Does not own:</strong> cluster metadata authority; partition assignment decisions; node-level health or cluster-wide status.</p>
+                    <p><strong>Placement rule:</strong> If the change is about one message path on one node, it belongs here.</p>
+                </section>
+
+                <div class="nav-links">
+                    <a href="architecture.html"><i class="bi bi-arrow-left"></i> Architecture Overview</a>
+                    <a href="runtime-bootstrap.html">Runtime Bootstrap <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+
+            </div>
+        </main>
+    </div>
+
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+    <script>new NavigationManager();</script>
+</body>
+</html>

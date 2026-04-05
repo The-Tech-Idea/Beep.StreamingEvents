@@ -1,0 +1,9 @@
+@page "/admin/logout"
+@inject Beep.StreamingEvents.Web.Web.Infrastructure.Auth.AdminAuthService Auth
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        await Auth.LogoutAsync(); // navigates to /admin/login internally
+    }
+}

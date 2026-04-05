@@ -1,0 +1,64 @@
+@page "/admin/login"
+@layout EmptyLayout
+@inject Beep.StreamingEvents.Web.Web.Infrastructure.Auth.AdminAuthService Auth
+@inject NavigationManager Nav
+@using MudBlazor
+
+<MudThemeProvider />
+<MudPopoverProvider />
+
+<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="d-flex align-center justify-center" Style="min-height:100vh">
+    <MudPaper Elevation="4" Class="pa-8" Style="width:100%">
+        <MudText Typo="Typo.h5" Align="Align.Center" Class="mb-6">Beep Admin Login</MudText>
+
+        <MudTextField @bind-Value="_email"    Label="Email"    InputType="InputType.Email"
+                      Variant="Variant.Outlined" Class="mb-4" Immediate="true"
+                      OnKeyDown="HandleKeyDown" />
+        <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password"
+                      Variant="Variant.Outlined" Class="mb-4" Immediate="true"
+                      OnKeyDown="HandleKeyDown" />
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+        }
+
+        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary"
+                   OnClick="LoginAsync" Disabled="_busy" Class="mt-2">
+            @if (_busy)
+            { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> }
+            else
+            { <span>Sign in</span> }
+        </MudButton>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private string _email    = "";
+    private string _password = "";
+    private string? _error;
+    private bool _busy;
+
+    protected override void OnInitialized()
+    {
+        if (Auth.IsAuthenticated)
+            Nav.NavigateTo("/admin");
+    }
+
+    private async Task LoginAsync()
+    {
+        _busy  = true;
+        _error = null;
+        var ok = await Auth.LoginAsync(_email, _password);
+        if (ok)
+            Nav.NavigateTo("/admin");
+        else
+            _error = "Invalid email or password.";
+        _busy = false;
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await LoginAsync();
+    }
+}

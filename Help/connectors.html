@@ -1,0 +1,178 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connectors - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Stream Processing</span><span>›</span>
+                    <span>Connectors</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Connectors</h1>
+                    <p class="page-subtitle">Bridge external systems with Beep topics using source and sink connectors — pull data in, push data out, with full lifecycle management.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Architecture</h2>
+                    <p>Connectors are the integration layer between Beep and the outside world. Two interfaces define the contract:</p>
+                    <table>
+                        <thead><tr><th>Interface</th><th>Direction</th><th>Key Methods</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>ISourceConnector</code></td><td>External → Beep</td><td><code>PollAsync()</code> returns <code>IAsyncEnumerable&lt;ConnectorRecord&gt;</code></td></tr>
+                            <tr><td><code>ISinkConnector</code></td><td>Beep → External</td><td><code>PutAsync(records)</code>, <code>FlushAsync()</code></td></tr>
+                        </tbody>
+                    </table>
+                    <p>Both implement <code>IAsyncDisposable</code> with a shared lifecycle: <code>InitializeAsync</code> → <code>StartAsync</code> → <code>StopAsync</code>.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Connector Lifecycle</h2>
+                    <pre><code class="language-text">Unassigned → Running ⇄ Paused → Stopped
+                  ↓
+                Failed</code></pre>
+                    <table>
+                        <thead><tr><th>Status</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Unassigned</code></td><td>Registered but not yet deployed</td></tr>
+                            <tr><td><code>Running</code></td><td>Actively polling/pushing data</td></tr>
+                            <tr><td><code>Paused</code></td><td>Suspended — no data flowing</td></tr>
+                            <tr><td><code>Failed</code></td><td>Unrecoverable error</td></tr>
+                            <tr><td><code>Stopped</code></td><td>Gracefully shut down</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>ConnectorManager API</h2>
+                    <table>
+                        <thead><tr><th>Method</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>RegisterSourceConnector&lt;T&gt;(name)</code></td><td>Register a source connector type</td></tr>
+                            <tr><td><code>RegisterSinkConnector&lt;T&gt;(name)</code></td><td>Register a sink connector type</td></tr>
+                            <tr><td><code>DeployAsync(config)</code></td><td>Deploy and start a connector instance → <code>ConnectorState</code></td></tr>
+                            <tr><td><code>PauseAsync(name)</code></td><td>Pause a running connector</td></tr>
+                            <tr><td><code>ResumeAsync(name)</code></td><td>Resume a paused connector</td></tr>
+                            <tr><td><code>RestartAsync(name)</code></td><td>Stop and restart a connector</td></tr>
+                            <tr><td><code>DeleteAsync(name)</code></td><td>Remove a connector</td></tr>
+                            <tr><td><code>GetRegisteredTypes()</code></td><td>List all registered connector types</td></tr>
+                            <tr><td><code>ListAll()</code></td><td>List all deployed connector instances</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Auto-Discovery</h2>
+                    <p>Connectors can be auto-discovered using the <code>[ConnectorAttribute]</code>:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">[ConnectorAttribute("postgres-cdc", "Source",
+    Description = "PostgreSQL CDC source via logical replication")]
+public class PostgresCdcConnector : ISourceConnector
+{
+    public string Name =&gt; "postgres-cdc";
+    public string Type =&gt; "PostgresCDC";
+    public ConnectorStatus Status { get; private set; }
+
+    public async IAsyncEnumerable&lt;ConnectorRecord&gt; PollAsync(
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        // Read WAL changes and yield ConnectorRecord instances
+        await foreach (var change in ReadWalAsync(ct))
+            yield return new ConnectorRecord
+            {
+                Key   = change.PrimaryKey,
+                Value = JsonSerializer.SerializeToUtf8Bytes(change),
+                Headers = new Dictionary&lt;string, string&gt;
+                    { ["source.table"] = change.TableName }
+            };
+    }
+    // ... InitializeAsync, StartAsync, StopAsync
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>ConnectorConfig</h2>
+                    <p>Connectors are deployed with a <code>ConnectorConfig</code>:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var config = new ConnectorConfig
+{
+    ConnectorName  = "pg-orders-source",
+    ConnectorClass = "postgres-cdc",
+    Topic          = "orders.cdc",
+    TasksMax       = 2,
+    Properties     = new Dictionary&lt;string, string&gt;
+    {
+        ["connection.string"] = "Host=db;Database=orders;...",
+        ["publication.name"]  = "orders_pub",
+        ["slot.name"]         = "beep_orders_slot"
+    }
+};
+
+var state = await connectorManager.DeployAsync(config);</code></pre>
+                    </div>
+                    <p>Typed accessors <code>GetString()</code>, <code>GetInt()</code>, <code>GetBool()</code>, <code>GetTimeSpan()</code> are available on <code>ConnectorConfig</code> for type-safe property access.</p>
+                </section>
+
+                <section class="section">
+                    <h2>REST API Endpoints</h2>
+                    <table>
+                        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/connectors</code></td><td>Deploy a connector</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/connectors</code></td><td>List all connectors</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/connectors/{name}</code></td><td>Get connector detail</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/connectors/types</code></td><td>List registered types</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/connectors/{name}/pause</code></td><td>Pause</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/connectors/{name}/resume</code></td><td>Resume</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/connectors/{name}/restart</code></td><td>Restart</td></tr>
+                            <tr><td><code>DELETE</code></td><td><code>/api/v1/connectors/{name}</code></td><td>Delete</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="stream-functions.html"><i class="bi bi-arrow-left"></i> Stream Functions</a>
+                    <a href="beepql.html">BeepQL Query Engine <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Functions
+
+<MudDialog>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_model.Name" Label="Function Name" Required="true"
+                          RequiredError="Name is required" />
+            <MudSelect @bind-Value="_model.Type" Label="Type" Required="true">
+                <MudSelectItem Value="@("Filter")">Filter</MudSelectItem>
+                <MudSelectItem Value="@("Map")">Map</MudSelectItem>
+                <MudSelectItem Value="@("FlatMap")">FlatMap</MudSelectItem>
+                <MudSelectItem Value="@("Aggregate")">Aggregate</MudSelectItem>
+                <MudSelectItem Value="@("Join")">Join</MudSelectItem>
+                <MudSelectItem Value="@("Custom")">Custom</MudSelectItem>
+            </MudSelect>
+            <MudTextField @bind-Value="_model.InputTopic" Label="Input Topic" Required="true"
+                          RequiredError="Input topic is required" />
+            <MudTextField @bind-Value="_model.OutputTopic" Label="Output Topic" Required="true"
+                          RequiredError="Output topic is required" />
+            <MudTextField @bind-Value="_model.DeadLetterTopic" Label="Dead Letter Topic" />
+            <MudNumericField @bind-Value="_model.Parallelism" Label="Parallelism" Min="1" />
+            <MudTextField @bind-Value="_model.ClassName" Label="Class Name" HelperText="For Custom type" />
+            <MudTextField @bind-Value="_model.Expression" Label="Expression" Lines="3"
+                          HelperText="Filter/Map expression" />
+            <MudNumericField @bind-Value="_model.MaxRetries" Label="Max Retries" Min="0" />
+        </MudForm>
+
+        @if (_isSubmitting)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mt-3" />
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="@_isSubmitting">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="@_isSubmitting">Deploy</MudButton>
+    </DialogActions>
+</MudDialog>

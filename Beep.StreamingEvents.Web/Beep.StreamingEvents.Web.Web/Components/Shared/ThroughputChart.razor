@@ -1,0 +1,15 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+
+@if (_series.Count > 0)
+{
+    <MudChart ChartType="ChartType.Line"
+              ChartSeries="@_series"
+              XAxisLabels="@_labels"
+              Width="100%"
+              Height="240px"
+              ChartOptions="@_options" />
+}
+else
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary">No throughput data available.</MudText>
+}

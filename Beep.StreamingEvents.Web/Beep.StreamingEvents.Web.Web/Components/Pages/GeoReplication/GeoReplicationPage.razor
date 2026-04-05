@@ -1,0 +1,113 @@
+@page "/geo-replication"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.GeoReplication
+
+<PageTitle>Geo-Replication — Beep Streaming Admin</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Geo-Replication</MudText>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+
+<MudTabs Elevation="1" Rounded="true" Class="mb-4">
+    <MudTabPanel Text="Remote Clusters">
+        <MudPaper Elevation="0" Class="pa-4">
+            <div class="d-flex justify-space-between align-center mb-3">
+                <MudText Typo="Typo.h6">Clusters</MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenRegisterClusterDialog">
+                    Register Cluster
+                </MudButton>
+            </div>
+            <MudTable T="RemoteClusterDto"
+                      Items="_clusters"
+                      Loading="@_isLoading"
+                      Hover="true" Dense="true" Striped="true">
+                <HeaderContent>
+                    <MudTh>Cluster ID</MudTh>
+                    <MudTh>Endpoint</MudTh>
+                    <MudTh>Region</MudTh>
+                    <MudTh>Role</MudTh>
+                    <MudTh>Health</MudTh>
+                    <MudTh>Last Heartbeat</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="ID">@context.ClusterId</MudTd>
+                    <MudTd DataLabel="Endpoint">@context.Endpoint</MudTd>
+                    <MudTd DataLabel="Region">@context.Region</MudTd>
+                    <MudTd DataLabel="Role">@context.Role</MudTd>
+                    <MudTd DataLabel="Health">
+                        <MudChip T="string" Size="Size.Small" Color="@GetHealthColor(context.HealthState)" Variant="Variant.Filled">
+                            @context.HealthState
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Heartbeat">@context.LastHeartbeat.ToString("g")</MudTd>
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                       OnClick="@(() => RemoveCluster(context.ClusterId))" />
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    </MudTabPanel>
+
+    <MudTabPanel Text="Replication Policies">
+        <MudPaper Elevation="0" Class="pa-4">
+            <div class="d-flex justify-space-between align-center mb-3">
+                <MudText Typo="Typo.h6">Policies</MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreatePolicyDialog">
+                    Create Policy
+                </MudButton>
+            </div>
+            <MudTable T="ReplicationPolicyDto"
+                      Items="_policies"
+                      Loading="@_isLoading"
+                      Hover="true" Dense="true" Striped="true">
+                <HeaderContent>
+                    <MudTh>Policy</MudTh>
+                    <MudTh>Source</MudTh>
+                    <MudTh>Target</MudTh>
+                    <MudTh>Mode</MudTh>
+                    <MudTh>Active</MudTh>
+                    <MudTh>Topics</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Policy">@context.PolicyName</MudTd>
+                    <MudTd DataLabel="Source">@context.SourceClusterId</MudTd>
+                    <MudTd DataLabel="Target">@context.TargetClusterId</MudTd>
+                    <MudTd DataLabel="Mode">@context.Mode</MudTd>
+                    <MudTd DataLabel="Active">
+                        <MudChip T="string" Size="Size.Small" Color="@(context.IsRunning ? Color.Success : Color.Default)" Variant="Variant.Filled">
+                            @(context.IsRunning ? "Running" : context.IsActive ? "Active" : "Inactive")
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Topics">@context.Topics.Count</MudTd>
+                    <MudTd>
+                        <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small">
+                            <MudMenuItem OnClick="@(() => ViewStatus(context.PolicyName))">Status</MudMenuItem>
+                            <MudMenuItem OnClick="@(() => PausePolicy(context.PolicyName))">Pause</MudMenuItem>
+                            <MudMenuItem OnClick="@(() => ResumePolicy(context.PolicyName))">Resume</MudMenuItem>
+                            <MudMenuItem OnClick="@(() => DeletePolicy(context.PolicyName))">Delete</MudMenuItem>
+                        </MudMenu>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    </MudTabPanel>
+</MudTabs>
+
+@if (_selectedPolicyStatus is { } status)
+{
+    <MudPaper Elevation="1" Class="pa-4 mt-4">
+        <MudText Typo="Typo.h6" Class="mb-2">Policy Status: @status.PolicyName</MudText>
+        <MudGrid>
+            <MudItem xs="6" md="3"><MudText><strong>Messages Replicated:</strong> @status.MessagesReplicated.ToString("N0")</MudText></MudItem>
+            <MudItem xs="6" md="3"><MudText><strong>Errors:</strong> @status.Errors.ToString("N0")</MudText></MudItem>
+            <MudItem xs="6" md="3"><MudText><strong>Throughput:</strong> @status.ThroughputPerSec.ToString("F1") msg/s</MudText></MudItem>
+            <MudItem xs="6" md="3"><MudText><strong>Uptime:</strong> @status.Uptime.ToString(@"d\.hh\:mm\:ss")</MudText></MudItem>
+        </MudGrid>
+    </MudPaper>
+}

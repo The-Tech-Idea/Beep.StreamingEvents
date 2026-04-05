@@ -1,0 +1,17 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.2.1">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UserSecretsId>dbe93a06-8816-4ddf-b7f5-0698e334cfab</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Beep.StreamingEvents.Web.ApiService\Beep.StreamingEvents.Web.ApiService.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Web.Web\Beep.StreamingEvents.Web.Web.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Demo.Node\Beep.StreamingEvents.Demo.Node.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,142 @@
+@page "/query"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.BeepQL
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+
+<PageTitle>BeepQL Console</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">BeepQL Console</MudText>
+
+@if (!string.IsNullOrEmpty(State.Value.Error))
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true"
+              CloseIconClicked="() => {}">@State.Value.Error</MudAlert>
+}
+
+<MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true">
+
+    @* ── Query Editor Tab ─────────────────────────────────────────── *@
+    <MudTabPanel Text="Query" Icon="@Icons.Material.Filled.Terminal">
+        <MudTextField @bind-Value="_ql" Label="BeepQL" Lines="6" Variant="Variant.Outlined"
+                      Placeholder="SELECT * FROM topic WHERE ..." Class="mt-2"
+                      Style="font-family: 'Cascadia Code', 'Consolas', monospace;" />
+
+        <MudToolBar Dense="true" Class="mt-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Execute"
+                       StartIcon="@Icons.Material.Filled.PlayArrow"
+                       Disabled="@(State.Value.IsExecuting || string.IsNullOrWhiteSpace(_ql))">
+                Execute
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="Explain"
+                       StartIcon="@Icons.Material.Filled.Description"
+                       Disabled="@(State.Value.IsExecuting || string.IsNullOrWhiteSpace(_ql))"
+                       Class="ml-2">
+                Explain
+            </MudButton>
+            @if (State.Value.IsExecuting)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="ml-4" />
+            }
+            <MudSpacer />
+            @if (State.Value.LastResult is { } lr)
+            {
+                <MudText Typo="Typo.caption" Class="mr-2">
+                    @lr.Rows.Count rows — @lr.ElapsedMs ms
+                </MudText>
+            }
+        </MudToolBar>
+
+        @* ── Results ─────────────────────────────────────────── *@
+        @if (State.Value.LastResult is { IsSuccess: true } result && result.ColumnNames.Count > 0)
+        {
+            <MudSimpleTable Dense="true" Striped="true" Hover="true" Class="mt-4"
+                            Style="max-height:500px; overflow-y:auto;">
+                <thead>
+                    <tr>
+                        @foreach (var col in result.ColumnNames)
+                        {
+                            <MudTh>@col</MudTh>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in result.Rows)
+                    {
+                        <tr>
+                            @foreach (var col in result.ColumnNames)
+                            {
+                                <td>@(row.TryGetValue(col, out var v) ? v?.ToString() ?? "null" : "")</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+        else if (State.Value.LastResult is { IsSuccess: false } errResult)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-4">@errResult.ErrorMessage</MudAlert>
+        }
+
+        @* ── Execution Plan ──────────────────────────────────── *@
+        @if (State.Value.LastPlan is { } plan)
+        {
+            <MudText Typo="Typo.h6" Class="mt-6 mb-2">Execution Plan</MudText>
+            <MudSimpleTable Dense="true" Striped="true" Hover="true">
+                <thead>
+                    <tr>
+                        <MudTh>Step</MudTh>
+                        <MudTh>Operation</MudTh>
+                        <MudTh>Description</MudTh>
+                        <MudTh>Est. Cost</MudTh>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var step in plan.Steps)
+                    {
+                        <tr>
+                            <td>@step.Step</td>
+                            <td><MudChip T="string" Size="Size.Small">@step.Operation</MudChip></td>
+                            <td>@step.Description</td>
+                            <td>@step.EstCost.ToString("F2")</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudTabPanel>
+
+    @* ── Continuous Queries Tab ───────────────────────────────────── *@
+    <MudTabPanel Text="Continuous Queries" Icon="@Icons.Material.Filled.Stream">
+        <MudToolBar Dense="true" Class="mt-2 mb-2">
+            <MudSpacer />
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
+                       OnClick="RefreshCQ">Refresh</MudButton>
+        </MudToolBar>
+
+        <MudTable Items="State.Value.ContinuousQueries" Loading="State.Value.IsLoading" Hover="true"
+                  Dense="true" Striped="true" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>Kind</MudTh>
+                <MudTh>Output Topic</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Created</MudTh>
+                <MudTh Style="width:80px">Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="Kind"><MudChip T="string" Size="Size.Small">@context.Kind</MudChip></MudTd>
+                <MudTd DataLabel="Output">@(context.OutputTopic ?? "–")</MudTd>
+                <MudTd DataLabel="Status">@context.Status</MudTd>
+                <MudTd DataLabel="Created">@context.CreatedAt.ToString("g")</MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                   OnClick="() => DropCQ(context.QueryId)" />
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText>No continuous queries.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+</MudTabs>

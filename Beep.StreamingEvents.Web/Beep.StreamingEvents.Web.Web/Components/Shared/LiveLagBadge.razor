@@ -1,0 +1,19 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+
+@if (ConsumersState.Value.LiveLagUpdates.Any())
+{
+    @foreach (var update in ConsumersState.Value.LiveLagUpdates)
+    {
+        <MudTooltip Text="@($"{update.GroupId}: {update.TotalLag:N0} total lag across {update.Lags.Count} partitions")">
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Variant="Variant.Filled"
+                     Color="@LagColor(update.TotalLag)"
+                     Label="true"
+                     Icon="@Icons.Material.Filled.Speed">
+                @update.GroupId — @FormatLag(update.TotalLag)
+            </MudChip>
+        </MudTooltip>
+    }
+}

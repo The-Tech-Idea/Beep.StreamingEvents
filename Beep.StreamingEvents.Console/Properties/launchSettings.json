@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Beep.StreamingEvents.Console": {
+      "commandName": "Project"
+    },
+    "Container (Dockerfile)": {
+      "commandName": "Docker"
+    }
+  }
+}

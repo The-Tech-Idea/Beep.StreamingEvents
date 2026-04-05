@@ -1,0 +1,37 @@
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="9" />
+<MudPaper Class="pa-6" Style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;min-width:420px;" Elevation="8">
+    <MudText Typo="Typo.h6" Class="mb-4">Switch Active Provider</MudText>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <MudAlert Severity="Severity.Warning" Class="mb-4">
+        Switching provider affects new messages only. Existing messages remain on the current backend.
+    </MudAlert>
+
+    <MudText Typo="Typo.body2" Class="mb-2">
+        Current: <b>@CurrentProviderId</b>
+    </MudText>
+
+    <MudSelect T="string" Label="Target Provider" @bind-Value="_targetId" Margin="Margin.Dense" Class="mb-3">
+        @foreach (var p in Providers.Where(p => p.ProviderId != CurrentProviderId))
+        {
+            <MudSelectItem Value="@p.ProviderId">@p.ProviderName</MudSelectItem>
+        }
+    </MudSelect>
+
+    <MudCheckBox @bind-Value="_graceful" Label="Flush pending messages before switching" Class="mb-4" />
+
+    <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
+        <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Warning"
+                   OnClick="Submit" Disabled="string.IsNullOrEmpty(_targetId) || _isSaving">
+            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Switch
+        </MudButton>
+    </MudStack>
+</MudPaper>

@@ -1,0 +1,299 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Testing &amp; Developer Experience - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Developer Tools</span><span>›</span>
+                    <span>Testing &amp; DX</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Testing &amp; Developer Experience</h1>
+                    <p class="page-subtitle">In-process test harness, chaos engineering, benchmarks, playground mode, configuration validation, and Kafka migration assistant.</p>
+                </div>
+
+                <!-- ── BeepTestKit ── -->
+                <section class="section">
+                    <h2>BeepTestKit</h2>
+                    <p><code>BeepTestKit</code> is an in-process test harness that spins up a lightweight broker backed by a <code>MockBroker</code> — no external dependencies required.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">using var kit = new BeepTestKit();
+
+// Create a topic
+await kit.CreateTopicAsync("orders.test", partitions: 3);
+
+// Produce messages
+await kit.ProduceAsync("orders.test", new { OrderId = "o1", Amount = 99.99 });
+await kit.ProduceAsync("orders.test", new { OrderId = "o2", Amount = 250.00 });
+
+// Consume and assert
+var messages = await kit.ConsumeAsync("orders.test", count: 2);
+Assert.Equal(2, messages.Count);
+Assert.Equal("o1", messages[0].OrderId);
+
+// Deploy and test a stream function
+await kit.DeployFunctionAsync&lt;MyFilter&gt;("filter-fn", new FunctionConfig
+{
+    InputTopic = "orders.test",
+    OutputTopic = "orders.filtered"
+});
+
+// Produce through the function pipeline
+await kit.ProduceAsync("orders.test", new { OrderId = "o3", Amount = 500.00 });
+var filtered = await kit.ConsumeAsync("orders.filtered", count: 1);
+Assert.Single(filtered);</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>MockBroker</h2>
+                    <p>The <code>MockBroker</code> provides a fully in-memory broker with topic management, partition assignment, consumer groups, and offset tracking — ideal for unit tests and CI pipelines.</p>
+                    <table>
+                        <thead><tr><th>Feature</th><th>Supported</th></tr></thead>
+                        <tbody>
+                            <tr><td>Topic create/delete</td><td>Yes</td></tr>
+                            <tr><td>Produce/consume</td><td>Yes</td></tr>
+                            <tr><td>Consumer groups</td><td>Yes</td></tr>
+                            <tr><td>Offset management</td><td>Yes</td></tr>
+                            <tr><td>Stream functions</td><td>Yes</td></tr>
+                            <tr><td>Schema validation</td><td>Yes</td></tr>
+                            <tr><td>Encryption</td><td>No (pass-through)</td></tr>
+                            <tr><td>Geo-replication</td><td>No</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <!-- ── Chaos Engineering ── -->
+                <section class="section">
+                    <h2>Chaos Engine</h2>
+                    <p><code>ChaosEngine</code> injects controlled failures into the broker pipeline to validate resilience:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var chaos = new ChaosEngine(broker);
+
+// Inject random latency (50-200ms) on 30% of produce calls
+chaos.AddLatencyFault(new LatencyFaultConfig
+{
+    Target = ChaosTarget.Produce,
+    MinDelay = TimeSpan.FromMilliseconds(50),
+    MaxDelay = TimeSpan.FromMilliseconds(200),
+    Probability = 0.3
+});
+
+// Inject failures on 10% of consume calls
+chaos.AddFailureFault(new FailureFaultConfig
+{
+    Target = ChaosTarget.Consume,
+    ExceptionType = typeof(TimeoutException),
+    Probability = 0.1
+});
+
+// Simulate network partition for a node
+chaos.AddPartitionFault(new PartitionFaultConfig
+{
+    NodeId = "node-3",
+    Duration = TimeSpan.FromSeconds(30)
+});
+
+// Enable all faults
+chaos.Enable();
+
+// ... run your test scenario ...
+
+// Disable and collect results
+chaos.Disable();
+var report = chaos.GetReport();
+Console.WriteLine($"Faults injected: {report.TotalFaultsInjected}");
+Console.WriteLine($"Latency faults: {report.LatencyFaults}");
+Console.WriteLine($"Failure faults: {report.FailureFaults}");</code></pre>
+                    </div>
+                </section>
+
+                <!-- ── Benchmarks ── -->
+                <section class="section">
+                    <h2>Benchmark Suite</h2>
+                    <p><code>BenchmarkSuite</code> provides standardized performance measurements:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var bench = new BenchmarkSuite(broker);
+
+// Throughput benchmark
+var throughputResult = await bench.RunThroughputAsync(new ThroughputConfig
+{
+    Topic = "bench.throughput",
+    MessageCount = 100_000,
+    MessageSizeBytes = 256,
+    Partitions = 6,
+    ProducerConcurrency = 4
+});
+
+Console.WriteLine($"Produce: {throughputResult.ProduceRate:N0} msg/s");
+Console.WriteLine($"Consume: {throughputResult.ConsumeRate:N0} msg/s");
+Console.WriteLine($"P99 latency: {throughputResult.P99Latency.TotalMilliseconds}ms");
+
+// End-to-end latency benchmark
+var latencyResult = await bench.RunLatencyAsync(new LatencyConfig
+{
+    Topic = "bench.latency",
+    MessageCount = 10_000,
+    WarmupCount = 1_000
+});
+
+Console.WriteLine($"Median: {latencyResult.MedianLatency.TotalMilliseconds}ms");
+Console.WriteLine($"P99: {latencyResult.P99Latency.TotalMilliseconds}ms");</code></pre>
+                    </div>
+                </section>
+
+                <!-- ── Playground ── -->
+                <section class="section">
+                    <h2>Playground Mode</h2>
+                    <p><code>PlaygroundMode</code> bootstraps a broker with demo topics and sample data for local exploration:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var playground = new PlaygroundMode(broker);
+
+// Sets up demo topics with realistic sample data:
+// - demo.orders (100 sample orders)
+// - demo.users (50 sample users)
+// - demo.events (200 clickstream events)
+// - demo.sensors (300 IoT readings)
+await playground.SetupAsync();
+
+// Now you can query, consume, or attach functions
+// to the demo topics for learning and experimentation.</code></pre>
+                    </div>
+                </section>
+
+                <!-- ── Config Validator ── -->
+                <section class="section">
+                    <h2>Configuration Validator</h2>
+                    <p><code>ConfigValidator</code> checks broker, topic, and function configurations against pluggable rules before deployment:</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var validator = new ConfigValidator();
+
+// Built-in rules check:
+// - Partition count > 0 and ≤ max
+// - Retention period within bounds
+// - Replication factor ≤ node count
+// - Topic name pattern validity
+// - Function input/output topic existence
+
+var result = validator.Validate(topicConfig);
+if (!result.IsValid)
+{
+    foreach (var error in result.Errors)
+    {
+        Console.WriteLine($"[{error.Severity}] {error.Rule}: {error.Message}");
+    }
+}
+
+// Add custom rules
+validator.AddRule(new CustomValidationRule
+{
+    Name = "max-partitions-per-tenant",
+    Validate = config => config.Partitions <= 32
+        ? ValidationResult.Ok
+        : ValidationResult.Error("Partitions exceed tenant limit of 32")
+});</code></pre>
+                    </div>
+                </section>
+
+                <!-- ── Migration Assistant ── -->
+                <section class="section">
+                    <h2>Kafka Migration Assistant</h2>
+                    <p><code>KafkaMigrationAssistant</code> implements <code>IMigrationAssistant</code> and provides a three-phase workflow: <strong>Analyse → Plan → Execute</strong>.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var assistant = new KafkaMigrationAssistant(beepBroker);
+
+// Phase 1: Analyse the source Kafka cluster
+var analysis = await assistant.AnalyseAsync(new MigrationSourceConfig
+{
+    BootstrapServers = "kafka-1:9092,kafka-2:9092",
+    TopicPatterns = new[] { "orders.*", "payments.*" }
+});
+
+Console.WriteLine($"Topics: {analysis.TopicCount}");
+Console.WriteLine($"Partitions: {analysis.TotalPartitions}");
+Console.WriteLine($"Estimated data: {analysis.EstimatedDataSizeMb}MB");
+
+// Phase 2: Generate migration plan
+var plan = assistant.Plan(analysis, new MigrationOptions
+{
+    PreservePartitionCount = true,
+    PreserveConsumerGroupOffsets = true,
+    ParallelStreams = 4
+});
+
+// Phase 3: Execute migration
+var result = await assistant.ExecuteAsync(plan, progress: new Progress&lt;MigrationProgress&gt;(p =>
+{
+    Console.WriteLine($"[{p.Phase}] {p.TopicName}: {p.PercentComplete}%");
+}));
+
+Console.WriteLine($"Migrated: {result.TopicsMigrated}/{result.TopicsTotal}");
+Console.WriteLine($"Records: {result.RecordsMigrated:N0}");</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>REST API Endpoints</h2>
+                    <table>
+                        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/testing/chaos/enable</code></td><td>Enable chaos faults</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/testing/chaos/disable</code></td><td>Disable chaos faults</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/testing/chaos/report</code></td><td>Get chaos injection report</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/testing/benchmark/throughput</code></td><td>Run throughput benchmark</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/testing/benchmark/latency</code></td><td>Run latency benchmark</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/playground/setup</code></td><td>Setup playground with demo data</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/config/validate</code></td><td>Validate configuration</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/migration/analyse</code></td><td>Analyse Kafka source</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/migration/plan</code></td><td>Generate migration plan</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/migration/execute</code></td><td>Execute migration</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="configuration-reference.html"><i class="bi bi-arrow-left"></i> Configuration Reference</a>
+                    <a href="ai-mcp.html">AI &amp; MCP Integration <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

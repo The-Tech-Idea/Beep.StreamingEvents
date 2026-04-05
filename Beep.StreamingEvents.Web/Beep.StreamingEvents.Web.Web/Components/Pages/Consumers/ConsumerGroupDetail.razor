@@ -1,0 +1,126 @@
+@page "/consumers/{GroupId}"
+@layout AdminLayout
+
+<PageTitle>@GroupId — Consumer Group</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2 pa-0" />
+
+@if (_isLoading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+}
+else if (_group is { } group)
+{
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
+        <MudText Typo="Typo.h5">@group.GroupId</MudText>
+        <MudStack Row="true" Spacing="2">
+            <MudChip T="string" Color="@StateColor(group.State)" Text="@group.State" Size="Size.Medium" />
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Warning"
+                       StartIcon="@Icons.Material.Filled.Replay"
+                       OnClick="@(() => _showResetDialog = true)">
+                Reset Offsets
+            </MudButton>
+        </MudStack>
+    </MudStack>
+
+    @if (group.TotalLag > 10_000)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">
+            High total lag: <strong>@group.TotalLag.ToString("N0")</strong>. Consider scaling consumers or investigating slow processing.
+        </MudAlert>
+    }
+
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudGrid>
+            <MudItem xs="3"><MudText Typo="Typo.caption">Members</MudText><br /><MudText Typo="Typo.h6">@group.MemberCount</MudText></MudItem>
+            <MudItem xs="3"><MudText Typo="Typo.caption">Total Lag</MudText><br /><MudText Typo="Typo.h6" Color="@LagTextColor(group.TotalLag)">@group.TotalLag.ToString("N0")</MudText></MudItem>
+            <MudItem xs="6">
+                <MudText Typo="Typo.caption">Lag by Partition</MudText>
+                <LagSummaryChart Lags="@group.PartitionLags" />
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudTabs Elevation="1" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
+        <MudTabPanel Text="Members">
+            <MudTable T="ConsumerMemberDto"
+                      Items="@group.Members"
+                      Dense="true"
+                      Hover="true">
+                <HeaderContent>
+                    <MudTh>Member ID</MudTh>
+                    <MudTh>Client ID</MudTh>
+                    <MudTh>Host</MudTh>
+                    <MudTh>Assigned Topics</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Member ID">@context.MemberId</MudTd>
+                    <MudTd DataLabel="Client ID">@context.ClientId</MudTd>
+                    <MudTd DataLabel="Host">@context.Host</MudTd>
+                    <MudTd DataLabel="Assigned Topics">
+                        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                            @foreach (var t in context.AssignedTopics)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Text="@t" />
+                            }
+                        </MudStack>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>No members.</NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Partition Offsets">
+            <MudTable T="PartitionLagDto"
+                      Items="@group.PartitionLags"
+                      Dense="true"
+                      Hover="true"
+                      GroupBy="_groupDef">
+                <ColGroup>
+                    <col style="width:180px;" />
+                    <col style="width:80px;" />
+                    <col style="width:120px;" />
+                    <col style="width:120px;" />
+                    <col />
+                </ColGroup>
+                <HeaderContent>
+                    <MudTh>Topic</MudTh>
+                    <MudTh>Partition</MudTh>
+                    <MudTh>Current Offset</MudTh>
+                    <MudTh>End Offset</MudTh>
+                    <MudTh>Lag</MudTh>
+                </HeaderContent>
+                <GroupHeaderTemplate>
+                    <MudTh colspan="5" Class="mud-table-cell-custom-group">
+                        <MudText Typo="Typo.subtitle2">@context.Key</MudText>
+                    </MudTh>
+                </GroupHeaderTemplate>
+                <RowTemplate>
+                    <MudTd DataLabel="Topic">@context.Topic</MudTd>
+                    <MudTd DataLabel="Partition">@context.Partition</MudTd>
+                    <MudTd DataLabel="Current Offset">@context.CurrentOffset.ToString("N0")</MudTd>
+                    <MudTd DataLabel="End Offset">@context.EndOffset.ToString("N0")</MudTd>
+                    <MudTd DataLabel="Lag">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                            <MudText Typo="Typo.body2" Color="@LagTextColor(context.Lag)">@context.Lag.ToString("N0")</MudText>
+                            <LagBar Lag="@context.Lag" MaxLag="@MaxPartitionLag" />
+                        </MudStack>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>No offset data.</NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+    </MudTabs>
+
+    @if (_showResetDialog)
+    {
+        <ResetOffsetDialog GroupId="@GroupId"
+                           Topics="@TopicList"
+                           OnClose="@CloseResetDialog" />
+    }
+}
+else if (!string.IsNullOrEmpty(_error))
+{
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+}

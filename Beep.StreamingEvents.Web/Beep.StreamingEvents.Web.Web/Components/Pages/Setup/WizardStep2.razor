@@ -1,0 +1,50 @@
+@layout SetupLayout
+@page "/admin/setup/step2"
+@using Beep.StreamingEvents.Web.Contracts.Admin
+@inject AdminSetupHttpClient SetupClient
+@inject NavigationManager Nav
+
+<MudText Typo="Typo.h5" Class="mb-4">Step 2 — Create Admin Account</MudText>
+
+<MudTextField @bind-Value="_email"       Label="Email address" InputType="InputType.Email"
+              Variant="Variant.Outlined" Class="mb-3" />
+<MudTextField @bind-Value="_displayName" Label="Display name"
+              Variant="Variant.Outlined" Class="mb-3" />
+<MudTextField @bind-Value="_password"    Label="Password" InputType="InputType.Password"
+              Variant="Variant.Outlined" Class="mb-1"
+              HelperText="At least 10 characters, with upper, lower, digit and special character." />
+
+@if (_errors.Length > 0)
+{
+    <MudAlert Severity="Severity.Error" Class="mt-3">
+        @foreach (var e in _errors) { <div>@e</div> }
+    </MudAlert>
+}
+
+<MudStack Row="true" Class="mt-6" Justify="Justify.SpaceBetween">
+    <MudButton Variant="Variant.Text" OnClick="@(() => Nav.NavigateTo("/admin/setup/step1"))">Back</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+               OnClick="NextAsync" Disabled="_busy">
+        @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> } else { <span>Next</span> }
+    </MudButton>
+</MudStack>
+
+@code {
+    private string _email       = "";
+    private string _displayName = "";
+    private string _password    = "";
+    private string[] _errors    = [];
+    private bool _busy;
+
+    private async Task NextAsync()
+    {
+        _busy = true;
+        _errors = [];
+        var errs = await SetupClient.PostStep2Async(new Step2Request(_email, _displayName, _password));
+        if (errs is null)
+            Nav.NavigateTo("/admin/setup/step3");
+        else
+            _errors = errs;
+        _busy = false;
+    }
+}

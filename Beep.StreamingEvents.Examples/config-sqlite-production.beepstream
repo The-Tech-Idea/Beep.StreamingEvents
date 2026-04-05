@@ -1,0 +1,22 @@
+# All-SQLite production configuration
+# Single database file for all concerns — simplest durable setup.
+
+node.id = prod-node-01
+storage.provider = sqlite
+storage.sqlite.connection.string = Data Source=./data/beep_stream.db
+
+checkpoint.provider = sqlite
+idempotency.provider = sqlite
+outbox.provider = sqlite
+dlq.provider = sqlite
+dlq.reprocessor.provider = sqlite
+event.store.provider = sqlite
+payload.store.provider = sqlite
+saga.store.provider = sqlite
+offset.seeker.provider = sqlite
+schema.registry.provider = sqlite
+lock.provider = sqlite
+leader.election.provider = sqlite
+lag.monitor.provider = sqlite
+tenant.registry.provider = sqlite
+snapshot.store.provider = sqlite

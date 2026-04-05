@@ -1,0 +1,66 @@
+@page "/connectors"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Connectors
+
+<PageTitle>Connectors — Beep Streaming Admin</PageTitle>
+
+<div class="d-flex justify-space-between align-center mb-4">
+    <MudText Typo="Typo.h4">Connectors</MudText>
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.Add"
+               OnClick="OpenCreateDialog">
+        Deploy Connector
+    </MudButton>
+</div>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+}
+
+<MudTable T="ConnectorSummaryDto"
+          Items="_items"
+          Loading="@_isLoading"
+          Hover="true" Dense="true" Striped="true"
+          OnRowClick="@((TableRowClickEventArgs<ConnectorSummaryDto> e) => ViewDetail(e.Item))">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Type</MudTh>
+        <MudTh>Direction</MudTh>
+        <MudTh>Topic</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Records</MudTh>
+        <MudTh>Failed</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Type">@context.Type</MudTd>
+        <MudTd DataLabel="Direction">
+            <MudChip T="string" Size="Size.Small"
+                     Color="@(context.Direction == "Source" ? Color.Info : Color.Warning)"
+                     Variant="Variant.Outlined">
+                @context.Direction
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Topic">@context.Topic</MudTd>
+        <MudTd DataLabel="Status">
+            <MudChip T="string" Size="Size.Small"
+                     Color="@GetStatusColor(context.Status)"
+                     Variant="Variant.Filled">
+                @context.Status
+            </MudChip>
+        </MudTd>
+        <MudTd DataLabel="Records">@context.RecordsProcessed.ToString("N0")</MudTd>
+        <MudTd DataLabel="Failed">@context.RecordsFailed.ToString("N0")</MudTd>
+        <MudTd>
+            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small">
+                <MudMenuItem OnClick="@(() => Pause(context.Name))">Pause</MudMenuItem>
+                <MudMenuItem OnClick="@(() => Resume(context.Name))">Resume</MudMenuItem>
+                <MudMenuItem OnClick="@(() => Restart(context.Name))">Restart</MudMenuItem>
+                <MudMenuItem OnClick="@(() => Delete(context.Name))">Delete</MudMenuItem>
+            </MudMenu>
+        </MudTd>
+    </RowTemplate>
+</MudTable>

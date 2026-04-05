@@ -1,0 +1,267 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   Beep Streaming Admin — Enterprise Global Styles
+   Inspired by Confluent Control Center · Redpanda Console · Kafka UI
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── CSS Custom Properties ──────────────────────────────────────────────────── */
+:root {
+    /* Brand */
+    --beep-brand-primary:     #7c4dff;
+    --beep-brand-secondary:   #00bcd4;
+    --beep-brand-accent:      #ff6d00;
+
+    /* Status – traffic-light palette */
+    --beep-status-healthy:    #00c853;
+    --beep-status-warning:    #ffab00;
+    --beep-status-error:      #ff1744;
+    --beep-status-info:       #1976d2;
+    --beep-status-neutral:    #78909c;
+
+    /* Surfaces (light) */
+    --beep-surface-0:         #f8f9fa;
+    --beep-surface-1:         #ffffff;
+    --beep-surface-2:         #f1f3f5;
+    --beep-border:            rgba(0,0,0,.10);
+
+    /* Typography */
+    --beep-font-mono:         "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, monospace;
+    --beep-font-data:         var(--beep-font-mono);
+
+    /* Transitions */
+    --beep-transition:        150ms ease;
+
+    /* Metric card accent strip */
+    --beep-card-strip:        3px solid var(--beep-brand-primary);
+}
+
+/* Dark-mode overrides (MudBlazor adds .mud-dark class to <body>) */
+body.mud-dark, .mud-dark {
+    --beep-surface-0:         #0d1117;
+    --beep-surface-1:         #161b22;
+    --beep-surface-2:         #1c2128;
+    --beep-border:            rgba(255,255,255,.08);
+}
+
+/* ── Reset / Base ───────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: "Inter", "Roboto", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+/* ── Custom Scrollbar ───────────────────────────────────────────────────────── */
+::-webkit-scrollbar               { width: 6px; height: 6px; }
+::-webkit-scrollbar-track         { background: transparent; }
+::-webkit-scrollbar-thumb         { background: rgba(120,120,120,.35); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover   { background: rgba(120,120,120,.60); }
+
+/* ── Typography Utilities ───────────────────────────────────────────────────── */
+.beep-mono       { font-family: var(--beep-font-mono) !important; }
+.beep-data-value { font-family: var(--beep-font-mono); font-variant-numeric: tabular-nums; }
+.beep-truncate   { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Metric Card ────────────────────────────────────────────────────────────── */
+.beep-metric-card {
+    border-left: var(--beep-card-strip);
+    transition: border-color var(--beep-transition), box-shadow var(--beep-transition);
+}
+.beep-metric-card:hover {
+    box-shadow: 0 4px 20px rgba(0,0,0,.12) !important;
+}
+.beep-metric-card.color-success  { border-left-color: var(--beep-status-healthy) !important; }
+.beep-metric-card.color-warning  { border-left-color: var(--beep-status-warning) !important; }
+.beep-metric-card.color-error    { border-left-color: var(--beep-status-error)   !important; }
+.beep-metric-card.color-info     { border-left-color: var(--beep-status-info)    !important; }
+.beep-metric-card .metric-value  {
+    font-family: var(--beep-font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+/* ── Node Card ──────────────────────────────────────────────────────────────── */
+.beep-node-card {
+    border: 1px solid var(--beep-border);
+    border-radius: 8px;
+    transition: transform var(--beep-transition), box-shadow var(--beep-transition);
+}
+.beep-node-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 24px rgba(0,0,0,.15) !important;
+}
+.beep-node-card.role-leader {
+    border-top: 3px solid var(--beep-brand-accent);
+}
+
+/* ── Status Badges ──────────────────────────────────────────────────────────── */
+.beep-status-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+}
+.beep-status-dot.healthy  { background: var(--beep-status-healthy); box-shadow: 0 0 6px var(--beep-status-healthy); }
+.beep-status-dot.warning  { background: var(--beep-status-warning); box-shadow: 0 0 6px var(--beep-status-warning); }
+.beep-status-dot.error    { background: var(--beep-status-error);   box-shadow: 0 0 6px var(--beep-status-error);   }
+.beep-status-dot.neutral  { background: var(--beep-status-neutral); }
+
+/* ── AppBar / Header ────────────────────────────────────────────────────────── */
+.beep-appbar-cluster {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    border: 1px solid var(--beep-border);
+    border-radius: 6px;
+    cursor: default;
+    font-size: .78rem;
+    font-family: var(--beep-font-mono);
+}
+.beep-alert-bell-badge {
+    position: relative;
+}
+.beep-alert-bell-badge .badge-dot {
+    position: absolute;
+    top: 2px; right: 2px;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--beep-status-error);
+    border: 2px solid transparent;
+    animation: pulse-dot 1.8s infinite;
+}
+@keyframes pulse-dot {
+    0%, 100% { transform: scale(1);   opacity: 1;   }
+    50%       { transform: scale(1.3); opacity: .75; }
+}
+
+/* ── Nav Sidebar ────────────────────────────────────────────────────────────── */
+.beep-nav-section-header {
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .10em;
+    text-transform: uppercase;
+    padding: 12px 16px 4px;
+    opacity: .50;
+}
+.beep-drawer-logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+}
+.beep-drawer-logo .logo-text  { font-weight: 700; letter-spacing: .02em; }
+.beep-drawer-logo .logo-sub   { font-size: .72rem; opacity: .55; }
+
+/* ── Table Utilities ────────────────────────────────────────────────────────── */
+.beep-table-actions { visibility: hidden; }
+tr:hover .beep-table-actions { visibility: visible; }
+.mud-table-container { border-radius: 8px; overflow: hidden; }
+
+/* ── Alert Banner ───────────────────────────────────────────────────────────── */
+.beep-alert-banner {
+    border-left: 4px solid var(--beep-status-error);
+    border-radius: 6px;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.beep-alert-banner.severity-warning {
+    border-left-color: var(--beep-status-warning);
+}
+.beep-alert-banner.severity-info {
+    border-left-color: var(--beep-status-info);
+}
+
+/* ── Progress Bar for usage/quota ─────────────────────────────────────────── */
+.beep-usage-bar {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--beep-border);
+    overflow: hidden;
+}
+.beep-usage-bar .fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--beep-status-healthy);
+    transition: width .4s ease;
+}
+.beep-usage-bar .fill.warning { background: var(--beep-status-warning); }
+.beep-usage-bar .fill.error   { background: var(--beep-status-error);   }
+
+/* ── Throughput / Sparkline Container ──────────────────────────────────────── */
+.beep-chart-panel {
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+/* ── Code / Query display ───────────────────────────────────────────────────── */
+.beep-code-block {
+    font-family: var(--beep-font-mono);
+    font-size: .82rem;
+    background: var(--beep-surface-2);
+    border: 1px solid var(--beep-border);
+    border-radius: 6px;
+    padding: 12px;
+    overflow-x: auto;
+    white-space: pre;
+}
+
+/* ── Loading Skeleton pulse ─────────────────────────────────────────────────── */
+@keyframes skeleton-shimmer {
+    0%   { background-position: -200% 0; }
+    100% { background-position:  200% 0; }
+}
+.beep-skeleton {
+    background: linear-gradient(
+        90deg,
+        var(--beep-border)    25%,
+        rgba(255,255,255,.08) 50%,
+        var(--beep-border)    75%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.4s ease-in-out infinite;
+    border-radius: 4px;
+}
+
+/* ── Validation (Blazor) ────────────────────────────────────────────────────── */
+.valid.modified:not([type=checkbox]) { outline: 1px solid var(--beep-status-healthy); }
+.invalid                              { outline: 1px solid var(--beep-status-error);   }
+.validation-message                   { color: var(--beep-status-error); font-size: .82rem; }
+
+/* ── Focus / A11y ───────────────────────────────────────────────────────────── */
+h1:focus        { outline: none; }
+:focus-visible  { outline: 2px solid var(--beep-brand-primary); outline-offset: 2px; }
+
+/* ── Blazor Error Boundary ──────────────────────────────────────────────────── */
+.blazor-error-boundary {
+    background: var(--beep-status-error);
+    border-radius: 8px;
+    padding: 1rem 1.2rem 1rem 3.6rem;
+    color: white;
+    position: relative;
+}
+.blazor-error-boundary::before {
+    content: "⚠";
+    position: absolute;
+    left: 1.1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 1.4rem;
+}
+.blazor-error-boundary::after {
+    content: "An error has occurred.";
+}
+
+/* ── Misc Utility ───────────────────────────────────────────────────────────── */
+.content         { padding-top: 1.1rem; }
+.gap-1           { gap: 4px  !important; }
+.gap-2           { gap: 8px  !important; }
+.gap-3           { gap: 12px !important; }
+.text-monospace  { font-family: var(--beep-font-mono) !important; }
+

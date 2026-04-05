@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Beep.StreamingEvents.Web.ServiceDefaults\Beep.StreamingEvents.Web.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\Beep.StreamingEvents\Beep.StreamingEvents.csproj" />
+    <ProjectReference Include="..\..\Beep.StreamingEvents.Mcp\Beep.StreamingEvents.Mcp.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Web.Contracts\Beep.StreamingEvents.Web.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.1" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.4" />
+  </ItemGroup>
+
+</Project>

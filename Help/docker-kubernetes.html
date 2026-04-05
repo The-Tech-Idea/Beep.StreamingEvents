@@ -1,0 +1,242 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Docker &amp; Kubernetes - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Deployment</span><span>›</span>
+                    <span>Docker &amp; Kubernetes</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Docker &amp; Kubernetes</h1>
+                    <p class="page-subtitle">Deploy single-node instances with Docker or scale to a 3-node HA cluster with Kubernetes StatefulSets.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Dockerfile</h2>
+                    <div class="code-example">
+                        <pre><code class="language-dockerfile">FROM mcr.microsoft.com/dotnet/runtime:10.0-alpine AS base
+WORKDIR /app
+EXPOSE 5555 5556 9100
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY . .
+RUN dotnet publish -c Release -r linux-x64 \
+    --self-contained true \
+    -p:PublishSingleFile=true \
+    -o /app/publish
+
+FROM base AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENTRYPOINT ["./beep-stream", "node", "start"]</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>docker-compose — Single Node</h2>
+                    <div class="code-example">
+                        <pre><code class="language-yaml">services:
+  beep:
+    image: thetechidea/beep-stream:latest
+    ports:
+      - "5555:5555"
+      - "9100:9100"
+    volumes:
+      - beep-data:/app/data
+      - ./beep-node.json:/app/beep-node.json:ro
+    restart: unless-stopped
+
+volumes:
+  beep-data:</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>docker-compose — 3-Node Cluster</h2>
+                    <div class="code-example">
+                        <pre><code class="language-yaml">services:
+  beep-1:
+    image: thetechidea/beep-stream:latest
+    environment:
+      BEEP_NODE__ID: node-1
+      BEEP_NODE__ROLE: seed
+      BEEP_NETWORK__HOST: beep-1
+      BEEP_CLUSTER__SEEDNODES: "beep-2:5556,beep-3:5556"
+    ports: ["5555:5555"]
+    volumes: [beep-data-1:/app/data]
+    networks: [beep-net]
+
+  beep-2:
+    image: thetechidea/beep-stream:latest
+    environment:
+      BEEP_NODE__ID: node-2
+      BEEP_NODE__ROLE: peer
+      BEEP_NETWORK__HOST: beep-2
+      BEEP_CLUSTER__SEEDNODES: "beep-1:5556,beep-3:5556"
+    volumes: [beep-data-2:/app/data]
+    networks: [beep-net]
+
+  beep-3:
+    image: thetechidea/beep-stream:latest
+    environment:
+      BEEP_NODE__ID: node-3
+      BEEP_NODE__ROLE: peer
+      BEEP_NETWORK__HOST: beep-3
+      BEEP_CLUSTER__SEEDNODES: "beep-1:5556,beep-2:5556"
+    volumes: [beep-data-3:/app/data]
+    networks: [beep-net]
+
+volumes:
+  beep-data-1:
+  beep-data-2:
+  beep-data-3:
+
+networks:
+  beep-net:</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Kubernetes StatefulSet (3 replicas)</h2>
+                    <div class="code-example">
+                        <h4>beep-statefulset.yaml</h4>
+                        <pre><code class="language-yaml">apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: beep-stream
+spec:
+  serviceName: beep-headless
+  replicas: 3
+  selector:
+    matchLabels: {app: beep-stream}
+  template:
+    metadata:
+      labels: {app: beep-stream}
+    spec:
+      containers:
+        - name: beep-stream
+          image: thetechidea/beep-stream:latest
+          ports:
+            - containerPort: 5555
+            - containerPort: 5556
+            - containerPort: 9100
+          env:
+            - name: BEEP_NODE__ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: BEEP_CLUSTER__SEEDNODES
+              value: "beep-stream-0.beep-headless:5556,beep-stream-1.beep-headless:5556,beep-stream-2.beep-headless:5556"
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+          readinessProbe:
+            httpGet: {path: /health, port: 9100}
+            initialDelaySeconds: 10
+            periodSeconds: 5
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: beep-headless
+spec:
+  clusterIP: None
+  selector: {app: beep-stream}
+  ports:
+    - name: broker
+      port: 5555
+    - name: cluster
+      port: 5556
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: beep-stream
+spec:
+  selector: {app: beep-stream}
+  ports:
+    - name: broker
+      port: 5555
+      targetPort: 5555</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Horizontal Pod Autoscaler</h2>
+                    <div class="code-example">
+                        <pre><code class="language-yaml">apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: beep-stream-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: beep-stream
+  minReplicas: 3
+  maxReplicas: 9
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70</code></pre>
+                    </div>
+                    <div class="warning">
+                        <strong>Warning:</strong> Always scale in odd increments (3 → 5 → 7) to maintain a Raft quorum majority.
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="packaging-distribution.html"><i class="bi bi-arrow-left"></i> Packaging &amp; Distribution</a>
+                    <a href="api-reference.html">API Reference <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,291 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Reference - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <!-- metadata docs_file: APIReference.md -->
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Reference</span><span>›</span>
+                    <span>API Reference</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>API Reference</h1>
+                    <p class="page-subtitle">Complete reference for the <code>TheTechIdea.Beep.StreamingEvents</code> public API — interfaces, DI registration, models, and extension points.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Namespace Tree</h2>
+                    <pre><code class="language-text">TheTechIdea.Beep.StreamingEvents
+├── IBeepStreamNode
+├── IBeepStreamBroker
+├── IBeepStreamProducer
+├── IBeepStreamConsumer
+├── IStorageProvider
+├── ISchemaRegistry
+├── IHealthContributor
+├── ITenantManager
+├── ISagaCoordinator
+├── IOutboxDispatcher
+├── Functions
+│   ├── IBeepFunction
+│   ├── IStatelessFunction
+│   ├── IStatefulFunction
+│   └── FunctionManager
+├── Connectors
+│   ├── ISourceConnector
+│   ├── ISinkConnector
+│   └── ConnectorManager
+├── Security
+│   ├── IEncryptionProvider
+│   ├── IKeyStore
+│   ├── ITokenValidator
+│   └── StreamAuthMiddleware
+├── GeoReplication
+│   ├── GeoReplicationManager
+│   ├── IConflictResolver
+│   └── ReplicationMonitor
+├── KeyValue
+│   └── IBeepKeyValueStore&lt;TValue&gt;
+├── ObjectStore
+│   └── IBeepObjectStore
+├── RateLimiting
+│   ├── IStreamRateLimiter
+│   └── IMessageScheduler
+├── Query
+│   ├── BeepQLLexer
+│   ├── BeepQLParser
+│   ├── QueryPlanner
+│   └── QueryExecutor
+├── Mcp
+│   ├── BeepMcpServer
+│   ├── McpToolRegistry
+│   └── NaturalLanguageQueryBridge
+├── Telemetry
+│   ├── MetricHistoryStore
+│   ├── StreamLineageTracker
+│   ├── AlertManager
+│   └── StreamTelemetryInstrumentation
+├── Testing
+│   ├── BeepTestKit
+│   ├── ChaosEngine
+│   └── BenchmarkSuite
+├── Migration
+│   └── IMigrationAssistant
+├── Models
+│   ├── StreamMessage&lt;T&gt;
+│   ├── TopicConfig
+│   ├── TenantConfig
+│   ├── RetryPolicy
+│   └── HealthStatus
+└── Extensions
+    ├── BeepStreamingServiceCollectionExtensions
+    └── BeepStreamingHostBuilderExtensions</code></pre>
+                </section>
+
+                <section class="section">
+                    <h2>Core Interfaces</h2>
+                    <table>
+                        <thead><tr><th>Interface</th><th>Purpose</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>IBeepStreamNode</code></td><td>Lifecycle — start, stop, and observe the broker node</td></tr>
+                            <tr><td><code>IBeepStreamBroker</code></td><td>Admin operations — create topics, manage partitions</td></tr>
+                            <tr><td><code>IBeepStreamProducer</code></td><td>Produce messages to a topic</td></tr>
+                            <tr><td><code>IBeepStreamConsumer</code></td><td>Consume messages from a topic with group semantics</td></tr>
+                            <tr><td><code>IStorageProvider</code></td><td>Pluggable storage backend</td></tr>
+                            <tr><td><code>ISchemaRegistry</code></td><td>Register, validate, and evolve message schemas</td></tr>
+                            <tr><td><code>IHealthContributor</code></td><td>Report subsystem health status</td></tr>
+                            <tr><td><code>ITenantManager</code></td><td>Create and manage tenant namespaces and quotas</td></tr>
+                            <tr><td><code>ISagaCoordinator</code></td><td>Define and execute distributed saga workflows</td></tr>
+                            <tr><td><code>IOutboxDispatcher</code></td><td>Reliably dispatch outbox entries to the broker</td></tr>
+                        </tbody>
+                    </table>
+
+                    <h3>Stream Processing Interfaces</h3>
+                    <table>
+                        <thead><tr><th>Interface / Class</th><th>Purpose</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>IBeepFunction</code></td><td>Base interface for all stream functions (Filter, Map, Aggregate, etc.)</td></tr>
+                            <tr><td><code>IStatelessFunction</code></td><td>Stateless function — one-in, one-out processing</td></tr>
+                            <tr><td><code>IStatefulFunction</code></td><td>Stateful function with <code>IFunctionStateStore</code> access</td></tr>
+                            <tr><td><code>FunctionManager</code></td><td>Deploy, undeploy, list, and manage stream function lifecycle</td></tr>
+                            <tr><td><code>ISourceConnector</code></td><td>Poll external systems and yield <code>ConnectorRecord</code> via <code>IAsyncEnumerable</code></td></tr>
+                            <tr><td><code>ISinkConnector</code></td><td>Write records to external systems (<code>PutAsync</code>, <code>FlushAsync</code>)</td></tr>
+                            <tr><td><code>ConnectorManager</code></td><td>Deploy, manage, and monitor source/sink connectors</td></tr>
+                        </tbody>
+
+                    <h3>Security &amp; Access Interfaces</h3>
+                    <table>
+                        <thead><tr><th>Interface / Class</th><th>Purpose</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>IEncryptionProvider</code></td><td>Encrypt/decrypt message payloads (AES-256-GCM default)</td></tr>
+                            <tr><td><code>IKeyStore</code></td><td>Manage symmetric encryption keys</td></tr>
+                            <tr><td><code>ITokenValidator</code></td><td>Validate JWT/OIDC bearer tokens</td></tr>
+                            <tr><td><code>StreamAuthMiddleware</code></td><td>Pipeline middleware for auth enforcement</td></tr>
+                            <tr><td><code>IStreamRateLimiter</code></td><td>Token-bucket rate limiting per key</td></tr>
+                            <tr><td><code>IMessageScheduler</code></td><td>Schedule or delay message delivery</td></tr>
+                        </tbody>
+
+                    <h3>Data Stores &amp; Replication</h3>
+                    <table>
+                        <thead><tr><th>Interface / Class</th><th>Purpose</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>IBeepKeyValueStore&lt;TValue&gt;</code></td><td>KV store with revision history, watch, and purge</td></tr>
+                            <tr><td><code>IBeepObjectStore</code></td><td>Large-object store with SHA-256 checksums</td></tr>
+                            <tr><td><code>GeoReplicationManager</code></td><td>Active/passive and active/active cross-cluster replication</td></tr>
+                            <tr><td><code>IConflictResolver</code></td><td>Custom conflict resolution for active-active replication</td></tr>
+                        </tbody>
+
+                    <h3>Query, AI &amp; Observability</h3>
+                    <table>
+                        <thead><tr><th>Interface / Class</th><th>Purpose</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>BeepQLLexer / BeepQLParser</code></td><td>Lex and parse BeepQL SQL-like queries</td></tr>
+                            <tr><td><code>QueryPlanner / QueryExecutor</code></td><td>Plan and execute queries against streaming topics</td></tr>
+                            <tr><td><code>BeepMcpServer</code></td><td>MCP server exposing tools, resources, and prompts to AI agents</td></tr>
+                            <tr><td><code>NaturalLanguageQueryBridge</code></td><td>Convert natural language to BeepQL and execute</td></tr>
+                            <tr><td><code>MetricHistoryStore</code></td><td>Historical metrics with multi-tier downsampling</td></tr>
+                            <tr><td><code>StreamLineageTracker</code></td><td>Data lineage DAG with Mermaid export</td></tr>
+                            <tr><td><code>AlertManager</code></td><td>Rule-based alerting with webhook/delegate channels</td></tr>
+                        </tbody>
+
+                    <h3>Testing &amp; Migration</h3>
+                    <table>
+                        <thead><tr><th>Interface / Class</th><th>Purpose</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>BeepTestKit</code></td><td>In-process test harness with MockBroker</td></tr>
+                            <tr><td><code>ChaosEngine</code></td><td>Inject latency, failures, and network partitions</td></tr>
+                            <tr><td><code>BenchmarkSuite</code></td><td>Standardized throughput and latency benchmarks</td></tr>
+                            <tr><td><code>IMigrationAssistant</code></td><td>Analyse, plan, and execute Kafka-to-Beep migrations</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>DI Registration</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">// Program.cs — minimal setup
+builder.Services.AddBeepStreaming(opts =>
+{
+    opts.BrokerHost     = "localhost";
+    opts.BrokerPort     = 5555;
+    opts.StorageProvider = "sqlite";
+    opts.StoragePath    = "./data/beep.db";
+});
+
+// With full options
+builder.Services.AddBeepStreaming(opts =>
+{
+    opts.BrokerHost     = "node1.prod.example.com";
+    opts.BrokerPort     = 5555;
+    opts.StorageProvider = "postgresql";
+    opts.ConnectionString = builder.Configuration
+        .GetConnectionString("BeepDb");
+    opts.EnableMultiTenancy = true;
+    opts.EnableSchemaRegistry = true;
+    opts.EnableSagaOrchestration = true;
+    opts.MetricsPort    = 9100;
+})
+.AddHealthContributor&lt;MyDatabaseHealthContributor&gt;()
+.AddStorageProvider&lt;MyCustomStorageProvider&gt;();
+
+// Host builder extension (for hosted mode)
+builder.Host.UseBeepStreamingNode();</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>BeepStreamOptions Properties</h2>
+                    <table>
+                        <thead><tr><th>Property</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>BrokerHost</code></td><td>string</td><td>localhost</td><td>Broker host to connect to</td></tr>
+                            <tr><td><code>BrokerPort</code></td><td>int</td><td>5555</td><td>Broker port</td></tr>
+                            <tr><td><code>StorageProvider</code></td><td>string</td><td>sqlite</td><td>Name of the storage provider</td></tr>
+                            <tr><td><code>StoragePath</code></td><td>string</td><td>./data</td><td>Base data directory for embedded providers</td></tr>
+                            <tr><td><code>ConnectionString</code></td><td>string</td><td>null</td><td>Connection string for remote providers</td></tr>
+                            <tr><td><code>EnableMultiTenancy</code></td><td>bool</td><td>false</td><td>Enable tenant namespace isolation</td></tr>
+                            <tr><td><code>EnableSchemaRegistry</code></td><td>bool</td><td>false</td><td>Enable schema validation on produce/consume</td></tr>
+                            <tr><td><code>EnableSagaOrchestration</code></td><td>bool</td><td>false</td><td>Register saga coordinator and state store</td></tr>
+                            <tr><td><code>MetricsPort</code></td><td>int</td><td>0</td><td>Prometheus scrape port (0 = disabled)</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>StreamMessage&lt;T&gt;</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class StreamMessage&lt;T&gt;
+{
+    public string           Key        { get; set; }
+    public T                Value      { get; set; }
+    public string           Topic      { get; set; }
+    public int              Partition  { get; set; }
+    public long             Offset     { get; set; }
+    public DateTimeOffset   Timestamp  { get; set; }
+    public IDictionary&lt;string, string&gt; Headers { get; set; }
+    public string           SchemaName { get; set; }
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Exception Hierarchy</h2>
+                    <table>
+                        <thead><tr><th>Exception</th><th>When thrown</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>BeepStreamException</code></td><td>Base class for all Beep exceptions</td></tr>
+                            <tr><td><code>BrokerUnavailableException</code></td><td>Cannot reach the broker after retries</td></tr>
+                            <tr><td><code>TopicNotFoundException</code></td><td>Produce/consume on a non-existent topic</td></tr>
+                            <tr><td><code>SchemaValidationException</code></td><td>Message fails schema validation</td></tr>
+                            <tr><td><code>QuotaExceededException</code></td><td>Tenant message rate or topic count exceeded</td></tr>
+                            <tr><td><code>SagaFailedException</code></td><td>All saga compensations exhausted</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="docker-kubernetes.html"><i class="bi bi-arrow-left"></i> Docker &amp; Kubernetes</a>
+                    <a href="best-practices.html">Best Practices <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

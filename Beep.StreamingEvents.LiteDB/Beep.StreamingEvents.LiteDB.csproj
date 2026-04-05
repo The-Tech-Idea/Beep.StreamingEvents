@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    	  <TargetFrameworks>net9.0;net10.0;net10.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <PackageId>TheTechIdea.Beep.StreamingEvents.LiteDB</PackageId>
+    <Authors>The Tech Idea</Authors>
+    <Version>1.0.0</Version>
+    <Product>TheTechIdea.Beep.StreamingEvents.LiteDB</Product>
+    <Description>LiteDB provider for Beep Streaming Events</Description>
+    <Copyright>2026</Copyright>
+    <PackageProjectUrl>https://github.com/The-Tech-Idea/Beep.StreamingEvents</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/The-Tech-Idea/Beep.StreamingEvents</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LiteDB" Version="5.0.21" />
+    <ProjectReference Include="..\Beep.StreamingEvents\Beep.StreamingEvents.csproj" />
+  </ItemGroup>
+
+</Project>

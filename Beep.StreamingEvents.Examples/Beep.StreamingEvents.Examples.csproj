@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net9.0;net10.0;net10.0</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <GeneratePackageOnBuild>False</GeneratePackageOnBuild>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>TheTechIdea.Beep.StreamandEvents.Examples</RootNamespace>
+    <Description>Reference / documentation examples for Beep StreamingEvents — not distributed as a NuGet package.</Description>
+    <GenerateDocumentationFile>False</GenerateDocumentationFile>
+    <!-- Examples are reference code; suppress warnings for incomplete implementations -->
+    <NoWarn>$(NoWarn);CS1998;CS0162;CS8618</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Non-code assets included as None so they travel with the project -->
+    <None Include="**/*.properties" />
+    <None Include="**/*.beepstream" />
+    <None Include="README.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Beep.StreamingEvents\Beep.StreamingEvents.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Mcp\Beep.StreamingEvents.Mcp.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Testing\Beep.StreamingEvents.Testing.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Query\Beep.StreamingEvents.Query.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Tools\Beep.StreamingEvents.Tools.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.*" />
+  </ItemGroup>
+
+</Project>

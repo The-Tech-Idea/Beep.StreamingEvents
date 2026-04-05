@@ -1,0 +1,87 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Schema
+
+<MudOverlay Visible="true" DarkBackground="true" ZIndex="200" />
+
+<MudPaper Style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:201;width:520px;max-height:90vh;overflow-y:auto"
+          Class="pa-6" Elevation="8">
+
+    <MudText Typo="Typo.h6" Class="mb-1">Register Schema</MudText>
+    <MudDivider Class="mb-4" />
+
+    <MudTextField @bind-Value="_model.Subject"
+                  Label="Subject *"
+                  Placeholder="e.g. order-value"
+                  Immediate="true"
+                  Class="mb-3"
+                  Disabled="@(!string.IsNullOrEmpty(Subject))" />
+
+    <MudStack Row="true" Spacing="2" Class="mb-3" Wrap="Wrap.Wrap">
+        <MudText Typo="Typo.body2" Class="align-self-center">Format:</MudText>
+        <MudRadioGroup T="string" @bind-Value="_model.Format">
+            <MudRadio T="string" Value="@("Json")">JSON</MudRadio>
+            <MudRadio T="string" Value="@("Avro")">Avro</MudRadio>
+            <MudRadio T="string" Value="@("Protobuf")">Protobuf</MudRadio>
+        </MudRadioGroup>
+    </MudStack>
+
+    <MudSelect T="string" @bind-Value="_model.Compatibility" Label="Compatibility" Class="mb-3">
+        <MudSelectItem Value="@("Backward")">Backward</MudSelectItem>
+        <MudSelectItem Value="@("Forward")">Forward</MudSelectItem>
+        <MudSelectItem Value="@("Full")">Full</MudSelectItem>
+        <MudSelectItem Value="@("None")">None</MudSelectItem>
+    </MudSelect>
+
+    <MudTextField @bind-Value="_model.SchemaDefinition"
+                  Label="Schema Content *"
+                  Placeholder='{ "$schema": "...", "type": "object" }'
+                  Lines="8"
+                  Immediate="false"
+                  Class="mb-3"
+                  Style="font-family:monospace;font-size:13px" />
+
+    @if (_validationResult is not null)
+    {
+        @if (_validationResult.IsValid)
+        {
+            <MudAlert Severity="Severity.Success" Dense="true" Class="mb-3">Schema syntax is valid ✓</MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">
+                <MudList T="string" Dense="true">
+                    @foreach (var e in _validationResult.Errors)
+                    {
+                        <MudListItem T="string" Icon="@Icons.Material.Filled.Error">@e</MudListItem>
+                    }
+                </MudList>
+            </MudAlert>
+        }
+    }
+
+    @if (!string.IsNullOrEmpty(_errorMsg))
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-3">@_errorMsg</MudAlert>
+    }
+
+    <MudDivider Class="mb-4" />
+
+    <MudStack Row="true" Justify="Justify.SpaceBetween" Spacing="2">
+        <MudButton Variant="Variant.Outlined"
+                   StartIcon="@Icons.Material.Filled.FactCheck"
+                   OnClick="ValidateSyntax"
+                   Disabled="@_busy">Validate Syntax</MudButton>
+
+        <MudStack Row="true" Spacing="2">
+            <MudButton Variant="Variant.Text"
+                       Disabled="@_busy"
+                       OnClick="@(_ => OnClose.InvokeAsync(false))">Cancel</MudButton>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       OnClick="Submit"
+                       Disabled="@_busy">
+                @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                Register
+            </MudButton>
+        </MudStack>
+    </MudStack>
+</MudPaper>

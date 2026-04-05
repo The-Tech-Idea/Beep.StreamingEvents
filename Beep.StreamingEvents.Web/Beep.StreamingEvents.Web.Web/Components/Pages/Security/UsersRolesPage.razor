@@ -1,0 +1,80 @@
+@page "/security/users"
+@layout AdminLayout
+
+@using TheTechIdea.Beep.StreamandEvents.Admin.Security
+@using MudBlazor
+
+<PageTitle>Users &amp; Roles</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h5">Users &amp; Roles</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled"
+               Color="MudBlazor.Color.Primary"
+               StartIcon="@Icons.Material.Filled.PersonAdd"
+               OnClick="OpenAssign">
+        Assign User
+    </MudButton>
+</MudStack>
+
+@if (_isLoading && !_users.Any())
+{
+    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+}
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+}
+
+<MudTable T="UserAssignmentDto"
+          Items="@_users"
+          Dense="true"
+          Hover="true"
+          Elevation="2"
+          Loading="_isLoading">
+    <HeaderContent>
+        <MudTh>Principal</MudTh>
+        <MudTh>Email</MudTh>
+        <MudTh>Roles</MudTh>
+        <MudTh>Tenant Scopes</MudTh>
+        <MudTh>Last Login</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Principal">
+            <MudText Typo="Typo.body2"><b>@context.PrincipalId</b></MudText>
+        </MudTd>
+        <MudTd DataLabel="Email">@context.Email</MudTd>
+        <MudTd DataLabel="Roles">
+            @foreach (var role in context.Roles)
+            {
+                <MudChip T="string" Size="Size.Small" Color="MudBlazor.Color.Primary" Class="mr-1">@role</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="Tenant Scopes">
+            @foreach (var tenant in context.TenantScope)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="mr-1">@tenant</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="Last Login">
+            @(context.LastLoginAt.HasValue ? context.LastLoginAt.Value.ToString("g") : "-")
+        </MudTd>
+        <MudTd DataLabel="Actions">
+            <MudIconButton Icon="@Icons.Material.Filled.PersonRemove"
+                           Color="MudBlazor.Color.Error"
+                           Size="Size.Small"
+                           OnClick="@(() => Revoke(context.PrincipalId))"
+                           Title="Revoke Access" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText>No users assigned.</MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@if (_showAssign)
+{
+    <AssignUserDialog OnClose="CloseAssign" />
+}

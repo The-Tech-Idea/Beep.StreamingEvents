@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "node-leader": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "BEEP_nodeId": "node-leader",
+        "BEEP_role": "ControllerBroker",
+        "BEEP_metricsPort": "9091"
+      }
+    },
+    "node-follower-1": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "BEEP_nodeId": "node-follower-1",
+        "BEEP_role": "Broker",
+        "BEEP_metricsPort": "9092"
+      }
+    },
+    "node-follower-2": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "BEEP_nodeId": "node-follower-2",
+        "BEEP_role": "Observer",
+        "BEEP_metricsPort": "9093"
+      }
+    }
+  }
+}

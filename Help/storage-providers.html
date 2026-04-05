@@ -1,0 +1,255 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Storage Provider Reference - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Storage</span><span>›</span>
+                    <span>Provider Reference</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Storage Provider Reference</h1>
+                    <p class="page-subtitle">Detailed configuration, trade-offs, and performance tips for every supported storage backend.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Provider Comparison</h2>
+                    <table>
+                        <thead>
+                            <tr><th>Provider</th><th>Embedded</th><th>ACID</th><th>Clustering</th><th>Max size</th><th>Best for</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>SQLite</strong></td>
+                                <td class="check">✔</td>
+                                <td class="check">✔</td>
+                                <td class="cross">✘</td>
+                                <td>~140 GB</td>
+                                <td>Single node, dev, edge</td>
+                            </tr>
+                            <tr>
+                                <td><strong>LiteDB</strong></td>
+                                <td class="check">✔</td>
+                                <td class="check">✔</td>
+                                <td class="cross">✘</td>
+                                <td>~2 GB single file</td>
+                                <td>Single node, .NET embedded</td>
+                            </tr>
+                            <tr>
+                                <td><strong>SQL Server</strong></td>
+                                <td class="cross">✘</td>
+                                <td class="check">✔</td>
+                                <td class="check">✔</td>
+                                <td>524 PB</td>
+                                <td>Enterprise, Windows shops</td>
+                            </tr>
+                            <tr>
+                                <td><strong>PostgreSQL</strong></td>
+                                <td class="cross">✘</td>
+                                <td class="check">✔</td>
+                                <td class="check">✔</td>
+                                <td>Unlimited</td>
+                                <td>Multi-node, cloud, Linux</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Redis</strong></td>
+                                <td class="cross">✘</td>
+                                <td class="partial">~</td>
+                                <td class="check">✔</td>
+                                <td>RAM-bound</td>
+                                <td>Ultra-low latency, ephemeral</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>SQLite</h2>
+                    <div class="code-example">
+                        <h4>beep-node.json — SQLite config</h4>
+                        <pre><code class="language-json">{
+  "storage": {
+    "provider": "sqlite",
+    "sqlite": {
+      "dataPath": "./data/beep.db",
+      "walMode": true,
+      "cacheSizeKb": 65536,
+      "busyTimeoutMs": 5000
+    }
+  }
+}</code></pre>
+                    </div>
+                    <ul>
+                        <li>Enable <strong>WAL mode</strong> (<code>"walMode": true</code>) for concurrent readers + one writer.</li>
+                        <li>Set <code>cacheSizeKb</code> to 25–50 % of available RAM for best read performance.</li>
+                        <li>Run <code>beep-stream storage compact</code> weekly to reclaim space after retention purges.</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>LiteDB</h2>
+                    <div class="code-example">
+                        <h4>beep-node.json — LiteDB config</h4>
+                        <pre><code class="language-json">{
+  "storage": {
+    "provider": "litedb",
+    "litedb": {
+      "dataPath": "./data/beep.ldb",
+      "journalEnabled": true,
+      "upgradeIfOlderVersion": true
+    }
+  }
+}</code></pre>
+                    </div>
+                    <ul>
+                        <li>LiteDB stores data as BSON documents — no schema migration needed.</li>
+                        <li>Thread-safe for multiple threads in the same process; <em>not</em> multi-process safe.</li>
+                        <li>Recommended for scenarios where SQLite is not available (e.g., some AOT builds).</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>SQL Server</h2>
+                    <div class="code-example">
+                        <h4>beep-node.json — SQL Server config</h4>
+                        <pre><code class="language-json">{
+  "storage": {
+    "provider": "sqlserver",
+    "sqlserver": {
+      "connectionString": "Server=.;Database=BeepStreaming;Integrated Security=true;",
+      "schemaName": "beep",
+      "commandTimeoutSec": 30,
+      "enableRetryOnFailure": true
+    }
+  }
+}</code></pre>
+                    </div>
+                    <ul>
+                        <li>Create the <code>beep</code> schema in the target database before first start — the broker creates tables automatically.</li>
+                        <li>Add a non-clustered index on <code>(topic_id, partition_id, offset)</code> for range-scan consumer reads.</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>PostgreSQL</h2>
+                    <div class="code-example">
+                        <h4>beep-node.json — PostgreSQL config</h4>
+                        <pre><code class="language-json">{
+  "storage": {
+    "provider": "postgresql",
+    "postgresql": {
+      "connectionString": "Host=localhost;Port=5432;Database=beep;Username=beep;Password=secret",
+      "schemaName": "beep",
+      "useNpgsql": true,
+      "enableListenNotify": true
+    }
+  }
+}</code></pre>
+                    </div>
+                    <ul>
+                        <li>Enable <code>enableListenNotify</code> for real-time partition-change notifications to the broker.</li>
+                        <li>Use <strong>declarative table partitioning</strong> (<code>PARTITION BY RANGE (offset)</code>) for very high volume topics.</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>Redis</h2>
+                    <div class="code-example">
+                        <h4>beep-node.json — Redis config</h4>
+                        <pre><code class="language-json">{
+  "storage": {
+    "provider": "redis",
+    "redis": {
+      "connectionString": "localhost:6379",
+      "database": 0,
+      "keyPrefix": "beep:",
+      "messageTtlSec": 86400,
+      "useStreams": true
+    }
+  }
+}</code></pre>
+                    </div>
+                    <ul>
+                        <li>Uses Redis Streams (<code>XADD</code> / <code>XREAD</code>) when <code>useStreams: true</code>.</li>
+                        <li>Messages are RAM-bound — set <code>messageTtlSec</code> to limit memory usage.</li>
+                        <li>For Redis Cluster, use the StackExchange.Redis cluster connection string.</li>
+                    </ul>
+                </section>
+
+                <section class="section">
+                    <h2>Custom IStorageProvider</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public class MyCustomStorageProvider : IStorageProvider
+{
+    public string ProviderId => "my-custom";
+
+    public Task InitializeAsync(IConfiguration config, CancellationToken ct)
+    {
+        // Connect to your store
+        return Task.CompletedTask;
+    }
+
+    public Task AppendAsync(string topic, int partition, StreamMessage msg,
+        CancellationToken ct)
+    {
+        // Persist the message
+        return Task.CompletedTask;
+    }
+
+    public IAsyncEnumerable&lt;StreamMessage&gt; ReadAsync(
+        string topic, int partition, long fromOffset, CancellationToken ct)
+    {
+        // Return messages from fromOffset onwards
+        return AsyncEnumerable.Empty&lt;StreamMessage&gt;();
+    }
+}
+
+// Register in DI
+services.AddBeepStreaming(opts => opts.StorageProvider = "my-custom")
+        .AddStorageProvider&lt;MyCustomStorageProvider&gt;();</code></pre>
+                    </div>
+                </section>
+
+                <div class="nav-links">
+                    <a href="storage-management.html"><i class="bi bi-arrow-left"></i> Storage Management</a>
+                    <a href="interactive-repl.html">Interactive REPL <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div><p>&copy; 2025 The Tech Idea &mdash; Beep Streaming Platform</p></div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

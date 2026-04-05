@@ -1,0 +1,29 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.GeoReplication
+
+<MudDialog>
+    <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+        }
+
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_vm.ClusterId" Label="Cluster ID" Required="true" RequiredError="Required" />
+            <MudTextField @bind-Value="_vm.Endpoint" Label="Endpoint URL" Required="true" RequiredError="Required" Class="mt-3" />
+            <MudTextField @bind-Value="_vm.Region" Label="Region" Class="mt-3" />
+            <MudSelect @bind-Value="_vm.Role" Label="Role" Class="mt-3">
+                <MudSelectItem Value="@("Primary")">Primary</MudSelectItem>
+                <MudSelectItem Value="@("Mirror")">Mirror</MudSelectItem>
+                <MudSelectItem Value="@("Peer")">Peer</MudSelectItem>
+            </MudSelect>
+            <MudTextField @bind-Value="_vm.AuthToken" Label="Auth Token" InputType="InputType.Password" Class="mt-3" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="_isSaving">
+            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            Register
+        </MudButton>
+    </DialogActions>
+</MudDialog>

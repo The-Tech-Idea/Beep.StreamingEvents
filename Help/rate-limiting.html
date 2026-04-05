@@ -1,0 +1,210 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rate Limiting &amp; Quotas - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a><span>›</span>
+                    <span>Security &amp; Access</span><span>›</span>
+                    <span>Rate Limiting &amp; Quotas</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Rate Limiting &amp; Quotas</h1>
+                    <p class="page-subtitle">Token-bucket rate limiting, per-tenant quotas with soft/hard enforcement, and delayed message scheduling.</p>
+                </div>
+
+                <!-- ── Rate Limiting ── -->
+                <section class="section">
+                    <h2>Rate Limiting</h2>
+                    <p>The <code>IStreamRateLimiter</code> interface provides a token-bucket algorithm that controls how many messages a producer or consumer can process per time window.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public interface IStreamRateLimiter
+{
+    Task&lt;bool&gt; TryAcquireAsync(string key, int tokens = 1);
+    Task&lt;RateLimitInfo&gt; GetInfoAsync(string key);
+    Task ResetAsync(string key);
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Rate Limit Configuration</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var config = new RateLimitConfig
+{
+    Key = "tenant:acme:produce",
+    MaxTokens = 1000,                    // Bucket capacity
+    RefillRate = 100,                    // Tokens per second
+    RefillInterval = TimeSpan.FromSeconds(1),
+    BurstAllowance = 200                // Extra tokens for bursts
+};</code></pre>
+                    </div>
+                    <table>
+                        <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Key</code></td><td><code>string</code></td><td>Unique identifier (e.g. <code>tenant:{id}:produce</code>)</td></tr>
+                            <tr><td><code>MaxTokens</code></td><td><code>int</code></td><td>Maximum bucket capacity</td></tr>
+                            <tr><td><code>RefillRate</code></td><td><code>int</code></td><td>Tokens added per refill interval</td></tr>
+                            <tr><td><code>RefillInterval</code></td><td><code>TimeSpan</code></td><td>How often tokens are replenished</td></tr>
+                            <tr><td><code>BurstAllowance</code></td><td><code>int</code></td><td>Extra tokens allowed above MaxTokens for short bursts</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Usage</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var limiter = new TokenBucketRateLimiter(config);
+
+// Check before producing
+if (await limiter.TryAcquireAsync("tenant:acme:produce"))
+{
+    await producer.ProduceAsync(topic, message);
+}
+else
+{
+    // Rate limited — back off or queue
+    var info = await limiter.GetInfoAsync("tenant:acme:produce");
+    Console.WriteLine($"Retry after {info.RetryAfter.TotalMilliseconds}ms");
+}</code></pre>
+                    </div>
+                </section>
+
+                <!-- ── Per-Tenant Quotas ── -->
+                <section class="section">
+                    <h2>Per-Tenant Quotas</h2>
+                    <p>The <code>QuotaEnforcementService</code> enforces resource limits per tenant. Quotas can be <strong>soft</strong> (warn but allow) or <strong>hard</strong> (reject when exceeded).</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var quota = new TenantQuota
+{
+    TenantId = "acme",
+    MaxTopics = 100,
+    MaxPartitionsPerTopic = 32,
+    MaxProduceRatePerSecond = 10_000,
+    MaxConsumeRatePerSecond = 50_000,
+    MaxStorageBytes = 10L * 1024 * 1024 * 1024, // 10 GB
+    Enforcement = QuotaEnforcement.Hard          // or Soft
+};</code></pre>
+                    </div>
+                    <table>
+                        <thead><tr><th>Enforcement</th><th>Behavior</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Soft</code></td><td>Log warning and emit metric when quota exceeded; operations continue</td></tr>
+                            <tr><td><code>Hard</code></td><td>Reject operations that exceed the quota with an error response</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <!-- ── Message Scheduling ── -->
+                <section class="section">
+                    <h2>Message Scheduling</h2>
+                    <p>The <code>IMessageScheduler</code> provides delayed and scheduled delivery of messages — useful for retry delays, reminders, and workflow timeouts.</p>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public interface IMessageScheduler
+{
+    Task&lt;string&gt; ScheduleAsync(string topic, object message,
+        DateTimeOffset deliverAt);
+    Task&lt;string&gt; DelayAsync(string topic, object message,
+        TimeSpan delay);
+    Task&lt;bool&gt; CancelAsync(string scheduleId);
+    Task&lt;ScheduledMessage?&gt; GetAsync(string scheduleId);
+    Task&lt;IReadOnlyList&lt;ScheduledMessage&gt;&gt; ListPendingAsync(string topic);
+}</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Scheduled delivery</h4>
+                        <pre><code class="language-csharp">var scheduler = broker.GetMessageScheduler();
+
+// Schedule for a specific time
+var id1 = await scheduler.ScheduleAsync(
+    "reminders",
+    new { UserId = "u123", Message = "Your trial expires tomorrow" },
+    DateTimeOffset.UtcNow.AddDays(6));
+
+// Delay by duration
+var id2 = await scheduler.DelayAsync(
+    "order.retry",
+    new { OrderId = "o456", Attempt = 2 },
+    TimeSpan.FromMinutes(5));
+
+// Cancel a scheduled message
+await scheduler.CancelAsync(id1);</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>ScheduledMessage</h2>
+                    <table>
+                        <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>ScheduleId</code></td><td><code>string</code></td><td>Unique identifier</td></tr>
+                            <tr><td><code>Topic</code></td><td><code>string</code></td><td>Target topic</td></tr>
+                            <tr><td><code>Payload</code></td><td><code>object</code></td><td>Serialized message</td></tr>
+                            <tr><td><code>DeliverAt</code></td><td><code>DateTimeOffset</code></td><td>Scheduled delivery time</td></tr>
+                            <tr><td><code>Status</code></td><td><code>ScheduleStatus</code></td><td>Pending, Delivered, Cancelled</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>REST API Endpoints</h2>
+                    <table>
+                        <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/rate-limits</code></td><td>List all rate limit configs</td></tr>
+                            <tr><td><code>PUT</code></td><td><code>/api/v1/rate-limits/{key}</code></td><td>Create/update rate limit</td></tr>
+                            <tr><td><code>DELETE</code></td><td><code>/api/v1/rate-limits/{key}</code></td><td>Remove rate limit</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/quotas/{tenantId}</code></td><td>Get tenant quota</td></tr>
+                            <tr><td><code>PUT</code></td><td><code>/api/v1/quotas/{tenantId}</code></td><td>Set tenant quota</td></tr>
+                            <tr><td><code>POST</code></td><td><code>/api/v1/scheduler/schedule</code></td><td>Schedule a message</td></tr>
+                            <tr><td><code>DELETE</code></td><td><code>/api/v1/scheduler/{scheduleId}</code></td><td>Cancel scheduled message</td></tr>
+                            <tr><td><code>GET</code></td><td><code>/api/v1/scheduler/pending/{topic}</code></td><td>List pending messages</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="encryption-security.html"><i class="bi bi-arrow-left"></i> Encryption &amp; Security</a>
+                    <a href="tenant-management.html">Tenant Management <i class="bi bi-arrow-right"></i></a>
+                </div>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="index.html">Home</a>
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>

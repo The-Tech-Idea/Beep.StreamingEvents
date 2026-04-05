@@ -1,0 +1,23 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+
+<div class="d-flex align-center gap-2">
+    @if (IsLeader)
+    {
+        <MudIcon Icon="@Icons.Material.Filled.Star"
+                 Color="Color.Warning"
+                 Size="Size.Small"
+                 Title="Leader partition" />
+    }
+
+    <MudTooltip Text="@TooltipText" Placement="Placement.Top">
+        <div class="partition-bar-track" style="width:120px; height:10px; background:var(--mud-palette-action-disabled-background); border-radius:4px; overflow:hidden;">
+            <div class="partition-bar-fill"
+                 style="width:@FillPercent%; height:100%; background:@FillColor; border-radius:4px; transition:width 0.3s;">
+            </div>
+        </div>
+    </MudTooltip>
+
+    <MudText Typo="Typo.caption" Color="Color.Secondary">
+        P@(PartitionId)
+    </MudText>
+</div>

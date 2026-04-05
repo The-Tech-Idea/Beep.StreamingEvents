@@ -1,0 +1,132 @@
+﻿<MudNavMenu>
+
+    @* ── CLUSTER ──────────────────────────────────────────────────────────── *@
+    <div class="beep-nav-section-header">CLUSTER</div>
+
+    <MudNavLink Href="@NavConstants.Dashboard"
+                Match="NavLinkMatch.All"
+                Icon="@Icons.Material.Filled.Dashboard">
+        Overview
+    </MudNavLink>
+
+    <MudNavLink Href="@NavConstants.Nodes"
+                Icon="@Icons.Material.Filled.Hub">
+        Nodes
+    </MudNavLink>
+
+    <MudNavLink Href="@NavConstants.Topics"
+                Icon="@Icons.Material.Filled.Topic">
+        Topics
+    </MudNavLink>
+
+    <MudNavLink Href="@NavConstants.Consumers"
+                Icon="@Icons.Material.Filled.Group">
+        Consumer Groups
+    </MudNavLink>
+
+    <MudNavLink Href="@NavConstants.Messages"
+                Icon="@Icons.Material.Filled.Message">
+        Messages
+    </MudNavLink>
+
+    <MudNavLink Href="@NavConstants.Schemas"
+                Icon="@Icons.Material.Filled.Schema">
+        Schema Registry
+    </MudNavLink>
+
+    <MudDivider Class="my-1" />
+
+    @* ── RELIABILITY ──────────────────────────────────────────────────────── *@
+    <div class="beep-nav-section-header">RELIABILITY</div>
+
+    <MudNavGroup Title="Reliability"
+                 Icon="@Icons.Material.Filled.HealthAndSafety"
+                 @bind-Expanded="_reliabilityExpanded">
+        <MudNavLink Href="@NavConstants.Dlq"
+                    Icon="@Icons.Material.Filled.ErrorOutline">
+            Dead Letter Queue
+        </MudNavLink>
+        <MudNavLink Href="@NavConstants.Sagas"
+                    Icon="@Icons.Material.Filled.AccountTree">
+            Sagas
+        </MudNavLink>
+        <MudNavLink Href="@NavConstants.Outbox"
+                    Icon="@Icons.Material.Filled.Outbox">
+            Outbox
+        </MudNavLink>
+    </MudNavGroup>
+
+    <MudDivider Class="my-1" />
+
+    @* ── MONITORING ────────────────────────────────────────────────────────── *@
+    <div class="beep-nav-section-header">MONITORING</div>
+
+    <MudNavLink Href="@NavConstants.Metrics"
+                Icon="@Icons.Material.Filled.BarChart">
+        Metrics
+    </MudNavLink>
+
+    <MudNavLink Href="@NavConstants.Observability"
+                Icon="@Icons.Material.Filled.TrackChanges">
+        Observability
+    </MudNavLink>
+
+    <MudDivider Class="my-1" />
+
+    @* ── ADMIN ─────────────────────────────────────────────────────────────── *@
+    <div class="beep-nav-section-header">ADMIN</div>
+
+    <MudNavLink Href="@NavConstants.Tenants"
+                Icon="@Icons.Material.Filled.Business">
+        Tenants
+    </MudNavLink>
+
+    <MudNavLink Href="@NavConstants.Storage"
+                Icon="@Icons.Material.Filled.Storage">
+        Storage
+    </MudNavLink>
+
+    <MudNavLink Href="@NavConstants.Security"
+                Icon="@Icons.Material.Filled.AdminPanelSettings">
+        Security &amp; ACL
+    </MudNavLink>
+
+    <MudDivider Class="my-1" />
+
+    @* ── PLATFORM ──────────────────────────────────────────────────────────── *@
+    <div class="beep-nav-section-header">PLATFORM</div>
+
+    <MudNavGroup Title="Platform"
+                 Icon="@Icons.Material.Filled.Extension"
+                 @bind-Expanded="_platformExpanded">
+        <MudNavLink Href="@NavConstants.Connectors"
+                    Icon="@Icons.Material.Filled.Cable">
+            Connectors
+        </MudNavLink>
+        <MudNavLink Href="@NavConstants.GeoReplication"
+                    Icon="@Icons.Material.Filled.Public">
+            Geo-Replication
+        </MudNavLink>
+        <MudNavLink Href="@NavConstants.KvStore"
+                    Icon="@Icons.Material.Filled.ViewList">
+            KV / Object Store
+        </MudNavLink>
+        <MudNavLink Href="@NavConstants.RateLimits"
+                    Icon="@Icons.Material.Filled.Speed">
+            Rate Limits &amp; Quotas
+        </MudNavLink>
+        <MudNavLink Href="@NavConstants.Query"
+                    Icon="@Icons.Material.Filled.Terminal">
+            BeepQL Console
+        </MudNavLink>
+        <MudNavLink Href="@NavConstants.Functions"
+                    Icon="@Icons.Material.Filled.Functions">
+            Functions
+        </MudNavLink>
+        <MudNavLink Href="@NavConstants.Encryption"
+                    Icon="@Icons.Material.Filled.EnhancedEncryption">
+            Encryption Keys
+        </MudNavLink>
+    </MudNavGroup>
+
+</MudNavMenu>

@@ -1,0 +1,56 @@
+@layout SetupLayout
+@page "/admin/setup/step1"
+@using Beep.StreamingEvents.Web.Contracts.Admin
+@inject AdminSetupHttpClient SetupClient
+@inject NavigationManager Nav
+
+<MudText Typo="Typo.h5" Class="mb-4">Step 1 — Choose Storage Provider</MudText>
+
+<MudRadioGroup @bind-Value="_provider">
+    <MudRadio Value="@("sqlite")" Color="Color.Primary">
+        <strong>SQLite</strong> — single file, no separate server, recommended for most deployments
+    </MudRadio>
+    <MudRadio Value="@("json")" Color="Color.Secondary">
+        <strong>JSON files</strong> — plain text, easy to inspect, suitable for development
+    </MudRadio>
+</MudRadioGroup>
+
+@if (_provider == "sqlite")
+{
+    <MudTextField @bind-Value="_dbPath" Label="Database path" Placeholder="./beep-admin/admin.db"
+                  HelperText="Relative to the API service working directory"
+                  Class="mt-4" Variant="Variant.Outlined" />
+}
+
+@if (_errors.Length > 0)
+{
+    <MudAlert Severity="Severity.Error" Class="mt-3">
+        @foreach (var e in _errors) { <div>@e</div> }
+    </MudAlert>
+}
+
+<MudStack Row="true" Class="mt-6" Justify="Justify.FlexEnd">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+               OnClick="NextAsync" Disabled="_busy">
+        @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> } else { <span>Next</span> }
+    </MudButton>
+</MudStack>
+
+@code {
+    private string _provider = "sqlite";
+    private string _dbPath   = "";
+    private string[] _errors = [];
+    private bool _busy;
+
+    private async Task NextAsync()
+    {
+        _busy = true;
+        _errors = [];
+        var errs = await SetupClient.PostStep1Async(new Step1Request(_provider, string.IsNullOrWhiteSpace(_dbPath) ? null : _dbPath));
+        if (errs is null)
+            Nav.NavigateTo("/admin/setup/step2");
+        else
+            _errors = errs;
+        _busy = false;
+    }
+}

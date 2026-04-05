@@ -1,0 +1,48 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Shared
+
+@if (Steps is null || Steps.Count == 0)
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-2">No steps recorded.</MudText>
+}
+else
+{
+    <MudTimeline TimelinePosition="TimelinePosition.Start" Class="py-2">
+        @foreach (var step in Steps)
+        {
+            <MudTimelineItem Color="@StepColor(step.Status)" Size="Size.Small" Elevation="0">
+                <ItemContent>
+                    <MudStack Row="false" Spacing="0">
+                        <MudText Typo="Typo.body2">
+                            <strong>@step.StepName</strong>
+                            <MudChip T="string" Size="Size.Small" Color="@StepColor(step.Status)"
+                                     Class="ml-2" Style="height:18px">@step.Status</MudChip>
+                        </MudText>
+                        @if (step.CompletedAt.HasValue)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                @step.CompletedAt.Value.ToLocalTime().ToString("HH:mm:ss")
+                            </MudText>
+                        }
+                        @if (!string.IsNullOrEmpty(step.ErrorMessage))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Error">@step.ErrorMessage</MudText>
+                        }
+                    </MudStack>
+                </ItemContent>
+            </MudTimelineItem>
+        }
+    </MudTimeline>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<SagaStepDto>? Steps { get; set; }
+
+    private static MudBlazor.Color StepColor(string status) => status switch
+    {
+        "Completed"    => MudBlazor.Color.Success,
+        "Running"      => MudBlazor.Color.Info,
+        "Failed"       => MudBlazor.Color.Error,
+        "Compensating" => MudBlazor.Color.Warning,
+        _              => MudBlazor.Color.Default
+    };
+}

@@ -1,0 +1,89 @@
+@page "/observability/alerts"
+@layout AdminLayout
+
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@using MudBlazor
+
+<PageTitle>Alert Rules</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h5">Alert Rules</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled"
+               Color="MudBlazor.Color.Primary"
+               StartIcon="@Icons.Material.Filled.Add"
+               OnClick="OpenCreate">
+        Add Rule
+    </MudButton>
+</MudStack>
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+}
+
+@if (_isLoading && !_alertRules.Any())
+{
+    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+}
+
+<MudTable T="AlertRuleDto"
+          Items="@_alertRules"
+          Loading="_isLoading"
+          Dense="true"
+          Hover="true"
+          Elevation="2">
+    <HeaderContent>
+        <MudTh>Name</MudTh>
+        <MudTh>Metric</MudTh>
+        <MudTh>Condition</MudTh>
+        <MudTh>Severity</MudTh>
+        <MudTh>Status</MudTh>
+        <MudTh>Last Fired</MudTh>
+        <MudTh>Actions</MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        <MudTd DataLabel="Name">@context.Name</MudTd>
+        <MudTd DataLabel="Metric">
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@context.Metric</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Condition">
+            <MudText Typo="Typo.body2">
+                @context.Metric @context.Operator @context.Threshold for @context.Duration
+            </MudText>
+        </MudTd>
+        <MudTd DataLabel="Severity">
+            <MudChip T="string" Size="Size.Small" Color="@SeverityColor(context.Severity)">@context.Severity</MudChip>
+        </MudTd>
+        <MudTd DataLabel="Status">
+            @if (context.IsMuted)
+            {
+                <MudChip T="string" Size="Size.Small" Color="MudBlazor.Color.Warning">Muted</MudChip>
+            }
+            else
+            {
+                <MudChip T="string" Size="Size.Small" Color="MudBlazor.Color.Success">Active</MudChip>
+            }
+        </MudTd>
+        <MudTd DataLabel="Last Fired">
+            @(context.LastFired.HasValue ? context.LastFired.Value.ToLocalTime().ToString("g") : "Never")
+        </MudTd>
+        <MudTd DataLabel="Actions">
+            <MudIconButton Icon="@(context.IsMuted ? Icons.Material.Filled.VolumeOff : Icons.Material.Filled.VolumeUp)"
+                           Size="Size.Small"
+                           Color="MudBlazor.Color.Primary"
+                           OnClick="@(() => ToggleMute(context))"
+                           Title="@(context.IsMuted ? "Unmute" : "Mute")" />
+        </MudTd>
+    </RowTemplate>
+    <NoRecordsContent>
+        <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary" Class="pa-4">
+            No alert rules configured.
+        </MudText>
+    </NoRecordsContent>
+</MudTable>
+
+@if (_showCreate)
+{
+    <AlertRuleDialog OnClose="CloseCreate" />
+}

@@ -1,0 +1,151 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Beep.StreamingEvents.Mcp</name>
+    </assembly>
+    <members>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Mcp.BeepMcpServer">
+            <summary>
+            Model Context Protocol server — handles JSON-RPC 2.0 messages and delegates to
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpToolRegistry"/>, <see cref="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpResourceProvider"/>, and <see cref="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpPromptProvider"/>.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.BeepMcpServer.#ctor(TheTechIdea.Beep.StreamandEvents.Mcp.McpToolRegistry,TheTechIdea.Beep.StreamandEvents.Mcp.McpResourceProvider,TheTechIdea.Beep.StreamandEvents.Mcp.McpPromptProvider,Microsoft.Extensions.Logging.ILogger{TheTechIdea.Beep.StreamandEvents.Mcp.BeepMcpServer})">
+            <summary>
+            Creates the server with fully-injected subsystems (preferred — DI-friendly).
+            Register <see cref="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpToolRegistry"/>, <see cref="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpResourceProvider"/>, and
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpPromptProvider"/> as singletons in your DI container and inject them here.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.BeepMcpServer.HandleMessageAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Processes a single JSON-RPC request and returns a response.
+            Returns null for notifications (no id).
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.BeepMcpServer.Serialize(TheTechIdea.Beep.StreamandEvents.Mcp.JsonRpcResponse)">
+            <summary>
+            Serializes a response to JSON.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.BeepMcpServer.RunStdioAsync(System.Threading.CancellationToken)">
+            <summary>
+            Runs the MCP server over stdio (stdin → requests, stdout → responses).
+            This is the standard transport for VS Code Copilot and Claude Desktop.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Mcp.IMcpAdminService">
+            <summary>
+            MCP / AI integration bridge over the streaming admin service.
+            Inject this alongside <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminService"/> in API endpoint
+            classes that need to expose MCP server metadata, tool lists, or natural
+            language query support to AI agents.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.IMcpAdminService.SetMcpServices(TheTechIdea.Beep.StreamandEvents.Mcp.BeepMcpServer,TheTechIdea.Beep.StreamandEvents.Mcp.NaturalLanguageQueryBridge)">
+            <summary>Wire the MCP server and NL bridge; must be called once at startup.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.IMcpAdminService.GetMcpServerInfoAsync(System.Threading.CancellationToken)">
+            <summary>Returns metadata about the running MCP server (name, version, capability counts).</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.IMcpAdminService.ListMcpToolsAsync(System.Threading.CancellationToken)">
+            <summary>Lists all MCP tools available to AI agents with their parameter schemas.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.IMcpAdminService.NaturalLanguageQueryAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <summary>Translates a natural language question into BeepQL and optionally executes it.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpAdminServiceBridge">
+            <summary>
+            Bridges MCP / AI integration calls over an <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminService"/>.
+            Register as a singleton alongside <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminService"/> in your DI container.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.McpAdminServiceBridge.SetMcpServices(TheTechIdea.Beep.StreamandEvents.Mcp.BeepMcpServer,TheTechIdea.Beep.StreamandEvents.Mcp.NaturalLanguageQueryBridge)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.McpAdminServiceBridge.GetMcpServerInfoAsync(System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.McpAdminServiceBridge.ListMcpToolsAsync(System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.McpAdminServiceBridge.NaturalLanguageQueryAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpPromptProvider">
+            <summary>
+            Provides pre-built MCP prompt templates that guide AI agents through common
+            streaming operations such as topic analysis, DLQ debugging, and capacity planning.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpResourceProvider">
+            <summary>
+            Serves MCP resources — read-only data about the streaming engine that AI agents
+            can reference (topic definitions, schemas, metrics, consumer groups, KV data).
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpToolScope">
+            <summary>Scope required to invoke an MCP tool.  AR-3 (P7-05).</summary>
+        </member>
+        <member name="F:TheTechIdea.Beep.StreamandEvents.Mcp.McpToolScope.Read">
+            <summary>Tool only reads state; any authenticated caller may invoke it.</summary>
+        </member>
+        <member name="F:TheTechIdea.Beep.StreamandEvents.Mcp.McpToolScope.Write">
+            <summary>Tool mutates state; caller must hold the <c>mcp:write</c> scope.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Mcp.McpToolRegistry">
+            <summary>
+            Defines, enumerates and invokes MCP tools that wrap the streaming admin service.
+            </summary>
+            <remarks>
+            <para><b>P7-05 G-9 – BeepQL injection:</b> The <c>query_stream</c> tool passes the
+            caller-supplied <c>ql</c> string directly to
+            <see cref="M:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminService.ExecuteQueryAsync(System.String,System.Threading.CancellationToken)"/>.  If the admin service executes
+            BeepQL without parameterisation, callers can inject arbitrary queries.  The NL-query tool
+            mitigates prompt-injection with pattern checks, but the raw query tool does not.</para>
+            </remarks>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Mcp.McpToolRegistry.MaxProduceValueBytes">
+            <summary>
+            Maximum allowed byte size for the <c>produce_message.value</c> payload.
+            Default is 1 MiB (1,048,576 bytes).  AR-6 (P7-05).
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.McpToolRegistry.InvokeAsync(System.String,System.Collections.Generic.Dictionary{System.String,System.Text.Json.JsonElement},TheTechIdea.Beep.StreamandEvents.Security.StreamIdentity,System.Threading.CancellationToken)">
+            <summary>
+            Invokes a tool with optional caller identity for scope enforcement.
+            AR-3 (P7-05): write-scoped tools require the caller to hold <c>mcp:write</c>.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Mcp.NaturalLanguageQueryBridge">
+            <summary>
+            Bridges natural language questions to the BeepQL query engine.
+            <para>
+            AI agents call <see cref="M:TheTechIdea.Beep.StreamandEvents.Mcp.NaturalLanguageQueryBridge.BuildQueryContextAsync(System.String,System.String,System.Threading.CancellationToken)"/> to get topic/schema metadata,
+            then send the context + question to the LLM for BeepQL generation.
+            The agent can subsequently execute the result via <c>query_stream</c>.
+            </para>
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.NaturalLanguageQueryBridge.BuildQueryContextAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <summary>
+            Assembles context about available topics, schemas and sample data
+            that an AI agent can use to translate natural language into BeepQL.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.NaturalLanguageQueryBridge.ProcessQuestionAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <summary>
+            Convenience method: builds context, provides BeepQL reference, and if the agent
+            can infer the query, attempts to execute it automatically.
+            Returns a <see cref="T:TheTechIdea.Beep.StreamandEvents.Mcp.NlQueryResult"/> with the context, suggested query, and
+            optionally the execution result.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Mcp.NaturalLanguageQueryBridge.TryInferBeepQL(System.String,TheTechIdea.Beep.StreamandEvents.Mcp.NlQueryContext)">
+            <summary>
+            Attempts simple heuristic matching for common patterns. Returns null if
+            the question is too complex for rule-based inference.
+            </summary>
+        </member>
+    </members>
+</doc>

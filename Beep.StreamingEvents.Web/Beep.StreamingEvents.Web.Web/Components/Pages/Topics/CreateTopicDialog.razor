@@ -1,0 +1,112 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics
+@using System.ComponentModel.DataAnnotations
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Create Topic</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form" Model="@Model">
+            <MudGrid Spacing="2">
+
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="Model.TopicName"
+                                  Label="Topic Name"
+                                  Required="true"
+                                  RequiredError="Topic name is required."
+                                  Validation="@((string v) => ValidateName(v))"
+                                  Variant="Variant.Outlined"
+                                  Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="6">
+                    <MudNumericField @bind-Value="Model.PartitionCount"
+                                     Label="Partition Count"
+                                     Min="1"
+                                     Max="100"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="6">
+                    <MudNumericField @bind-Value="Model.ReplicationFactor"
+                                     Label="Replication Factor"
+                                     Min="1"
+                                     Max="9"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense" />
+                </MudItem>
+
+                <MudItem xs="6">
+                    <MudSelect @bind-Value="Model.IsCompacted"
+                               Label="Cleanup Policy"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense">
+                        <MudSelectItem Value="false">delete</MudSelectItem>
+                        <MudSelectItem Value="true">compact</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+
+                <MudItem xs="6">
+                    <MudNumericField @bind-Value="Model.RetentionMs"
+                                     Label="Retention (ms, -1 = infinite)"
+                                     Min="-1"
+                                     Variant="Variant.Outlined"
+                                     Margin="Margin.Dense" />
+                </MudItem>
+
+                @* Additional config key-value pairs *@
+                <MudItem xs="12">
+                    <div class="d-flex justify-space-between align-center mb-2">
+                        <MudText Typo="Typo.subtitle2">Additional Config</MudText>
+                        <MudIconButton Icon="@Icons.Material.Filled.Add"
+                                       Size="Size.Small"
+                                       OnClick="AddConfigRow" />
+                    </div>
+
+                    @foreach (var (key, idx) in _configKeys.Select((k, i) => (k, i)))
+                    {
+                        <div class="d-flex gap-2 mb-1">
+                            <MudTextField Value="@key"
+                                          ValueChanged="@((string v) => UpdateConfigKey(idx, v))"
+                                          Placeholder="key"
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Class="flex-grow-1" />
+                            <MudTextField Value="@_configValues[idx]"
+                                          ValueChanged="@((string v) => UpdateConfigValue(idx, v))"
+                                          Placeholder="value"
+                                          Variant="Variant.Outlined"
+                                          Margin="Margin.Dense"
+                                          Class="flex-grow-1" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Remove"
+                                           Size="Size.Small"
+                                           Color="Color.Error"
+                                           OnClick="@(() => RemoveConfigRow(idx))" />
+                        </div>
+                    }
+                </MudItem>
+
+            </MudGrid>
+        </MudForm>
+
+        @if (IsSubmitting)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mt-2" />
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="@IsSubmitting">Cancel</MudButton>
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   OnClick="Submit"
+                   Disabled="@IsSubmitting">
+            Create
+        </MudButton>
+    </DialogActions>
+</MudDialog>

@@ -1,0 +1,22 @@
+# All-LiteDB production configuration
+# Single LiteDB file for all concerns — embedded NoSQL approach.
+
+node.id = prod-node-01
+storage.provider = litedb
+storage.litedb.connection.string = Filename=./data/beep_stream.db;Connection=shared
+
+checkpoint.provider = litedb
+idempotency.provider = litedb
+outbox.provider = litedb
+dlq.provider = litedb
+dlq.reprocessor.provider = litedb
+event.store.provider = litedb
+payload.store.provider = litedb
+saga.store.provider = litedb
+offset.seeker.provider = litedb
+schema.registry.provider = litedb
+lock.provider = litedb
+leader.election.provider = litedb
+lag.monitor.provider = litedb
+tenant.registry.provider = litedb
+snapshot.store.provider = litedb

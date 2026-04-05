@@ -1,0 +1,115 @@
+@page "/security/auth"
+@layout AdminLayout
+
+@using TheTechIdea.Beep.StreamandEvents.Admin.Security
+@using MudBlazor
+
+<PageTitle>Auth Configuration</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
+    <MudText Typo="Typo.h5">Authentication Configuration</MudText>
+    <MudSpacer />
+    <MudButton Variant="Variant.Filled"
+               Color="MudBlazor.Color.Primary"
+               StartIcon="@Icons.Material.Filled.NetworkCheck"
+               OnClick="TestConnection"
+               Disabled="_isLoading">
+        Test Connection
+    </MudButton>
+    <MudButton Variant="Variant.Filled"
+               Color="MudBlazor.Color.Success"
+               StartIcon="@Icons.Material.Filled.Save"
+               OnClick="Save"
+               Disabled="_isLoading || _config is null">
+        Save
+    </MudButton>
+</MudStack>
+
+@if (_isLoading && _config is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+}
+
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+}
+
+@if (_authTestResult.HasValue)
+{
+    <MudAlert Severity="@(_authTestResult.Value ? Severity.Success : Severity.Error)" Class="mb-4">
+        @if (_authTestResult.Value)
+        {
+            <span>Connection test passed.</span>
+        }
+        else
+        {
+            <span>Connection test failed: @(_authTestError ?? "Unknown error")</span>
+        }
+    </MudAlert>
+}
+
+@if (_config is not null)
+{
+    <MudPaper Elevation="2" Class="pa-6">
+        <MudGrid>
+            <MudItem xs="12" sm="4">
+                <MudSelect T="string"
+                           Label="Authentication Mode"
+                           @bind-Value="_config.Mode"
+                           Variant="Variant.Outlined">
+                    <MudSelectItem Value="@AuthMode.Disabled">Disabled</MudSelectItem>
+                    <MudSelectItem Value="@AuthMode.Jwt">JWT Bearer</MudSelectItem>
+                    <MudSelectItem Value="@AuthMode.ApiKey">API Key</MudSelectItem>
+                    <MudSelectItem Value="@AuthMode.OAuth2">OAuth2</MudSelectItem>
+                    <MudSelectItem Value="@AuthMode.Oidc">OpenID Connect</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+
+            @if (ShowsAuthorityFields(_config.Mode))
+            {
+                <MudItem xs="12" sm="8">
+                    <MudTextField Label="Authority / Issuer URL"
+                                  @bind-Value="_config.Authority"
+                                  Placeholder="https://login.microsoftonline.com/tenant/v2.0"
+                                  FullWidth="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField Label="Issuer"
+                                  @bind-Value="_config.Issuer"
+                                  FullWidth="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField Label="Audience"
+                                  @bind-Value="_config.Audience"
+                                  FullWidth="true" />
+                </MudItem>
+            }
+
+            @if (ShowsClientFields(_config.Mode))
+            {
+                <MudItem xs="12" sm="6">
+                    <MudTextField Label="Client ID"
+                                  @bind-Value="_config.ClientId"
+                                  FullWidth="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField Label="Scopes (space-separated)"
+                                  @bind-Value="_scopesText"
+                                  FullWidth="true" />
+                </MudItem>
+            }
+
+            @if (UsesTokenExpiry(_config.Mode))
+            {
+                <MudItem xs="12" sm="4">
+                    <MudNumericField T="int"
+                                     Label="Token Expiry (minutes)"
+                                     @bind-Value="_config.TokenExpiryMinutes"
+                                     Min="1"
+                                     Max="10080" />
+                </MudItem>
+            }
+        </MudGrid>
+    </MudPaper>
+}

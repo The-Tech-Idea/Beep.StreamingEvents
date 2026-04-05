@@ -1,0 +1,68 @@
+@layout SetupLayout
+@page "/admin/setup/step3"
+@using Beep.StreamingEvents.Web.Contracts.Admin
+@inject AdminSetupHttpClient SetupClient
+@inject NavigationManager Nav
+
+<MudText Typo="Typo.h5" Class="mb-4">Step 3 — Authentication Mode</MudText>
+
+<MudRadioGroup @bind-Value="_authMode">
+    <MudRadio Value="@("local")"  Color="Color.Primary">Local (JWT / username + password)</MudRadio>
+    <MudRadio Value="@("oidc")"   Color="Color.Secondary">OpenID Connect (external IdP)</MudRadio>
+    <MudRadio Value="@("apikey")" Color="Color.Default">API Key only</MudRadio>
+</MudRadioGroup>
+
+@if (_authMode == "local")
+{
+    <MudTextField @bind-Value="_jwtSecret" Label="JWT signing secret"
+                  InputType="InputType.Password" Variant="Variant.Outlined" Class="mt-4"
+                  HelperText="Minimum 32 characters of random text. Keep this secret." />
+}
+
+@if (_authMode == "oidc")
+{
+    <MudTextField @bind-Value="_oidcAuthority" Label="OIDC Authority URL"
+                  Variant="Variant.Outlined" Class="mt-4" />
+    <MudTextField @bind-Value="_oidcClientId"  Label="Client ID"
+                  Variant="Variant.Outlined" Class="mt-3" />
+}
+
+@if (_errors.Length > 0)
+{
+    <MudAlert Severity="Severity.Error" Class="mt-3">
+        @foreach (var e in _errors) { <div>@e</div> }
+    </MudAlert>
+}
+
+<MudStack Row="true" Class="mt-6" Justify="Justify.SpaceBetween">
+    <MudButton Variant="Variant.Text" OnClick="@(() => Nav.NavigateTo("/admin/setup/step2"))">Back</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+               OnClick="NextAsync" Disabled="_busy">
+        @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> } else { <span>Review</span> }
+    </MudButton>
+</MudStack>
+
+@code {
+    private string _authMode      = "local";
+    private string _jwtSecret     = "";
+    private string _oidcAuthority = "";
+    private string _oidcClientId  = "";
+    private string[] _errors      = [];
+    private bool _busy;
+
+    private async Task NextAsync()
+    {
+        _busy = true;
+        _errors = [];
+        var errs = await SetupClient.PostStep3Async(new Step3Request(
+            _authMode,
+            string.IsNullOrWhiteSpace(_jwtSecret)     ? null : _jwtSecret,
+            string.IsNullOrWhiteSpace(_oidcAuthority) ? null : _oidcAuthority,
+            string.IsNullOrWhiteSpace(_oidcClientId)  ? null : _oidcClientId));
+        if (errs is null)
+            Nav.NavigateTo("/admin/setup/step4");
+        else
+            _errors = errs;
+        _busy = false;
+    }
+}

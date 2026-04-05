@@ -1,0 +1,172 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- metadata docs_file: SchedulingGuide.md -->
+    <title>Scheduling Guide - Beep Streaming Platform</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+
+        <main class="content">
+            <div class="content-wrapper">
+
+                <nav class="breadcrumb-nav">
+                    <a href="index.html">Home</a>
+                    <span>›</span>
+                    <span>Reliability</span>
+                    <span>›</span>
+                    <span>Scheduling Guide</span>
+                </nav>
+
+                <div class="page-header">
+                    <h1>Scheduling Guide</h1>
+                    <p class="page-subtitle">Schedule time-deferred message delivery with WAL-backed durability. Includes the SCHED-1 fix for status-tombstone persistence across restarts.</p>
+                </div>
+
+                <section class="section">
+                    <h2>Overview</h2>
+                    <p><code>MessageSchedulerService</code> provides <strong>time-deferred message delivery</strong>. Producers schedule messages to be delivered to a topic at a future <code>DateTimeOffset</code> or after a relative <code>TimeSpan</code> delay.</p>
+                    <p>Scheduled messages are <strong>durability-backed</strong>: each entry is persisted to an internal WAL topic named <code>__scheduled_{targetTopic}</code> before a schedule ID is returned. On restart, the delivery loop replays the WAL to recover all pending entries.</p>
+                </section>
+
+                <section class="section">
+                    <h2>IMessageScheduler Interface</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">public interface IMessageScheduler
+{
+    // Schedule at an absolute UTC instant
+    Task&lt;string&gt; ScheduleAsync&lt;TPayload&gt;(
+        string topic, EventEnvelope&lt;TPayload&gt; envelope,
+        DateTimeOffset deliverAt, CancellationToken ct = default);
+
+    // Schedule after a relative delay
+    Task&lt;string&gt; DelayAsync&lt;TPayload&gt;(
+        string topic, EventEnvelope&lt;TPayload&gt; envelope,
+        TimeSpan delay, CancellationToken ct = default);
+
+    // Cancel a pending schedule; returns false if already delivered
+    Task&lt;bool&gt; CancelAsync(string scheduleId, CancellationToken ct = default);
+
+    Task&lt;ScheduledMessage&gt; GetAsync(string scheduleId, CancellationToken ct = default);
+    Task&lt;IReadOnlyList&lt;ScheduledMessage&gt;&gt; ListPendingAsync(string topic, CancellationToken ct = default);
+
+    Task StartAsync(CancellationToken ct = default);
+    Task StopAsync(CancellationToken ct = default);
+}</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>Message Status States</h2>
+                    <table>
+                        <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>Pending</code></td><td>Accepted; not yet delivered</td></tr>
+                            <tr><td><code>Delivered</code></td><td>Successfully published to the target topic</td></tr>
+                            <tr><td><code>Failed</code></td><td>Delivery failed after all retries; see <code>ErrorMessage</code></td></tr>
+                            <tr><td><code>Cancelled</code></td><td>Cancelled by callerr before delivery</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>WAL Semantics &amp; SCHED-1 Fix</h2>
+                    <p>The scheduler persists each <code>ScheduledMessage</code> to the topic <code>__scheduled_{topic}</code>:</p>
+                    <pre><code class="language-text">Physical topic: __scheduled_orders
+├── offset 0: Pending   ScheduleId=a1  DeliverAt=t+5min
+├── offset 1: Pending   ScheduleId=a2  DeliverAt=t+10min
+├── offset 2: Delivered ScheduleId=a1  ← tombstone (SCHED-1 fix)
+└── offset 3: Pending   ScheduleId=a3  DeliverAt=t+15min</code></pre>
+                    <p><strong>SCHED-1 fix:</strong> Previously, status updates (Delivered / Failed) were only in-memory. After restart, the scheduler would re-deliver already-delivered messages. The fix: <code>UpdateStatusAsync</code> now <strong>appends a tombstone record</strong> to the WAL topic after every state change. On startup, recovery replays the WAL and uses the last-seen status per <code>ScheduleId</code> to rebuild the in-memory pending dictionary.</p>
+                </section>
+
+                <section class="section">
+                    <h2>Delivery Tick Loop</h2>
+                    <p>A background loop fires every 100 ms (configurable). For each pending message whose <code>DeliverAt &lt;= now</code>:</p>
+                    <ol>
+                        <li>Publish to the target topic via <code>_broker.PublishAsync</code></li>
+                        <li>Call <code>UpdateStatusAsync(msg, Delivered)</code> — appends tombstone (SCHED-1)</li>
+                        <li>On exception: <code>UpdateStatusAsync(msg, Failed, errorMessage)</code></li>
+                    </ol>
+                </section>
+
+                <section class="section">
+                    <h2>Usage</h2>
+                    <div class="code-example">
+                        <pre><code class="language-csharp">var scheduler = host.Services.GetRequiredService&lt;IMessageScheduler&gt;();
+await scheduler.StartAsync(appCt);
+
+// Schedule 5 minutes from now
+string id = await scheduler.ScheduleAsync(
+    topic: "orders",
+    envelope: new EventEnvelope&lt;OrderPlaced&gt;
+    {
+        EventType    = "ecommerce.order.OrderPlaced",
+        Topic        = "orders",
+        PartitionKey = "customer-42",
+        Payload      = new OrderPlaced("ORD-001", "customer-42", 99.95m, DateTime.UtcNow)
+    },
+    deliverAt: DateTimeOffset.UtcNow.AddMinutes(5));
+
+// Check status
+var msg = await scheduler.GetAsync(id);
+Console.WriteLine(msg.Status);  // Pending | Delivered | Failed | Cancelled
+
+// Cancel
+bool cancelled = await scheduler.CancelAsync(id);</code></pre>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <h2>ScheduledMessage Properties</h2>
+                    <table>
+                        <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
+                        <tbody>
+                            <tr><td><code>ScheduleId</code></td><td>string</td><td>Unique GUID assigned at schedule time</td></tr>
+                            <tr><td><code>Topic</code></td><td>string</td><td>Target topic for delivery</td></tr>
+                            <tr><td><code>PayloadBytes</code></td><td>byte[]</td><td>Serialized payload</td></tr>
+                            <tr><td><code>ContentType</code></td><td>string</td><td>MIME type from <code>IEventSerializer</code></td></tr>
+                            <tr><td><code>DeliverAt</code></td><td>DateTimeOffset</td><td>Scheduled delivery time</td></tr>
+                            <tr><td><code>CreatedAt</code></td><td>DateTimeOffset</td><td>Time the schedule was created</td></tr>
+                            <tr><td><code>Status</code></td><td>ScheduledMessageStatus</td><td>Current state</td></tr>
+                            <tr><td><code>PartitionKey</code></td><td>string?</td><td>Forwarded from source envelope</td></tr>
+                            <tr><td><code>ErrorMessage</code></td><td>string?</td><td>Populated on Failed status</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <div class="nav-links">
+                    <a href="rate-limiting.html" class="prev-link">← Rate Limiting</a>
+                    <a href="quota-enforcement.html" class="next-link">Quota Enforcement →</a>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <footer class="footer">
+        <p>Beep Streaming Platform — Documentation</p>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-csharp.min.js"></script>
+    <script src="navigation.js"></script>
+    <script>
+        const nav = new NavigationManager();
+        nav.initialize();
+    </script>
+</body>
+</html>

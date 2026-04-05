@@ -1,0 +1,78 @@
+@page "/encryption"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Encryption
+
+<PageTitle>Encryption Keys</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Encryption Keys</MudText>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true"
+              CloseIconClicked="() => _error = null">@_error</MudAlert>
+}
+
+<MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true">
+
+    @* ── Key Management Tab ───────────────────────────────────────── *@
+    <MudTabPanel Text="Keys" Icon="@Icons.Material.Filled.VpnKey">
+        <MudToolBar Dense="true" Class="mt-2 mb-2">
+            <MudTextField @bind-Value="_newKeyId" Label="New Key ID" Variant="Variant.Outlined"
+                          Style="max-width:300px" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="GenerateKey" Disabled="@string.IsNullOrWhiteSpace(_newKeyId)"
+                       Class="ml-2">Generate</MudButton>
+            <MudSpacer />
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
+                       OnClick="RefreshKeys">Refresh</MudButton>
+        </MudToolBar>
+
+        <MudTable Items="_keys" Loading="_isLoading" Hover="true" Dense="true"
+                  Striped="true" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>Key ID</MudTh>
+                <MudTh Style="width:180px">Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Key ID">@context</MudTd>
+                <MudTd>
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Warning"
+                               StartIcon="@Icons.Material.Filled.Autorenew"
+                               OnClick="() => RotateKey(context)" Class="mr-1">Rotate</MudButton>
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                   OnClick="() => DeleteKey(context)" />
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText>No encryption keys.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudTabPanel>
+
+    @* ── Topic Config Tab ─────────────────────────────────────────── *@
+    <MudTabPanel Text="Topic Encryption" Icon="@Icons.Material.Filled.Lock">
+        <MudGrid Class="mt-2">
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="_topicName" Label="Topic" Adornment="Adornment.End"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              OnAdornmentClick="LookupTopicConfig" />
+            </MudItem>
+        </MudGrid>
+
+        @if (_topicConfig is { } cfg)
+        {
+            <MudPaper Class="pa-4 mt-4" Outlined="true">
+            <MudText Typo="Typo.h6" Class="mb-2">@_selectedTopic</MudText>
+                <MudSwitch @bind-Value="_cfgEnabled" Label="Encryption Enabled" Color="Color.Primary" />
+                <MudTextField @bind-Value="_cfgKeyId" Label="Key ID" Class="mt-2" />
+                <MudSelect @bind-Value="_cfgAlgorithm" Label="Algorithm" Class="mt-2">
+                    <MudSelectItem Value="@("AES-256-GCM")">AES-256-GCM</MudSelectItem>
+                    <MudSelectItem Value="@("AES-128-GCM")">AES-128-GCM</MudSelectItem>
+                    <MudSelectItem Value="@("ChaCha20-Poly1305")">ChaCha20-Poly1305</MudSelectItem>
+                </MudSelect>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4"
+                           OnClick="SaveTopicConfig">Save</MudButton>
+            </MudPaper>
+        }
+    </MudTabPanel>
+</MudTabs>

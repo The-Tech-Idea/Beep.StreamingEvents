@@ -1,0 +1,219 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Beep Streaming Platform — Documentation</title>
+    <link rel="stylesheet" href="sphinx-style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+</head>
+<body>
+    <button class="mobile-menu-toggle" onclick="toggleSidebar()" title="Toggle navigation" aria-label="Toggle navigation"><i class="bi bi-list"></i></button>
+    <button class="theme-toggle" onclick="toggleTheme()" title="Toggle theme">
+        <i class="bi bi-sun-fill" id="theme-icon"></i>
+    </button>
+
+    <div class="container">
+        <aside class="sidebar" id="sidebar"></aside>
+
+        <main class="content">
+            <div class="content-wrapper">
+
+                <div class="page-header">
+                    <h1><i class="bi bi-broadcast page-header-icon"></i> Beep Streaming Platform</h1>
+                    <p class="page-subtitle">
+                        Embedded, cross-platform event streaming for .NET 10 &mdash; nodes, clusters, stream functions,
+                        BeepQL queries, encryption, geo-replication, AI/MCP integration, and 30+ subsystems from a single self-contained binary.
+                    </p>
+                </div>
+
+                <section class="section">
+                    <div class="code-example">
+                        <h4>Documentation Layout</h4>
+                        <p>This HTML site is the browser-friendly help surface. Repository markdown reference guides live under <code>Beep.StreamingEvents/Docs/</code>.</p>
+                        <p>Ownership boundaries for cluster, controller, node, and coordinator are documented in <a href="../Beep.StreamingEvents/Docs/ArchitectureBoundaries.md">Architecture Boundaries</a>.</p>
+                        <p>The canonical host bootstrap flow is documented in <a href="runtime-bootstrap.html">Runtime Bootstrap</a> and mirrored in <a href="../Beep.StreamingEvents/Docs/RuntimeBootstrap.md">the markdown guide</a>.</p>
+                    </div>
+                </section>
+
+                <section class="section">
+                    <div class="feature-grid">
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-hdd-network-fill"></i></div>
+                            <h3>Node &amp; Cluster</h3>
+                            <p>Start standalone nodes or form multi-node clusters. Raft leader election, gossip topology, failover failback.</p>
+                            <p><a href="node-management.html">Node Management →</a> &nbsp; <a href="cluster-management.html">Cluster →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-chat-square-dots-fill"></i></div>
+                            <h3>Topics</h3>
+                            <p>Create topics with configurable partitions, retention, and compaction. Bulk import/export via YAML.</p>
+                            <p><a href="topic-management.html">Topic Management →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-arrow-repeat"></i></div>
+                            <h3>Produce &amp; Consume</h3>
+                            <p>Resilient producers with acks, consumer groups with lag dashboards and offset reset.</p>
+                            <p><a href="produce-consume.html">Produce/Consume →</a> &nbsp; <a href="consumer-groups.html">Groups →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-gear-wide-connected"></i></div>
+                            <h3>Stream Processing</h3>
+                            <p>Deploy Filter, Map, FlatMap, Aggregate, Window, and Join functions. Source/sink connectors for external systems.</p>
+                            <p><a href="stream-functions.html">Functions →</a> &nbsp; <a href="connectors.html">Connectors →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-braces-asterisk"></i></div>
+                            <h3>BeepQL Query Engine</h3>
+                            <p>SQL-like query language for streams — SELECT, WHERE, GROUP BY, WINDOW, JOIN, CREATE STREAM, MATERIALIZED VIEW.</p>
+                            <p><a href="beepql.html">BeepQL →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-shield-fill-check"></i></div>
+                            <h3>Reliability</h3>
+                            <p>Dead Letter Queue with replay, Saga/Outbox pattern support, Schema Registry for evolution-safe schemas.</p>
+                            <p><a href="dead-letter-queue.html">DLQ →</a> &nbsp; <a href="saga-outbox.html">Saga →</a> &nbsp; <a href="schema-registry.html">Schema →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-lock-fill"></i></div>
+                            <h3>Security &amp; Access</h3>
+                            <p>AES-256-GCM encryption at rest, OIDC/JWT auth middleware, token-bucket rate limiting, per-tenant quotas.</p>
+                            <p><a href="encryption-security.html">Encryption →</a> &nbsp; <a href="rate-limiting.html">Rate Limits →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-person-badge-fill"></i></div>
+                            <h3>Admin Setup &amp; Persistence</h3>
+                            <p>First-run setup wizard, SQLite-backed admin users, JWT/PBKDF2 local auth, refresh-token rotation, account lockout, and audit log pruning for the web admin panel.</p>
+                            <p><a href="admin-setup.html">Admin Setup →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-people-fill"></i></div>
+                            <h3>Multi-Tenancy</h3>
+                            <p>Per-tenant namespace isolation, quota enforcement, KV store with revisions, and large-object store with claim-check.</p>
+                            <p><a href="tenant-management.html">Tenants →</a> &nbsp; <a href="kv-object-store.html">KV &amp; Objects →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-activity"></i></div>
+                            <h3>Observability</h3>
+                            <p>Health checks, Prometheus metrics, time-series metric history, data lineage DAG, rule-based alerting with webhooks.</p>
+                            <p><a href="health-metrics.html">Health →</a> &nbsp; <a href="observability-advanced.html">Alerts &amp; Lineage →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-globe2"></i></div>
+                            <h3>Geo-Replication</h3>
+                            <p>Active/passive, active/active, and selective topic replication across clusters with conflict resolution and loop detection.</p>
+                            <p><a href="geo-replication.html">Replication →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-database-fill-gear"></i></div>
+                            <h3>Pluggable Storage</h3>
+                            <p>SQLite &amp; LiteDB for embedded use; SQL Server, PostgreSQL, Redis for production scale. Tiered hot/warm/cold storage.</p>
+                            <p><a href="storage-providers.html">Providers →</a> &nbsp; <a href="storage-management.html">Management →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-robot"></i></div>
+                            <h3>AI &amp; MCP Integration</h3>
+                            <p>Model Context Protocol server for AI agent integration — tools, resources, prompts, and natural-language query bridge.</p>
+                            <p><a href="ai-mcp.html">MCP →</a></p>
+                        </div>
+
+                        <div class="feature-card">
+                            <div class="feature-card-icon"><i class="bi bi-terminal-fill"></i></div>
+                            <h3>Developer Tools</h3>
+                            <p>REPL, bootstrap wizard, test harness, chaos engine, playground mode, config validator, and migration assistant.</p>
+                            <p><a href="interactive-repl.html">REPL →</a> &nbsp; <a href="testing-dx.html">Testing &amp; DX →</a></p>
+                        </div>
+
+                    </div>
+                </section>
+
+                <div class="quick-start">
+                    <h2>Get Started in Minutes</h2>
+                    <p>Install the CLI, run <code>beep-stream init</code>, and you have a fully configured streaming node in under 60 seconds.</p>
+                    <div class="quick-start-buttons">
+                        <a href="getting-started.html" class="btn-beep"><i class="bi bi-rocket-takeoff"></i> Getting Started</a>
+                        <a href="bootstrap-wizard.html" class="btn-beep btn-beep-outline"><i class="bi bi-magic"></i> Bootstrap Wizard</a>
+                        <a href="examples.html" class="btn-beep btn-beep-outline"><i class="bi bi-code-square"></i> Code Examples</a>
+                        <a href="api-reference.html" class="btn-beep btn-beep-outline"><i class="bi bi-journal-code"></i> API Reference</a>
+                    </div>
+                </div>
+
+                <section class="section">
+                    <h2>Platform Overview</h2>
+                    <table>
+                        <thead>
+                            <tr><th>Capability</th><th>Description</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td><strong>Runtime</strong></td><td>.NET 10 — single self-contained binary, no external runtime deps</td></tr>
+                            <tr><td><strong>Platforms</strong></td><td>Windows 10+, Ubuntu 20.04+, macOS 12+, Docker (Linux)</td></tr>
+                            <tr><td><strong>Entry modes</strong></td><td>Interactive REPL · Headless one-shot · Long-running daemon</td></tr>
+                            <tr><td><strong>Storage backends</strong></td><td>SQLite, LiteDB, SQL Server, PostgreSQL, Redis (pluggable) + tiered hot/warm/cold</td></tr>
+                            <tr><td><strong>Stream processing</strong></td><td>Filter, Map, FlatMap, Aggregate, Window, Join functions + source/sink connectors</td></tr>
+                            <tr><td><strong>Query engine</strong></td><td>BeepQL — SQL-like language with SELECT, JOIN, WINDOW, CREATE STREAM, MATERIALIZED VIEW</td></tr>
+                            <tr><td><strong>Security</strong></td><td>AES-256-GCM encryption · OIDC/JWT auth · Token-bucket rate limiting · Per-tenant quotas</td></tr>
+                            <tr><td><strong>Geo-replication</strong></td><td>Active/passive, active/active, selective — with conflict resolution and loop detection</td></tr>
+                            <tr><td><strong>AI integration</strong></td><td>MCP server with tools, resources, prompts — natural-language query bridge for LLMs</td></tr>
+                            <tr><td><strong>Observability</strong></td><td>Prometheus metrics · Time-series history · Data lineage DAG · Rule-based alerting</td></tr>
+                            <tr><td><strong>DX tooling</strong></td><td>Test harness · Chaos engine · Playground mode · Config validator · Migration assistant</td></tr>
+                            <tr><td><strong>CLI framework</strong></td><td>Spectre.Console + System.CommandLine</td></tr>
+                            <tr><td><strong>DI</strong></td><td>Microsoft.Extensions.Hosting — full IHost + IHostedService</td></tr>
+                            <tr><td><strong>Config</strong></td><td>beep-node.json / env vars <code>BEEP_*</code> / CLI overrides</td></tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="section">
+                    <h2>Quick Install</h2>
+                    <div class="code-example">
+                        <h4>NuGet Tool (all platforms)</h4>
+                        <pre><code class="language-bash">dotnet tool install -g Beep.Stream.Cli
+beep-stream --version</code></pre>
+                    </div>
+                    <div class="code-example">
+                        <h4>Docker</h4>
+                        <pre><code class="language-bash">docker run -d -p 9100:9100 --name beep-node \
+  -e BEEP_STORAGE_PROVIDER=sqlite \
+  thetechidea/beep-stream:latest</code></pre>
+                    </div>
+                </section>
+
+                <footer class="documentation-footer">
+                    <div class="footer-content">
+                        <div>
+                            <p>&copy; 2026 The Tech Idea &mdash; Beep Streaming Platform</p>
+                            <p>.NET 10 &middot; Windows &middot; Linux &middot; macOS &middot; Docker</p>
+                        </div>
+                        <div class="footer-links">
+                            <a href="getting-started.html">Getting Started</a>
+                            <a href="api-reference.html">API Reference</a>
+                            <a href="examples.html">Examples</a>
+                        </div>
+                    </div>
+                </footer>
+            </div>
+        </main>
+    </div>
+
+    <script src="navigation.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+</body>
+</html>
