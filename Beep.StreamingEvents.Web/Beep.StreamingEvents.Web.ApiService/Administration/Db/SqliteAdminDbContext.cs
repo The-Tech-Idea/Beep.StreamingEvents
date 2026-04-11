@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Beep.StreamingEvents.Web.ApiService.Administration.Models;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Options;
 using TheTechIdea.Beep.StreamandEvents.Admin.Security;
 
 namespace Beep.StreamingEvents.Web.ApiService.Administration.Db;
@@ -14,16 +15,18 @@ namespace Beep.StreamingEvents.Web.ApiService.Administration.Db;
 public sealed class SqliteAdminDbContext : IAdminDbContext
 {
     private readonly string _connectionString;
+    private readonly string _displayPath;
     private readonly ILogger<SqliteAdminDbContext> _logger;
     private int _schemaCreated; // 0 = not created, 1 = created
 
     public SqliteAdminDbContext(
-        IConfiguration config,
+        IOptions<AdminPersistenceOptions> options,
         ILogger<SqliteAdminDbContext> logger)
     {
         _logger = logger;
-        var path = config["AdminPersistence:SqlitePath"] ?? "./beep-admin/admin.db";
-        path = Path.GetFullPath(path);
+        var persistence = options.Value ?? new AdminPersistenceOptions();
+        _displayPath = persistence.GetDefaultPath("sqlite");
+        var path = persistence.ResolvePath("sqlite");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         _connectionString = $"Data Source={path};Mode=ReadWriteCreate;Cache=Shared";
         _logger.LogInformation("SQLite admin DB: {Path}", path);
@@ -52,8 +55,20 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                     oidc_authority TEXT,
                     oidc_client_id TEXT
                 );
-                INSERT OR IGNORE INTO admin_setup_state (id) VALUES ('singleton');
                 """, ct);
+
+            await using (var setupCmd = conn.CreateCommand())
+            {
+                setupCmd.Transaction = tx;
+                setupCmd.CommandText = """
+                    INSERT INTO admin_setup_state (id, db_provider, db_path)
+                    VALUES ('singleton', @provider, @path)
+                    ON CONFLICT(id) DO NOTHING
+                    """;
+                setupCmd.Parameters.AddWithValue("@provider", "sqlite");
+                setupCmd.Parameters.AddWithValue("@path", _displayPath);
+                await setupCmd.ExecuteNonQueryAsync(ct);
+            }
 
             await ExecAsync(conn, tx, """
                 CREATE TABLE IF NOT EXISTS admin_users (

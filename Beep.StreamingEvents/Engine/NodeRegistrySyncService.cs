@@ -10,31 +10,41 @@ namespace TheTechIdea.Beep.StreamandEvents
 {
     /// <summary>
     /// Background service that periodically probes every node registered in the
-    /// <see cref="INodeRepository"/> and keeps its runtime status current.
+    /// <see cref="INodeRegistry"/> and keeps its runtime status current.
     /// <para>
-    /// The probe interval and per-probe timeout are read from the repository implementation;
-    /// the JSON-file backend reads them from <c>beep-nodes.json</c>, while the SQLite backend
-    /// uses defaults (30 s interval, 5 s timeout).
+    /// Probe interval and timeout are supplied through <see cref="INodeProbeSettings"/>.
+    /// A transitional constructor still accepts <see cref="INodeRepository"/> so existing
+    /// callers can keep passing the composite contract during the Phase 01 narrowing work.
     /// </para>
     /// </summary>
     public sealed class NodeRegistrySyncService : BackgroundService
     {
-        private readonly INodeRepository             _registry;
-        private readonly RemoteNodeClient           _client;
+        private readonly INodeRegistry _registry;
+        private readonly RemoteNodeClient _client;
         private readonly ILogger<NodeRegistrySyncService> _logger;
-        private readonly TimeSpan                   _probeInterval;
-        private readonly TimeSpan                   _probeTimeout;
+        private readonly TimeSpan _probeInterval;
+        private readonly TimeSpan _probeTimeout;
+
+        public NodeRegistrySyncService(
+            INodeRegistry registry,
+            INodeProbeSettings probeSettings,
+            RemoteNodeClient client,
+            ILogger<NodeRegistrySyncService> logger)
+        {
+            _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+            ArgumentNullException.ThrowIfNull(probeSettings);
+            _client = client ?? throw new ArgumentNullException(nameof(client));
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _probeInterval = TimeSpan.FromSeconds(probeSettings.ProbeIntervalSeconds);
+            _probeTimeout = TimeSpan.FromSeconds(probeSettings.ProbeTimeoutSeconds);
+        }
 
         public NodeRegistrySyncService(
             INodeRepository repository,
             RemoteNodeClient client,
             ILogger<NodeRegistrySyncService> logger)
+            : this(repository, repository, client, logger)
         {
-            _registry      = repository;            // INodeRepository implements INodeRegistry
-            _client        = client;
-            _logger        = logger;
-            _probeInterval = TimeSpan.FromSeconds(repository.ProbeIntervalSeconds);
-            _probeTimeout  = TimeSpan.FromSeconds(repository.ProbeTimeoutSeconds);
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)

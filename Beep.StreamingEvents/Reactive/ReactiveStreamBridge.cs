@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -59,8 +60,14 @@ namespace TheTechIdea.Beep.StreamandEvents
                 FullMode = BoundedChannelFullMode.Wait,
                 SingleReader = true
             });
-            var sub = source.Subscribe(new ChannelObserver<T>(channel.Writer));
-            ct.Register(() => { sub.Dispose(); channel.Writer.TryComplete(); });
+            var observer = new ChannelObserver<T>(channel.Writer);
+            var sub = source.Subscribe(observer);
+            ct.Register(() =>
+            {
+                observer.Dispose();
+                sub.Dispose();
+                channel.Writer.TryComplete();
+            });
             return channel.Reader.ReadAllAsync(ct);
         }
 
@@ -368,10 +375,60 @@ namespace TheTechIdea.Beep.StreamandEvents
             => Wrap(FuncObservable<T>.Create(obs =>
             {
                 var remaining = 2;
-                void Complete() { if (Interlocked.Decrement(ref remaining) == 0) obs.OnCompleted(); }
+                var terminated = 0;
+                IDisposable? sub1 = null;
+                IDisposable? sub2 = null;
 
-                var sub1 = _inner.Subscribe(new LambdaObserver<T>(obs.OnNext, obs.OnError, Complete));
-                var sub2 = ObsOf(other, _ct).Subscribe(new LambdaObserver<T>(obs.OnNext, obs.OnError, Complete));
+                void DisposeBoth()
+                {
+                    sub1?.Dispose();
+                    sub2?.Dispose();
+                }
+
+                void Fail(Exception ex)
+                {
+                    if (Interlocked.Exchange(ref terminated, 1) != 0)
+                        return;
+
+                    try
+                    {
+                        DisposeBoth();
+                    }
+                    finally
+                    {
+                        obs.OnError(ex);
+                    }
+                }
+
+                void Complete()
+                {
+                    if (Interlocked.Decrement(ref remaining) != 0)
+                        return;
+
+                    if (Interlocked.Exchange(ref terminated, 1) != 0)
+                        return;
+
+                    try
+                    {
+                        DisposeBoth();
+                    }
+                    finally
+                    {
+                        obs.OnCompleted();
+                    }
+                }
+
+                sub1 = _inner.Subscribe(new LambdaObserver<T>(obs.OnNext, Fail, Complete));
+                if (Volatile.Read(ref terminated) == 0)
+                {
+                    sub2 = ObsOf(other, _ct).Subscribe(new LambdaObserver<T>(obs.OnNext, Fail, Complete));
+                    if (Volatile.Read(ref terminated) != 0)
+                    {
+                        sub2.Dispose();
+                        sub2 = null;
+                    }
+                }
+
                 return new CompositeDisposable(sub1, sub2);
             }));
 
@@ -385,24 +442,75 @@ namespace TheTechIdea.Beep.StreamandEvents
                 var gate = new object();
                 var doneL = false;
                 var doneR = false;
+                var terminated = 0;
+                IDisposable? sub1 = null;
+                IDisposable? sub2 = null;
+
+                void DisposeBoth()
+                {
+                    sub1?.Dispose();
+                    sub2?.Dispose();
+                }
+
+                void Fail(Exception ex)
+                {
+                    if (Interlocked.Exchange(ref terminated, 1) != 0)
+                        return;
+
+                    try
+                    {
+                        DisposeBoth();
+                    }
+                    finally
+                    {
+                        obs.OnError(ex);
+                    }
+                }
+
+                void Complete()
+                {
+                    if (Interlocked.Exchange(ref terminated, 1) != 0)
+                        return;
+
+                    try
+                    {
+                        DisposeBoth();
+                    }
+                    finally
+                    {
+                        obs.OnCompleted();
+                    }
+                }
 
                 void TryEmit()
                 {
+                    if (Volatile.Read(ref terminated) != 0)
+                        return;
+
                     while (qL.Count > 0 && qR.Count > 0)
                         obs.OnNext(resultSelector(qL.Dequeue(), qR.Dequeue()));
                     if ((doneL && qL.Count == 0) || (doneR && qR.Count == 0))
-                        obs.OnCompleted();
+                        Complete();
                 }
 
-                var sub1 = _inner.Subscribe(new LambdaObserver<T>(
+                sub1 = _inner.Subscribe(new LambdaObserver<T>(
                     onNext:      v  => { lock (gate) { qL.Enqueue(v);  TryEmit(); } },
-                    onError:     obs.OnError,
+                    onError:     Fail,
                     onCompleted: () => { lock (gate) { doneL = true;   TryEmit(); } }));
 
-                var sub2 = ObsOf(other, _ct).Subscribe(new LambdaObserver<TOther>(
-                    onNext:      v  => { lock (gate) { qR.Enqueue(v);  TryEmit(); } },
-                    onError:     obs.OnError,
-                    onCompleted: () => { lock (gate) { doneR = true;   TryEmit(); } }));
+                if (Volatile.Read(ref terminated) == 0)
+                {
+                    sub2 = ObsOf(other, _ct).Subscribe(new LambdaObserver<TOther>(
+                        onNext:      v  => { lock (gate) { qR.Enqueue(v);  TryEmit(); } },
+                        onError:     Fail,
+                        onCompleted: () => { lock (gate) { doneR = true;   TryEmit(); } }));
+
+                    if (Volatile.Read(ref terminated) != 0)
+                    {
+                        sub2.Dispose();
+                        sub2 = null;
+                    }
+                }
 
                 return new CompositeDisposable(sub1, sub2);
             }));
@@ -414,11 +522,57 @@ namespace TheTechIdea.Beep.StreamandEvents
                     IDisposable? innerSub   = null;
                     var gate                = new object();
                     var outerDone           = false;
-                    var innerDone           = false;
+                    var innerDone           = true;
+                    var terminated          = 0;
+
+                    void DisposeInner()
+                    {
+                        IDisposable? current;
+                        lock (gate)
+                        {
+                            current = innerSub;
+                            innerSub = null;
+                        }
+
+                        current?.Dispose();
+                    }
+
+                    void Fail(Exception ex)
+                    {
+                        if (Interlocked.Exchange(ref terminated, 1) != 0)
+                            return;
+
+                        try
+                        {
+                            DisposeInner();
+                        }
+                        finally
+                        {
+                            obs.OnError(ex);
+                        }
+                    }
+
+                    void Complete()
+                    {
+                        if (Interlocked.Exchange(ref terminated, 1) != 0)
+                            return;
+
+                        try
+                        {
+                            DisposeInner();
+                        }
+                        finally
+                        {
+                            obs.OnCompleted();
+                        }
+                    }
 
                     var outerSub = _inner.Subscribe(new LambdaObserver<T>(
                         onNext: item =>
                         {
+                            if (Volatile.Read(ref terminated) != 0)
+                                return;
+
                             if (item is not IReactiveEventStream<TInner> innerStream)
                                 throw new InvalidCastException(
                                     $"Switch<{typeof(TInner).Name}>: stream element {typeof(T).Name} is not IReactiveEventStream<{typeof(TInner).Name}>.");
@@ -431,24 +585,30 @@ namespace TheTechIdea.Beep.StreamandEvents
                             {
                                 innerSub = ObsOf<TInner>(innerStream, _ct).Subscribe(new LambdaObserver<TInner>(
                                     onNext:  obs.OnNext,
-                                    onError: obs.OnError,
+                                    onError: Fail,
                                     onCompleted: () =>
                                     {
                                         lock (gate) innerDone = true;
-                                        if (Volatile.Read(ref outerDone)) obs.OnCompleted();
+                                        if (Volatile.Read(ref outerDone)) Complete();
                                     }));
+
+                                if (Volatile.Read(ref terminated) != 0)
+                                {
+                                    innerSub.Dispose();
+                                    innerSub = null;
+                                }
                             }
                         },
-                        onError:     obs.OnError,
+                        onError:     Fail,
                         onCompleted: () =>
                         {
                             Volatile.Write(ref outerDone, true);
-                            if (Volatile.Read(ref innerDone)) obs.OnCompleted();
+                            if (Volatile.Read(ref innerDone)) Complete();
                         }));
 
                     return new CompositeDisposable(outerSub, new ActionDisposable(() =>
                     {
-                        lock (gate) innerSub?.Dispose();
+                        DisposeInner();
                     }));
                 }), _ct);
 
@@ -486,18 +646,39 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         public IReactiveEventStream<T> Catch(Func<Exception, IReactiveEventStream<T>> fallback)
             => Wrap(FuncObservable<T>.Create(obs =>
-                _inner.Subscribe(new LambdaObserver<T>(
+            {
+                var gate = new object();
+                IDisposable? fallbackSub = null;
+
+                var outerSub = _inner.Subscribe(new LambdaObserver<T>(
                     onNext:  obs.OnNext,
                     onError: ex =>
                     {
                         try
                         {
                             var fb = fallback(ex);
-                            ObsOf(fb, _ct).Subscribe(obs);
+                            var nextSub = ObsOf(fb, _ct).Subscribe(obs);
+                            lock (gate)
+                            {
+                                fallbackSub?.Dispose();
+                                fallbackSub = nextSub;
+                            }
                         }
                         catch (Exception ex2) { obs.OnError(ex2); }
                     },
-                    onCompleted: obs.OnCompleted))));
+                    onCompleted: obs.OnCompleted));
+
+                return new CompositeDisposable(
+                    outerSub,
+                    new ActionDisposable(() =>
+                    {
+                        lock (gate)
+                        {
+                            fallbackSub?.Dispose();
+                            fallbackSub = null;
+                        }
+                    }));
+            }));
 
         // ── Materialisation ───────────────────────────────────────────────────
 
@@ -515,8 +696,14 @@ namespace TheTechIdea.Beep.StreamandEvents
                 FullMode    = BoundedChannelFullMode.Wait,
                 SingleReader = true
             });
-            var sub = _inner.Subscribe(new ChannelObserver<T>(channel.Writer));
-            ct.Register(() => { sub.Dispose(); channel.Writer.TryComplete(); });
+            var observer = new ChannelObserver<T>(channel.Writer);
+            var sub = _inner.Subscribe(observer);
+            ct.Register(() =>
+            {
+                observer.Dispose();
+                sub.Dispose();
+                channel.Writer.TryComplete();
+            });
             return channel.Reader;
         }
 
@@ -582,7 +769,21 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         /// <summary>Creates an observable using a factory that returns a <see cref="CancellationTokenSource"/> teardown.</summary>
         public static FuncObservable<T> Create(Func<IObserver<T>, CancellationTokenSource> subscribe)
-            => new(obs => subscribe(obs));
+            => new(obs =>
+            {
+                var cts = subscribe(obs);
+                return new ActionDisposable(() =>
+                {
+                    try
+                    {
+                        cts.Cancel();
+                    }
+                    finally
+                    {
+                        cts.Dispose();
+                    }
+                });
+            });
     }
 
     /// <summary>Observer built from three delegates.</summary>
@@ -591,6 +792,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         private readonly Action<T>          _onNext;
         private readonly Action<Exception>? _onError;
         private readonly Action?            _onCompleted;
+        private int _terminated;
 
         internal LambdaObserver(Action<T> onNext, Action<Exception>? onError = null, Action? onCompleted = null)
         {
@@ -599,33 +801,142 @@ namespace TheTechIdea.Beep.StreamandEvents
             _onCompleted = onCompleted;
         }
 
-        // Swallow exceptions from OnNext to prevent cascading failures across observers.
-        public void OnNext(T value)       { try { _onNext(value); } catch { /* swallow */ } }
-        public void OnError(Exception ex) => _onError?.Invoke(ex);
-        public void OnCompleted()         => _onCompleted?.Invoke();
+        public void OnNext(T value)
+        {
+            if (Volatile.Read(ref _terminated) != 0)
+                return;
+
+            try
+            {
+                _onNext(value);
+            }
+            catch (Exception ex)
+            {
+                OnError(ex);
+            }
+        }
+
+        public void OnError(Exception ex)
+        {
+            if (Interlocked.Exchange(ref _terminated, 1) != 0)
+                return;
+
+            _onError?.Invoke(ex);
+        }
+
+        public void OnCompleted()
+        {
+            if (Interlocked.Exchange(ref _terminated, 1) != 0)
+                return;
+
+            _onCompleted?.Invoke();
+        }
     }
 
     /// <summary>Observer that forwards items directly into a <see cref="ChannelWriter{T}"/>.</summary>
-    internal sealed class ChannelObserver<T> : IObserver<T>
+    internal sealed class ChannelObserver<T> : IObserver<T>, IDisposable
     {
         private readonly ChannelWriter<T> _writer;
+        private readonly ConcurrentQueue<T> _pending = new();
+        private Exception? _completionError;
+        private int _draining;
+        private int _completionState;
         internal ChannelObserver(ChannelWriter<T> writer) => _writer = writer;
 
-        public void OnNext(T value)       => _writer.TryWrite(value);
-        public void OnError(Exception ex) => _writer.TryComplete(ex);
-        public void OnCompleted()         => _writer.TryComplete();
+        public void OnNext(T value)
+        {
+            if (Volatile.Read(ref _completionState) != 0)
+                return;
+
+            _pending.Enqueue(value);
+            EnsureDrain();
+        }
+
+        public void OnError(Exception ex)
+        {
+            _completionError = ex;
+            Interlocked.Exchange(ref _completionState, 1);
+            EnsureDrain();
+        }
+
+        public void OnCompleted()
+        {
+            Interlocked.Exchange(ref _completionState, 1);
+            EnsureDrain();
+        }
+
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref _completionState, 1);
+            EnsureDrain();
+        }
+
+        private void EnsureDrain()
+        {
+            if (Interlocked.CompareExchange(ref _draining, 1, 0) != 0)
+                return;
+
+            _ = Task.Run(DrainAsync);
+        }
+
+        private async Task DrainAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    while (_pending.TryDequeue(out var value))
+                        await _writer.WriteAsync(value).ConfigureAwait(false);
+
+                    if (Volatile.Read(ref _completionState) != 0)
+                    {
+                        _writer.TryComplete(_completionError);
+                        return;
+                    }
+
+                    Interlocked.Exchange(ref _draining, 0);
+
+                    if (_pending.IsEmpty && Volatile.Read(ref _completionState) == 0)
+                        return;
+
+                    if (Interlocked.CompareExchange(ref _draining, 1, 0) != 0)
+                        return;
+                }
+            }
+            catch (ChannelClosedException)
+            {
+            }
+            catch (Exception ex)
+            {
+                _writer.TryComplete(ex);
+            }
+        }
     }
 
     /// <summary>Disposes multiple <see cref="IDisposable"/> instances in sequence.</summary>
     internal sealed class CompositeDisposable : IDisposable
     {
         private readonly IDisposable[] _disposables;
-        internal CompositeDisposable(params IDisposable[] disposables) => _disposables = disposables;
+        internal CompositeDisposable(params IDisposable?[] disposables) => _disposables = Array.FindAll(disposables, static d => d != null)!;
 
         public void Dispose()
         {
             foreach (var d in _disposables)
-                try { d.Dispose(); } catch { /* best-effort */ }
+            {
+                try
+                {
+                    if (d is CancellationTokenSource cts)
+                    {
+                        try { cts.Cancel(); } catch { /* best-effort */ }
+                        cts.Dispose();
+                    }
+                    else
+                    {
+                        d.Dispose();
+                    }
+                }
+                catch { /* best-effort */ }
+            }
         }
     }
 

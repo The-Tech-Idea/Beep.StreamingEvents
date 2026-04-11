@@ -48,8 +48,11 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
             {
                 groups = await _brokerAdminClient.ListConsumerGroupsAsync(ct).ConfigureAwait(false);
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
+                _logger.LogWarning(ex,
+                    "Broker admin client unavailable; returning an empty consumer group page");
+
                 return OperationResult<PagedResult<ConsumerGroupSummaryDto>>.Ok(
                     PagedResult<ConsumerGroupSummaryDto>.Empty(pagination.Page, pagination.PageSize));
             }
@@ -113,9 +116,12 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
                         Lag           = o.Lag,
                     }));
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // topic offset unavailable — skip
+                    _logger.LogWarning(ex,
+                        "Failed to load committed offsets for consumer group {GroupId} topic {Topic}; continuing with partial lag detail",
+                        groupId,
+                        topic);
                 }
             }
 
@@ -160,8 +166,12 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
             await _brokerAdminClient.ResetOffsetsAsync(request, ct).ConfigureAwait(false);
             return OperationResult<bool>.Ok(true);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex,
+                "Broker admin client unavailable; cannot reset offsets for group {GroupId}",
+                vm.GroupId);
+
             return OperationResult<bool>.Fail(
                 "Broker admin client not configured; cannot reset consumer offsets", 501);
         }

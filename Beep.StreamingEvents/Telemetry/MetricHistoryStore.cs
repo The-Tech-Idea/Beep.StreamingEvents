@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents.Telemetry;
 
@@ -28,6 +29,7 @@ public sealed class MetricHistoryStore : IAsyncDisposable
     // ── storage ───────────────────────────────────────────────────────────
     private readonly ConcurrentDictionary<string, List<MetricPoint>> _series = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly ILogger<MetricHistoryStore>? _logger;
 
     // ── downsampling thresholds ───────────────────────────────────────────
     private static readonly TimeSpan OneHour    = TimeSpan.FromHours(1);
@@ -39,6 +41,11 @@ public sealed class MetricHistoryStore : IAsyncDisposable
     private Task _collectionLoop;
     private Func<CancellationToken, Task<IReadOnlyList<MetricPoint>>> _collector;
     private TimeSpan _collectionInterval = TimeSpan.FromMinutes(1);
+
+    public MetricHistoryStore(ILogger<MetricHistoryStore>? logger = null)
+    {
+        _logger = logger;
+    }
 
     // ═════════════════════════════════════════════════════════════════════
     //  Recording
@@ -131,7 +138,11 @@ public sealed class MetricHistoryStore : IAsyncDisposable
                 PurgeOldData();
             }
             catch (OperationCanceledException) { break; }
-            catch { /* swallow — keep collecting */ }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Metric history collection loop failed; continuing after transient collector error");
+            }
         }
     }
 
@@ -170,7 +181,12 @@ public sealed class MetricHistoryStore : IAsyncDisposable
         {
             _cts.Cancel();
             if (_collectionLoop is not null)
-                try { await _collectionLoop.ConfigureAwait(false); } catch { /* swallow */ }
+                try { await _collectionLoop.ConfigureAwait(false); }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex,
+                        "Metric history collection loop ended with an unexpected error during shutdown");
+                }
             _cts.Dispose();
         }
         _lock.Dispose();

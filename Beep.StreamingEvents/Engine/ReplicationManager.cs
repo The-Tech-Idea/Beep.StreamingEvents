@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -57,6 +58,8 @@ namespace TheTechIdea.Beep.StreamandEvents
         private readonly ClusterMetadataStore _metadata;
         private readonly ReplicaWriteDelegate _replicaWriter;
         private readonly ReplicationConfig _replicationConfig;
+        private readonly ILogger<ReplicationManager>? _logger;
+        private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
 
         public string LocalNodeId { get; }
 
@@ -77,12 +80,16 @@ namespace TheTechIdea.Beep.StreamandEvents
             ClusterMetadataStore metadata,
             ReplicaWriteDelegate replicaWriter,
             ReplicationConfig replicationConfig,
-            string localNodeId)
+            string localNodeId,
+            ILogger<ReplicationManager>? logger = null,
+            Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
         {
             _metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
             _replicaWriter = replicaWriter ?? throw new ArgumentNullException(nameof(replicaWriter));
             _replicationConfig = replicationConfig ?? throw new ArgumentNullException(nameof(replicationConfig));
             LocalNodeId = localNodeId ?? throw new ArgumentNullException(nameof(localNodeId));
+            _logger = logger;
+            _delayAsync = delayAsync ?? Task.Delay;
         }
 
         // ── Lifecycle ────────────────────────────────────────────────────
@@ -339,7 +346,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             {
                 try
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+                    await _delayAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
 
                     // Check all partition assignments where this node is leader
                     var myAssignments = _metadata.GetNodeAssignments(LocalNodeId)
@@ -374,7 +381,13 @@ namespace TheTechIdea.Beep.StreamandEvents
                     }
                 }
                 catch (OperationCanceledException) { break; }
-                catch { /* Swallow transient errors */ }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(
+                        ex,
+                        "Replication ISR monitor failed; retrying after {IsrMonitorInterval}.",
+                        TimeSpan.FromSeconds(5));
+                }
             }
         }
 

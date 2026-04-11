@@ -122,6 +122,8 @@ public static class CommandDispatch
                         .WithDescription("Register a new broker node");
                     nodes.AddCommand<ClusterNodesRemoveCommand>("remove")
                         .WithDescription("Decommission (drain + remove) a node");
+                    nodes.AddCommand<ClusterNodesRestartCommand>("restart")
+                        .WithDescription("Gracefully restart a live node with a new incarnation");
                     nodes.AddCommand<ClusterNodeAddChildCommand>("add-child")
                         .WithDescription("Ask a remote leader to register an orphan node");
                 });

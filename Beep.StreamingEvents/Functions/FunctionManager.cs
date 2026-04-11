@@ -29,6 +29,7 @@ public sealed class FunctionManager : IFunctionManager
 
     private readonly ConcurrentDictionary<string, FunctionRegistration> _functions = new();
     private readonly CancellationTokenSource _cts = new();
+    private int _disposeState;
 
     public FunctionManager(
         IStreamStorageProvider storage,
@@ -433,11 +434,33 @@ public sealed class FunctionManager : IFunctionManager
 
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposeState, 1) != 0)
+            return;
+
         _cts.Cancel();
         foreach (var reg in _functions.Values)
         {
-            try { await reg.Function.StopAsync(); } catch { }
-            try { await reg.Function.DisposeAsync(); } catch { }
+            try
+            {
+                await reg.Function.StopAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "Failed to stop function '{Name}' during manager shutdown",
+                    reg.Config.Name);
+            }
+
+            try
+            {
+                await reg.Function.DisposeAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "Failed to dispose function '{Name}' during manager shutdown",
+                    reg.Config.Name);
+            }
         }
         _functions.Clear();
         _cts.Dispose();

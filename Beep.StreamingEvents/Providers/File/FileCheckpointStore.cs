@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -15,18 +16,21 @@ namespace TheTechIdea.Beep.StreamandEvents
     public sealed class FileCheckpointStore : ICheckpointStore
     {
         private readonly string _dir;
+        private readonly ILogger<FileCheckpointStore>? _logger;
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
 
-        public FileCheckpointStore(BeepStreamConfigFile config)
+        public FileCheckpointStore(BeepStreamConfigFile config, ILogger<FileCheckpointStore>? logger = null)
         {
             var root = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _dir = Path.Combine(root, "checkpoints");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
-        public FileCheckpointStore(string dataDir)
+        public FileCheckpointStore(string dataDir, ILogger<FileCheckpointStore>? logger = null)
         {
             _dir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "checkpoints");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
@@ -44,7 +48,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 EventId = checkpoint.EventId,
                 CommittedAt = checkpoint.CommittedAt.UtcDateTime
             };
-            await AtomicWriteAsync(path, doc, cancellationToken).ConfigureAwait(false);
+            await FileJsonDocumentStore.WriteAtomicAsync(path, doc, s_json, cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<CheckpointRecord?> GetAsync(string topic, string partitionKey, string consumerGroup, CancellationToken cancellationToken = default)
@@ -52,8 +56,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             var path = FilePath(topic, partitionKey, consumerGroup);
             if (!File.Exists(path)) return null;
 
-            var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-            var doc = JsonSerializer.Deserialize<CheckpointDoc>(bytes, s_json);
+            var doc = await FileJsonDocumentStore.ReadAsync<CheckpointDoc>(path, s_json, cancellationToken).ConfigureAwait(false);
             if (doc is null) return null;
 
             return new CheckpointRecord
@@ -73,13 +76,9 @@ namespace TheTechIdea.Beep.StreamandEvents
             foreach (var file in Directory.EnumerateFiles(_dir, "*.json"))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    var doc = JsonSerializer.Deserialize<CheckpointDoc>(File.ReadAllText(file), s_json);
-                    if (doc is not null && doc.CommittedAt < olderThan)
-                        File.Delete(file);
-                }
-                catch { /* corrupt file — skip */ }
+                var doc = TryReadDoc(file, "prune");
+                if (doc is not null && doc.CommittedAt < olderThan)
+                    File.Delete(file);
             }
             return Task.CompletedTask;
         }
@@ -90,24 +89,20 @@ namespace TheTechIdea.Beep.StreamandEvents
             foreach (var file in Directory.EnumerateFiles(_dir, "*.json"))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                try
+                var doc = TryReadDoc(file, "list");
+                if (doc is not null && string.Equals(doc.ConsumerGroup, consumerGroup, StringComparison.Ordinal))
                 {
-                    var doc = JsonSerializer.Deserialize<CheckpointDoc>(File.ReadAllText(file), s_json);
-                    if (doc is not null && string.Equals(doc.ConsumerGroup, consumerGroup, StringComparison.Ordinal))
+                    results.Add(new CheckpointRecord
                     {
-                        results.Add(new CheckpointRecord
-                        {
-                            Topic = doc.Topic,
-                            PartitionKey = doc.PartitionKey,
-                            ConsumerGroup = doc.ConsumerGroup,
-                            OffsetToken = doc.OffsetToken,
-                            SequenceNumber = doc.SequenceNumber,
-                            EventId = doc.EventId,
-                            CommittedAt = new DateTimeOffset(doc.CommittedAt, TimeSpan.Zero)
-                        });
-                    }
+                        Topic = doc.Topic,
+                        PartitionKey = doc.PartitionKey,
+                        ConsumerGroup = doc.ConsumerGroup,
+                        OffsetToken = doc.OffsetToken,
+                        SequenceNumber = doc.SequenceNumber,
+                        EventId = doc.EventId,
+                        CommittedAt = new DateTimeOffset(doc.CommittedAt, TimeSpan.Zero)
+                    });
                 }
-                catch { /* corrupt file — skip */ }
             }
             return Task.FromResult<IReadOnlyList<CheckpointRecord>>(results);
         }
@@ -120,12 +115,20 @@ namespace TheTechIdea.Beep.StreamandEvents
         private static string Sanitize(string name) =>
             CrossPlatformPath.SanitizeName(name);
 
-        private static async Task AtomicWriteAsync<T>(string path, T value, CancellationToken ct)
+        private CheckpointDoc? TryReadDoc(string path, string operation)
         {
-            var tmp = path + ".tmp";
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(value, s_json);
-            await File.WriteAllBytesAsync(tmp, bytes, ct).ConfigureAwait(false);
-            File.Move(tmp, path, overwrite: true);
+            try
+            {
+                return FileJsonDocumentStore.Read<CheckpointDoc>(path, s_json);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Checkpoint store {Operation} skipped corrupt checkpoint document at {CheckpointPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
         private sealed class CheckpointDoc

@@ -14,8 +14,8 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// <list type="bullet">
     ///   <item><description><c>GET /info</c> — node identity and runtime stats</description></item>
     ///   <item><description><c>GET /health</c> — health JSON compatible with liveness/readiness probes</description></item>
-    ///   <item><description><c>POST /admin/nodes</c> — (leader only) accepts an orphan join request and
-    ///     stores the caller in the local <see cref="INodeRegistry"/></description></item>
+    ///   <item><description><c>POST /admin/nodes</c> — (leader only) accepts an orphan join request via a
+    ///     controller-provided join handler and returns the accepted incarnation</description></item>
     /// </list>
     /// </summary>
     public sealed class NodeInfoServer : IAsyncDisposable
@@ -28,6 +28,7 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         private readonly BeepStreamingNode _node;
         private readonly INodeRegistry     _registry;
+        private readonly Func<NodeSpec, CancellationToken, Task<NodeJoinAcceptance>>? _acceptJoinAsync;
 
         private HttpListener? _listener;
         private CancellationTokenSource? _cts;
@@ -48,10 +49,14 @@ namespace TheTechIdea.Beep.StreamandEvents
         /// <summary>Port the server is currently listening on.  0 if not started.</summary>
         public int Port { get; private set; }
 
-        public NodeInfoServer(BeepStreamingNode node, INodeRegistry registry)
+        public NodeInfoServer(
+            BeepStreamingNode node,
+            INodeRegistry registry,
+            Func<NodeSpec, CancellationToken, Task<NodeJoinAcceptance>>? acceptJoinAsync = null)
         {
             _node     = node     ?? throw new ArgumentNullException(nameof(node));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+            _acceptJoinAsync = acceptJoinAsync;
         }
 
         // ── Lifecycle ─────────────────────────────────────────────────────────
@@ -239,6 +244,9 @@ namespace TheTechIdea.Beep.StreamandEvents
             return new
             {
                 nodeId     = _node.NodeId,
+                clusterId  = _node.ClusterId,
+                membershipState = _node.MembershipState.ToString(),
+                incarnation = _node.Incarnation,
                 role       = _node.Role.ToString(),
                 status     = _node.Status.ToString(),
                 isLeader   = _node.Role == NodeRole.ControllerBroker || _node.Role == NodeRole.Controller,
@@ -258,9 +266,14 @@ namespace TheTechIdea.Beep.StreamandEvents
             return new
             {
                 nodeId  = _node.NodeId,
+                clusterId = _node.ClusterId,
+                membershipState = _node.MembershipState.ToString(),
+                incarnation = _node.Incarnation,
+                role = _node.Role.ToString(),
                 status  = _node.Status.ToString(),
                 healthy = isAlive,
                 uptime  = health.Uptime.ToString(@"d\.hh\:mm\:ss"),
+                topics  = health.TopicCount,
                 checks  = new[]
                 {
                     new { name = "node-status", healthy = isAlive, message = _node.Status.ToString() },
@@ -308,21 +321,51 @@ namespace TheTechIdea.Beep.StreamandEvents
                 return;
             }
 
-            // Register the orphan in our local registry
+            if (_acceptJoinAsync is null)
+            {
+                resp.StatusCode = 503;
+                await WriteJsonAsync(resp, new { error = "Cluster membership handler is not configured for orphan joins." }, ct)
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            var requestedNode = new NodeSpec
+            {
+                NodeId = joinReq.NodeId,
+                ClusterId = joinReq.ClusterId ?? _node.ClusterId,
+                AdvertisedEndpoint = joinReq.Url ?? string.Empty,
+                Role = joinReq.Role ?? NodeRole.Broker.ToString(),
+                Label = joinReq.NodeId,
+                LeaderUrl = $"http://localhost:{Port}",
+            };
+
+            var acceptance = await _acceptJoinAsync(requestedNode, ct).ConfigureAwait(false);
+            if (!acceptance.Accepted)
+            {
+                resp.StatusCode = 409;
+                await WriteJsonAsync(resp, acceptance, ct).ConfigureAwait(false);
+                return;
+            }
+
             _registry.Register(new RemoteNodeInfo
             {
-                NodeId       = joinReq.NodeId,
-                Url          = joinReq.Url ?? string.Empty,
-                Role         = joinReq.Role ?? "Broker",
-                Status       = "Joining",
-                LeaderUrl    = $"http://localhost:{Port}",
-                Label        = joinReq.NodeId,
+                NodeId = acceptance.NodeId,
+                ClusterId = acceptance.ClusterId,
+                Url = requestedNode.AdvertisedEndpoint,
+                Role = string.IsNullOrWhiteSpace(acceptance.Role) ? requestedNode.Role : acceptance.Role,
+                Status = "Joining",
+                MembershipState = acceptance.MembershipState,
+                Incarnation = acceptance.Incarnation,
+                LeaderUrl = acceptance.LeaderUrl ?? $"http://localhost:{Port}",
+                Label = requestedNode.Label ?? requestedNode.NodeId,
                 RegisteredAt = DateTime.UtcNow,
-                LastProbed   = DateTime.UtcNow,
+                LastProbed = DateTime.UtcNow,
             });
 
             resp.StatusCode = 200;
-            await WriteJsonAsync(resp, new { accepted = true, leaderNodeId = _node.NodeId }, ct)
+            acceptance.LeaderNodeId ??= _node.NodeId;
+            acceptance.LeaderUrl ??= $"http://localhost:{Port}";
+            await WriteJsonAsync(resp, acceptance, ct)
                 .ConfigureAwait(false);
         }
 
@@ -344,6 +387,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         private sealed class JoinRequest
         {
             public string? NodeId { get; set; }
+            public string? ClusterId { get; set; }
             public string? Role   { get; set; }
             public string? Url    { get; set; }
         }

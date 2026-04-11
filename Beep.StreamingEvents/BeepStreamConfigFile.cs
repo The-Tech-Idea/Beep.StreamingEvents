@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using TheTechIdea.Beep.StreamandEvents.Storage;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -13,7 +14,7 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// Supports <c>.properties</c> format: <c>key=value</c> lines, <c>#</c> comments, blank lines.
     /// Keys are hierarchical and dot-separated (e.g. <c>cluster.id=my-cluster</c>).
     /// </summary>
-    public sealed class BeepStreamConfigFile
+    public sealed partial class BeepStreamConfigFile
     {
         private readonly Dictionary<string, string> _properties = new(StringComparer.OrdinalIgnoreCase);
 
@@ -35,21 +36,14 @@ namespace TheTechIdea.Beep.StreamandEvents
         /// <summary>Load configuration from a file path.</summary>
         public static BeepStreamConfigFile Load(string filePath)
         {
-            if (string.IsNullOrWhiteSpace(filePath))
-                throw new ArgumentException("File path cannot be null or empty.", nameof(filePath));
-            if (!File.Exists(filePath))
-                throw new FileNotFoundException($"Configuration file not found: {filePath}", filePath);
-            return Parse(File.ReadAllText(filePath));
+            var (_, text) = ReadConfigText(filePath, nameof(filePath));
+            return Parse(text);
         }
 
         /// <summary>Load configuration from a file path (async).</summary>
         public static async Task<BeepStreamConfigFile> LoadAsync(string filePath)
         {
-            if (string.IsNullOrWhiteSpace(filePath))
-                throw new ArgumentException("File path cannot be null or empty.", nameof(filePath));
-            if (!File.Exists(filePath))
-                throw new FileNotFoundException($"Configuration file not found: {filePath}", filePath);
-            var text = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
+            var (_, text) = await ReadConfigTextAsync(filePath, nameof(filePath)).ConfigureAwait(false);
             return Parse(text);
         }
 
@@ -130,14 +124,29 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             var issues = new List<string>();
 
-            // Storage provider: must be a known value when set
-            var storageProvider = GetString("storage.provider");
+            // Provider names: validate the full public provider-key surface.
+            ValidateProviderName(issues, "storage.provider", GetString("storage.provider") ?? GetString("storage.type"));
+            ValidateProviderName(issues, "checkpoint.provider", GetString("checkpoint.provider"));
+            ValidateProviderName(issues, "idempotency.provider", GetString("idempotency.provider"));
+            ValidateProviderName(issues, "dlq.provider", GetString("dlq.provider"));
+            ValidateProviderName(issues, "outbox.provider", GetString("outbox.provider"));
+            ValidateProviderName(issues, "dlq.reprocessor.provider", GetString("dlq.reprocessor.provider"));
+            ValidateProviderName(issues, "leader.election.provider", GetString("leader.election.provider"));
+            ValidateProviderName(issues, "event.store.provider", GetString("event.store.provider"));
+            ValidateProviderName(issues, "payload.store.provider", GetString("payload.store.provider"));
+            ValidateProviderName(issues, "saga.store.provider", GetString("saga.store.provider"));
+            ValidateProviderName(issues, "offset.seeker.provider", GetString("offset.seeker.provider"));
+            ValidateProviderName(issues, "schema.registry.provider", GetString("schema.registry.provider"));
+            ValidateProviderName(issues, "lock.provider", GetString("lock.provider"));
+            ValidateProviderName(issues, "lag.monitor.provider", GetString("lag.monitor.provider"));
+            ValidateProviderName(issues, "tenant.registry.provider", GetString("tenant.registry.provider"));
+            ValidateProviderName(issues, "snapshot.store.provider", GetString("snapshot.store.provider"));
+
+            var storageProvider = NormalizeProviderNameForConfig(GetString("storage.provider") ?? GetString("storage.type"));
             if (!string.IsNullOrWhiteSpace(storageProvider))
             {
-                var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                    { "memory", "file", "sqlite", "litedb", "redis", "sqlserver", "postgres" };
-                if (!known.Contains(storageProvider))
-                    issues.Add($"Unknown storage.provider '{storageProvider}'. Known: {string.Join(", ", known)}.");
+                if (string.Equals(GetString("lag.monitor.provider"), "file", StringComparison.OrdinalIgnoreCase))
+                    issues.Add("lag.monitor.provider=file is not supported by the built-in File provider.");
             }
 
             // File provider: data dir is required
@@ -171,6 +180,28 @@ namespace TheTechIdea.Beep.StreamandEvents
                     issues.Add($"tier.warm.age.ms ({warm}) must be less than tier.cold.age.ms ({cold}).");
                 if (cold.HasValue && archive.HasValue && cold.Value >= archive.Value)
                     issues.Add($"tier.cold.age.ms ({cold}) must be less than tier.archive.age.ms ({archive}).");
+
+                ValidateTierObjectStoreProvider(issues, "tier.object.store.provider", GetString("tier.object.store.provider"), fallbackProvider: "filesystem");
+
+                var coldProvider = GetString("tier.cold.provider");
+                if (!string.IsNullOrWhiteSpace(coldProvider))
+                {
+                    ValidateTierObjectStoreProvider(
+                        issues,
+                        "tier.cold.provider",
+                        coldProvider,
+                        BlobObjectStoreFactory.NormalizeProviderName(GetString("tier.object.store.provider")));
+                }
+
+                var archiveProvider = GetString("tier.archive.provider");
+                if (!string.IsNullOrWhiteSpace(archiveProvider))
+                {
+                    ValidateTierObjectStoreProvider(
+                        issues,
+                        "tier.archive.provider",
+                        archiveProvider,
+                        BlobObjectStoreFactory.NormalizeProviderName(GetString("tier.object.store.provider")));
+                }
             }
 
             // Node ID: warn if suspiciously long
@@ -179,6 +210,25 @@ namespace TheTechIdea.Beep.StreamandEvents
                 issues.Add($"node.id is {nodeId.Length} chars — consider keeping it under 128.");
 
             return issues;
+        }
+
+        private static void ValidateProviderName(List<string> issues, string configKey, string? rawProviderName)
+        {
+            if (string.IsNullOrWhiteSpace(rawProviderName))
+                return;
+
+            var providerName = NormalizeProviderNameForConfig(rawProviderName);
+            var known = new[] { "memory", "file", "sqlite", "litedb", "redis", "sqlserver", "postgres" };
+            if (!known.Contains(providerName, StringComparer.OrdinalIgnoreCase))
+                issues.Add($"Unknown {configKey} '{rawProviderName}'. Known: {string.Join(", ", known)}.");
+        }
+
+        private static void ValidateTierObjectStoreProvider(List<string> issues, string configKey, string? rawProviderName, string fallbackProvider)
+        {
+            var providerName = BlobObjectStoreFactory.NormalizeProviderName(rawProviderName, fallbackProvider);
+            var known = new[] { "filesystem", "beep", "objectstore", "beepobjectstore" };
+            if (!known.Contains(providerName, StringComparer.OrdinalIgnoreCase))
+                issues.Add($"Unsupported {configKey} '{rawProviderName}'. Supported values: filesystem, beep, objectstore.");
         }
 
         public string GetString(string key, string defaultValue = null)
@@ -387,6 +437,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             return new BeepStreamingOptions
             {
                 InstanceId = GetString("node.id") ?? GetString("instance.id"),
+                ClusterId = GetString("cluster.id"),
+                Role = GetEnum("node.role", NodeRole.ControllerBroker),
                 // storage.provider takes precedence; fall back to legacy storage.type
                 StorageProviderName = GetString("storage.provider") ?? GetString("storage.type"),
                 IdempotencyProviderName = GetString("idempotency.provider"),

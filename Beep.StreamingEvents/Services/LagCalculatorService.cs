@@ -6,14 +6,6 @@ using TheTechIdea.Beep.StreamandEvents;
 
 namespace TheTechIdea.Beep.StreamandEvents.Services;
 
-/// <summary>One partition's lag snapshot.</summary>
-public sealed record PartitionLag(
-    string TopicName,
-    int    Partition,
-    long   Hwm,
-    long   Committed,
-    long   Lag);
-
 /// <summary>
 /// Computes per-partition consumer lag (HWM − committed offset) for a given group.
 /// </summary>

@@ -113,6 +113,15 @@ namespace TheTechIdea.Beep.StreamandEvents
         /// in a <see cref="BeepStreamConfigFile"/>.
         /// Returns null if the file does not exist.
         /// </summary>
+        Task<NodeAdminResult> SaveNodeConfigAsync(string nodeId,
+            BeepStreamConfigFile config,
+            CancellationToken ct = default);
+
+        /// <summary>
+        /// Reads the raw JSON config file for <paramref name="nodeId"/> and wraps it
+        /// in a <see cref="BeepStreamConfigFile"/>.
+        /// Returns null if the file does not exist.
+        /// </summary>
         Task<BeepStreamConfigFile?> LoadNodeConfigAsync(string nodeId,
             CancellationToken ct = default);
     }

@@ -22,7 +22,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Connectors.BuiltIn;
 [Connector("HttpPollSource", "Source", Description = "Poll REST API endpoints at intervals")]
 public sealed class HttpPollSourceConnector : ISourceConnector
 {
-    private HttpClient _httpClient;
+    private readonly HttpClient _httpClient;
     private ConnectorConfig _config;
     private string _url;
     private string _method;
@@ -34,6 +34,18 @@ public sealed class HttpPollSourceConnector : ISourceConnector
     public string Type => "HttpPollSource";
     public ConnectorStatus Status { get; private set; }
 
+    /// <param name="httpClient">
+    /// Shared <see cref="HttpClient"/> injected from DI.
+    /// Configure the desired <see cref="HttpClient.Timeout"/> before registration;
+    /// it may be overridden per-connector via the <c>http.timeout.ms</c> config property
+    /// if supported by the host.
+    /// The caller owns the client's lifetime.
+    /// </param>
+    public HttpPollSourceConnector(HttpClient httpClient)
+    {
+        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+    }
+
     public Task InitializeAsync(ConnectorConfig config, CancellationToken ct = default)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
@@ -44,9 +56,6 @@ public sealed class HttpPollSourceConnector : ISourceConnector
         _pollInterval = config.GetTimeSpan("poll.interval.ms", TimeSpan.FromSeconds(10));
         _lineMode = config.GetString("response.mode", "single")
             .Equals("lines", StringComparison.OrdinalIgnoreCase);
-
-        var timeoutMs = config.GetInt("http.timeout.ms", 30_000);
-        _httpClient = new HttpClient { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
 
         var headersStr = config.GetString("http.headers");
         if (!string.IsNullOrWhiteSpace(headersStr))

@@ -1,11 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net9.0;net10.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <PackageId>TheTechIdea.Beep.StreamingEvents.Prometheus</PackageId>
     <Authors>The Tech Idea</Authors>
-    <Version>1.0.0</Version>
     <LangVersion>latest</LangVersion>
     <Product>TheTechIdea.Beep.StreamingEvents.Prometheus</Product>
     <Description>Prometheus text/plain 0.0.4 metrics exporter for Beep StreamingEvents.</Description>
@@ -17,11 +16,11 @@
     <ProduceReferenceAssembly>True</ProduceReferenceAssembly>
   </PropertyGroup>
 
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
+  <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(EnableLocalArtifactCopies)' == 'true'">
     <Copy SourceFiles="$(TargetDir)$(MSBuildProjectName).dll" DestinationFolder="$(ProjectDir)..\..\outputDLL\$(PackageId)\$(TargetFramework)" SkipUnchangedFiles="false" />
   </Target>
 
-  <Target Name="CopyPackage" AfterTargets="Pack">
+  <Target Name="CopyPackage" AfterTargets="Pack" Condition="'$(EnableLocalArtifactCopies)' == 'true'">
     <Copy SourceFiles="$(OutputPath)$(PackageId).$(PackageVersion).nupkg" DestinationFolder="..\..\..\LocalNugetFiles" />
   </Target>
 

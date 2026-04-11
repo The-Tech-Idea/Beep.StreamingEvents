@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -15,18 +16,21 @@ namespace TheTechIdea.Beep.StreamandEvents
     public sealed class FileEventStore : IEventStore
     {
         private readonly string _dir;
+        private readonly ILogger<FileEventStore>? _logger;
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
 
-        public FileEventStore(BeepStreamConfigFile config)
+        public FileEventStore(BeepStreamConfigFile config, ILogger<FileEventStore>? logger = null)
         {
             var root = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _dir = Path.Combine(root, "event_store");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
-        public FileEventStore(string dataDir)
+        public FileEventStore(string dataDir, ILogger<FileEventStore>? logger = null)
         {
             _dir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "event_store");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
@@ -84,7 +88,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 };
 
                 var path = Path.Combine(streamDir, $"{nextVersion:D10}.json");
-                AtomicWrite(path, doc);
+                AtomicWrite(path, doc, cancellationToken);
                 nextVersion++;
             }
 
@@ -107,15 +111,16 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (files.Count == 0)
                 throw new StreamNotFoundException(streamId);
 
-            var allDocs = files.Select(LoadDoc).OrderBy(d => d.Version).ToList();
+            var allRecords = LoadValidRecords(files, cancellationToken, "load stream");
+            if (allRecords.Count == 0)
+                throw new StreamNotFoundException(streamId);
 
-            var slice = allDocs
-                .Where(d => d.Version >= fromVersion)
+            var slice = allRecords
+                .Where(r => r.Version >= fromVersion)
                 .Take(maxCount)
-                .Select(ToRecord)
                 .ToList();
 
-            long maxVersion = allDocs[^1].Version;
+            long maxVersion = allRecords[^1].Version;
             var lastVersion = slice.Count > 0 ? slice[^1].Version : maxVersion;
             var isEnd = slice.Count == 0 || slice[^1].Version == maxVersion;
 
@@ -143,13 +148,14 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (files.Count == 0)
                 throw new StreamNotFoundException(streamId);
 
-            var allDocs = files.Select(LoadDoc).OrderBy(d => d.Version).ToList();
+            var allRecords = LoadValidRecords(files, cancellationToken, "load stream backwards");
+            if (allRecords.Count == 0)
+                throw new StreamNotFoundException(streamId);
 
-            var slice = allDocs
-                .Where(d => d.Version <= fromVersion)
+            var slice = allRecords
+                .Where(r => r.Version <= fromVersion)
                 .Reverse()
                 .Take(maxCount)
-                .Select(ToRecord)
                 .ToList();
 
             var lastVersion = slice.Count > 0 ? slice[^1].Version : 0L;
@@ -205,10 +211,75 @@ namespace TheTechIdea.Beep.StreamandEvents
         private static List<string> GetEventFiles(string streamDir)
             => new List<string>(Directory.GetFiles(streamDir, "*.json"));
 
-        private static EventDoc LoadDoc(string path)
+        private List<EventStoreRecord> LoadValidRecords(
+            List<string> files,
+            CancellationToken cancellationToken,
+            string operation)
         {
-            var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<EventDoc>(json) ?? throw new InvalidOperationException($"Failed to deserialize {path}");
+            var records = new List<EventStoreRecord>(files.Count);
+
+            foreach (var file in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!TryLoadDoc(file, cancellationToken, operation, out var doc) || doc is null)
+                    continue;
+
+                if (!TryToRecord(doc, file, operation, out var record) || record is null)
+                    continue;
+
+                records.Add(record);
+            }
+
+            records.Sort(static (left, right) => left.Version.CompareTo(right.Version));
+            return records;
+        }
+
+        private bool TryLoadDoc(
+            string path,
+            CancellationToken cancellationToken,
+            string operation,
+            out EventDoc? doc)
+        {
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                doc = FileJsonDocumentStore.Read<EventDoc>(path, s_json, cancellationToken)
+                    ?? throw new InvalidOperationException($"Failed to deserialize {path}");
+                return true;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Event store {Operation} skipped corrupt persisted event document at {EventPath}",
+                    operation,
+                    path);
+                doc = null;
+                return false;
+            }
+        }
+
+        private bool TryToRecord(EventDoc doc, string path, string operation, out EventStoreRecord? record)
+        {
+            try
+            {
+                record = ToRecord(doc);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Event store {Operation} skipped corrupt persisted event document at {EventPath}",
+                    operation,
+                    path);
+                record = null;
+                return false;
+            }
         }
 
         private static EventStoreRecord ToRecord(EventDoc d)
@@ -229,13 +300,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             };
         }
 
-        private void AtomicWrite<T>(string path, T doc)
-        {
-            var tmp = path + ".tmp";
-            var json = JsonSerializer.Serialize(doc, s_json);
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, path, overwrite: true);
-        }
+        private static void AtomicWrite<T>(string path, T doc, CancellationToken cancellationToken = default)
+            => FileJsonDocumentStore.WriteAtomic(path, doc, s_json, cancellationToken);
 
         // ── Inner document ────────────────────────────────────────────────────
 

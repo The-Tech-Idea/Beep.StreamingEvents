@@ -11,8 +11,6 @@
 
 using System;
 using System.Linq;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 using TheTechIdea.Beep.StreamandEvents;
 using TheTechIdea.Beep.StreamandEvents.Testing;
@@ -29,7 +27,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             Console.WriteLine("--- BeepTestKit ---");
             await using var testKit = BeepTestKit.Create("test-instance-1");
 
-            Console.WriteLine($"  Node: {testKit.Node}");
+            Console.WriteLine($"  Node type: {testKit.Node.GetType().Name}");
             Console.WriteLine($"  MockBroker type: {testKit.MockBroker.BrokerType}\n");
 
             // Produce test messages
@@ -56,21 +54,22 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             Console.WriteLine("  Topic count assertion passed");
 
             // Assert individual message
-            testKit.AssertMessageAsync("orders", 0, msg =>
+            await testKit.AssertMessageAsync("orders", 0, msg =>
             {
-                Console.WriteLine($"  Message 0: PartitionKey={msg.PartitionKey}, " +
-                                  $"Size={msg.Value?.Length ?? 0} bytes");
+                Console.WriteLine($"  Message 0: EventId={msg.EventId}, Offset={msg.Offset}, " +
+                                  $"Size={msg.PayloadBytes?.Length ?? 0} bytes");
             });
 
             // Assert DLQ empty
-            await testKit.AssertDlqEmptyAsync("orders.dlq");
+            await testKit.AssertDlqEmptyAsync("orders");
             Console.WriteLine("  DLQ empty assertion passed\n");
 
             // Wait for condition
-            var conditionMet = await testKit.WaitForConditionAsync(
+            await testKit.WaitForConditionAsync(
                 () => Task.FromResult(testKit.MockBroker.PublishCount("orders") >= 5),
-                timeout: TimeSpan.FromSeconds(5));
-            Console.WriteLine($"  WaitForCondition (5+ messages): {conditionMet}\n");
+                timeout: TimeSpan.FromSeconds(5),
+                description: "orders topic contains at least five messages");
+            Console.WriteLine("  WaitForConditionAsync observed 5+ messages\n");
 
             // ── 2. MockBroker features ────────────────────────────────────────
             Console.WriteLine("--- MockBroker ---");
@@ -83,7 +82,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             var published = mockBroker.GetPublished("orders");
             foreach (var msg in published.Take(3))
             {
-                Console.WriteLine($"    Key={msg.PartitionKey}, Size={msg.Value?.Length ?? 0}");
+                Console.WriteLine($"    EventId={msg.EventId}, Offset={msg.Offset}, Size={msg.PayloadBytes?.Length ?? 0}");
             }
 
             // Inject delays
@@ -120,16 +119,18 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
 
             // Do some work under chaos
             Console.WriteLine("\n  Producing under chaos conditions...");
-            for (int i = 0; i < 3; i++)
+            try
             {
-                try
-                {
-                    await testKit.ProduceAsync("orders", new { Id = i }, $"key-{i}");
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"    Chaos hit: {ex.GetType().Name}: {ex.Message}");
-                }
+                await testKit.ProduceAsync("payments", new { Id = "PAY-001" }, "payment-1");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"    Chaos hit: {ex.GetType().Name}: {ex.Message}");
+            }
+
+            for (int i = 0; i < 2; i++)
+            {
+                await testKit.ProduceAsync("orders", new { Id = i }, $"key-{i}");
             }
 
             // Get chaos report
@@ -156,19 +157,19 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             // Publish throughput
             Console.WriteLine("  Running publish throughput benchmark...");
             var pubResult = await bench.MeasurePublishThroughputAsync(
-                mockBroker, "bench-topic", count: 1000, payloadSize: 256);
+                mockBroker, "bench-topic", messageCount: 1000, payloadSizeBytes: 256);
             PrintBenchmarkResult(pubResult);
 
             // End-to-end latency
             Console.WriteLine("\n  Running end-to-end latency benchmark...");
             var e2eResult = await bench.MeasureEndToEndLatencyAsync(
-                mockBroker, "bench-topic", count: 100, payloadSize: 256);
+                mockBroker, "bench-topic", messageCount: 100, payloadSizeBytes: 256);
             PrintBenchmarkResult(e2eResult);
 
             // Consume throughput
             Console.WriteLine("\n  Running consume throughput benchmark...");
             var consumeResult = await bench.MeasureConsumeThroughputAsync(
-                mockBroker, "bench-topic", count: 1000);
+                mockBroker, "bench-topic", messageCount: 1000);
             PrintBenchmarkResult(consumeResult);
 
             Console.WriteLine("\n=== Testing & DX Example Complete ===");

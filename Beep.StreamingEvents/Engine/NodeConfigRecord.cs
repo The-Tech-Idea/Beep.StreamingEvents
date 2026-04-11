@@ -17,8 +17,36 @@ namespace TheTechIdea.Beep.StreamandEvents
     {
         // ── Identity ──────────────────────────────────────────────────────────
 
+        /// <summary>Stable node identifier persisted in bootstrap configuration.</summary>
         public string? NodeId { get; set; }
+
+        /// <summary>
+        /// Optional cluster identifier persisted with the node bootstrap configuration.
+        /// Stored as <c>cluster.id</c> in JSON-backed config files.
+        /// </summary>
+        public string? ClusterId { get; set; }
+
+        /// <summary>
+        /// Backward-compatible string representation of the node role in persisted config.
+        /// New code should prefer <see cref="RoleKind"/>.
+        /// </summary>
         public string? Role   { get; set; }
+
+        /// <summary>
+        /// Typed view of <see cref="Role"/> when the stored value matches a known
+        /// <see cref="NodeRole"/> member; otherwise <see langword="null"/>.
+        /// </summary>
+        public NodeRole? RoleKind
+        {
+            get => NodeRoleText.TryParse(Role, out var role) ? role : null;
+            set => Role = value?.ToString();
+        }
+
+        /// <summary>
+        /// Optional advertised endpoint for the node's admin HTTP surface.
+        /// Stored as <c>node.endpoint</c> when present.
+        /// </summary>
+        public string? AdvertisedEndpoint { get; set; }
 
         // ── HTTP / metrics ────────────────────────────────────────────────────
 

@@ -1,6 +1,7 @@
 using Beep.StreamingEvents.Web.Web.Components;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Contracts.Admin;
+using Beep.StreamingEvents.Web.Contracts.Runtime;
 using Beep.StreamingEvents.Web.Web.Services;
 using Beep.StreamingEvents.Web.Web.Services.SignalR;
 using Beep.StreamingEvents.Web.Web.Infrastructure.Http;
@@ -47,6 +48,8 @@ builder.Services.AddHttpClient<AdminAuthHttpClient>(client =>
     // Cookies (refresh token) must be handled by the browser in Blazor Server;
     // credentials are forwarded automatically via the Blazor circuit.
 });
+builder.Services.AddHttpClient<NodeRuntimeProfileHttpClient>(client =>
+    client.BaseAddress = new Uri("https+http://apiservice"));
 
 // Admin auth service — scoped (one per Blazor circuit).
 builder.Services.AddScoped<AdminAuthService>();

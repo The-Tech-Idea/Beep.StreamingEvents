@@ -67,7 +67,25 @@ public static class ClusterEndpoints
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("RemoveNode")
-        .WithSummary("Remove a broker node from the cluster");
+        .WithSummary("Remove a node registration and config from the admin registry");
+
+        group.MapPost("/nodes/{nodeId}/live/decommission", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminDecommissionLiveNodeAsync(nodeId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("DecommissionLiveNode")
+        .WithSummary("Gracefully drain and remove a live node from the active cluster runtime");
+
+        group.MapPost("/nodes/{nodeId}/live/restart", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminRestartLiveNodeAsync(nodeId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("RestartLiveNode")
+        .WithSummary("Gracefully restart a live node while preserving its stable identity");
 
         group.MapPatch("/nodes/{nodeId}/role", async (string nodeId, RoleUpdateRequest req, IStreamingAdminService service, CancellationToken ct) =>
         {
@@ -119,6 +137,15 @@ public static class ClusterEndpoints
         })
         .WithName("GetNodeConfig")
         .WithSummary("Get the config file for a specific node");
+
+        group.MapPut("/nodes/{nodeId}/config", async (string nodeId, BeepStreamConfigFile config, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminSaveNodeConfigAsync(nodeId, config, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("SaveNodeConfig")
+        .WithSummary("Persist the canonical config file for a specific node");
 
         group.MapPost("/clusters", async (ClusterSpec spec, IStreamingAdminService service, CancellationToken ct) =>
         {

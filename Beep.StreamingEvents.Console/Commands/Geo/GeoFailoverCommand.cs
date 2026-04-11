@@ -6,7 +6,7 @@ using TheTechIdea.Beep.StreamandEvents.Admin;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Geo;
 
-/// <summary>beep-stream geo failover &lt;policyName&gt; --target &lt;clusterId&gt; [--confirm]</summary>
+/// <summary>beep-stream geo failover &lt;policyName&gt; [--confirm]</summary>
 internal sealed class GeoFailoverCommand : AsyncCommand<GeoFailoverCommand.Settings>
 {
     public sealed class Settings : CommandSettings
@@ -15,10 +15,6 @@ internal sealed class GeoFailoverCommand : AsyncCommand<GeoFailoverCommand.Setti
         [Description("Replication policy to failover.")]
         public string PolicyName { get; init; } = string.Empty;
 
-        [CommandOption("--target <clusterId>")]
-        [Description("Target cluster ID to promote.")]
-        public string TargetCluster { get; init; } = string.Empty;
-
         [CommandOption("--confirm")]
         [Description("Skip confirmation prompt.")]
         public bool Confirm { get; init; }
@@ -26,22 +22,16 @@ internal sealed class GeoFailoverCommand : AsyncCommand<GeoFailoverCommand.Setti
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings)
     {
-        if (string.IsNullOrWhiteSpace(settings.TargetCluster))
-        {
-            AnsiConsole.MarkupLine("[red]Error:[/] --target is required.");
-            return 1;
-        }
-
         if (!settings.Confirm)
         {
             if (!AnsiConsole.Confirm(
-                $"Failover policy [white]{Markup.Escape(settings.PolicyName)}[/] to cluster [white]{Markup.Escape(settings.TargetCluster)}[/]?",
+                $"Trigger failover for policy [white]{Markup.Escape(settings.PolicyName)}[/]?",
                 defaultValue: false))
                 return 0;
         }
 
         var admin = PlatformHost.Services.GetRequiredService<IStreamingAdminService>();
-        var result = await admin.TriggerFailoverAsync(settings.PolicyName, settings.TargetCluster).ConfigureAwait(false);
+        var result = await admin.TriggerFailoverAsync(settings.PolicyName).ConfigureAwait(false);
 
         if (!result.IsSuccess)
         {
@@ -49,7 +39,7 @@ internal sealed class GeoFailoverCommand : AsyncCommand<GeoFailoverCommand.Setti
             return 1;
         }
 
-        AnsiConsole.MarkupLine($"[green]✓ Failover initiated:[/] policy '{Markup.Escape(settings.PolicyName)}' → cluster '{Markup.Escape(settings.TargetCluster)}'");
+        AnsiConsole.MarkupLine($"[green]✓ Failover initiated:[/] policy '{Markup.Escape(settings.PolicyName)}'");
         return 0;
     }
 }

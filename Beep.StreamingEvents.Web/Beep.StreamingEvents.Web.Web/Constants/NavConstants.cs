@@ -19,6 +19,7 @@ public static class NavConstants
 
     // ── Node Administration ─────────────────────────────────────────────────
     public const string Nodes          = "/cluster/nodes";
+    public const string LocalRuntime   = "/cluster/local-runtime";
 
     // ── R3 Platform Domains ────────────────────────────────────────────────
     public const string Connectors     = "/connectors";

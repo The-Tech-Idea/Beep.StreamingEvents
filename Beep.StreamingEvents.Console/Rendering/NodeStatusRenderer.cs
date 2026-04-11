@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using Spectre.Console;
 using System.Runtime.InteropServices;
 
@@ -11,7 +10,10 @@ public static class NodeStatusRenderer
 {
     // ── Status table ──────────────────────────────────────────────────────────
 
-    public static Table BuildStatusTable(IBeepStreamNode node, string providerName)
+    public static Table BuildStatusTable(
+        IBeepStreamNode node,
+        string providerName,
+        IReadOnlyDictionary<string, string>? effectiveSources = null)
     {
         var health  = node.GetHealth();
         var uptime  = FormatUptime(health.Uptime);
@@ -21,7 +23,7 @@ public static class NodeStatusRenderer
             ? DateTime.UtcNow.Subtract(health.Uptime).ToString("yyyy-MM-dd HH:mm:ss") + " UTC"
             : "—";
 
-        return new Table()
+        var table = new Table()
             .Border(TableBorder.Rounded)
             .Title($"[bold]Node Status — {node.NodeId}[/]")
             .AddColumn(new TableColumn("[bold]Property[/]").LeftAligned())
@@ -34,6 +36,12 @@ public static class NodeStatusRenderer
             .AddRow("Topics",              health.TopicCount.ToString())
             .AddRow("Assigned Partitions", parts)
             .AddRow("Started At",          started);
+
+            AddEffectiveSourceRow(table, "Node ID Source", effectiveSources, "node.id");
+            AddEffectiveSourceRow(table, "Role Source", effectiveSources, "node.role");
+            AddEffectiveSourceRow(table, "Storage Source", effectiveSources, "storage.provider");
+
+            return table;
     }
 
     // ── Start panel ───────────────────────────────────────────────────────────
@@ -73,7 +81,10 @@ public static class NodeStatusRenderer
 
     // ── Config table ──────────────────────────────────────────────────────────
 
-    public static Table BuildConfigTable(IConfiguration config, bool maskSecrets = true)
+    public static Table BuildConfigTable(
+        IReadOnlyDictionary<string, string> config,
+        bool maskSecrets = true,
+        IReadOnlyDictionary<string, string>? effectiveSources = null)
     {
         var table = new Table()
             .Border(TableBorder.Rounded)
@@ -81,12 +92,48 @@ public static class NodeStatusRenderer
             .AddColumn(new TableColumn("[bold]Key[/]").LeftAligned())
             .AddColumn(new TableColumn("[bold]Value[/]").LeftAligned());
 
-        foreach (var kv in config.AsEnumerable().Where(kv => kv.Value is not null).OrderBy(kv => kv.Key))
+        if (effectiveSources is not null)
+            table.AddColumn(new TableColumn("[bold]Source[/]").LeftAligned());
+
+        foreach (var kv in config.Where(kv => kv.Value is not null).OrderBy(kv => kv.Key))
         {
             var val = maskSecrets && IsSecret(kv.Key)
                 ? "[grey]***[/]"
                 : Markup.Escape(kv.Value ?? "");
-            table.AddRow(Markup.Escape(kv.Key), val);
+
+            if (effectiveSources is not null)
+            {
+                effectiveSources.TryGetValue(kv.Key, out var source);
+                table.AddRow(Markup.Escape(kv.Key), val, Markup.Escape(source ?? "—"));
+            }
+            else
+            {
+                table.AddRow(Markup.Escape(kv.Key), val);
+            }
+        }
+
+        return table;
+    }
+
+    internal static Table BuildConfigSourceTable(IReadOnlyList<ConfigSourceLayer> layers)
+    {
+        var table = new Table()
+            .Border(TableBorder.Rounded)
+            .Title("[bold]Effective Configuration Sources[/]")
+            .AddColumn(new TableColumn("[bold]Source[/]").LeftAligned())
+            .AddColumn(new TableColumn("[bold]Status[/]").LeftAligned())
+            .AddColumn(new TableColumn("[bold]Winning Keys[/]").LeftAligned());
+
+        foreach (var layer in layers)
+        {
+            var keys = layer.WinningKeys.Count == 0
+                ? "—"
+                : Markup.Escape(FormatWinningKeys(layer.WinningKeys));
+
+            table.AddRow(
+                Markup.Escape(layer.Label),
+                FormatSourceState(layer.State),
+                keys);
         }
 
         return table;
@@ -137,4 +184,32 @@ public static class NodeStatusRenderer
 
     private static bool IsSecret(string key) =>
         _secretKeywords.Any(w => key.Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    private static void AddEffectiveSourceRow(
+        Table table,
+        string label,
+        IReadOnlyDictionary<string, string>? effectiveSources,
+        string key)
+    {
+        if (effectiveSources is null || !effectiveSources.TryGetValue(key, out var source))
+            return;
+
+        table.AddRow(label, Markup.Escape(source));
+    }
+
+    private static string FormatSourceState(ConfigSourceState state) => state switch
+    {
+        ConfigSourceState.Active => "[green]active[/]",
+        ConfigSourceState.Missing => "[grey]missing[/]",
+        ConfigSourceState.NoOverrides => "[grey]no overrides[/]",
+        _ => "[yellow]shadowed[/]",
+    };
+
+    private static string FormatWinningKeys(IReadOnlyList<string> keys)
+    {
+        if (keys.Count <= 4)
+            return string.Join(", ", keys);
+
+        return string.Join(", ", keys.Take(4)) + $" (+{keys.Count - 4} more)";
+    }
 }

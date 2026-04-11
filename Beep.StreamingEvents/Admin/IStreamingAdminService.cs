@@ -261,6 +261,8 @@ public interface IStreamingAdminService
 
     Task<OperationResult<NodeAdminResult>>                        AdminRegisterNodeAsync(NodeSpec spec, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>                        AdminRemoveNodeAsync(string nodeId, CancellationToken ct = default);
+    Task<OperationResult<NodeAdminResult>>                        AdminDecommissionLiveNodeAsync(string nodeId, CancellationToken ct = default);
+    Task<OperationResult<NodeAdminResult>>                        AdminRestartLiveNodeAsync(string nodeId, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>                        AdminUpdateNodeAsync(string nodeId, NodeSpec spec, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>                        AdminSetNodeRoleAsync(string nodeId, string role, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>                        AdminSetNodeStorageAsync(string nodeId, string provider, Dictionary<string, string> storageConfig, CancellationToken ct = default);
@@ -268,6 +270,7 @@ public interface IStreamingAdminService
     Task<OperationResult<NodeAdminResult>>                        AdminRemoveNodeFromClusterAsync(string nodeId, CancellationToken ct = default);
     Task<OperationResult<IReadOnlyList<NodeAdminResult>>>         AdminCreateClusterAsync(ClusterSpec spec, CancellationToken ct = default);
     Task<OperationResult<BeepStreamConfigFile?>>                  AdminGetNodeConfigAsync(string nodeId, CancellationToken ct = default);
+    Task<OperationResult<NodeAdminResult>>                        AdminSaveNodeConfigAsync(string nodeId, BeepStreamConfigFile config, CancellationToken ct = default);
 
     // ─── Phase C4 – Replication ISR ─────────────────────────────────────
 

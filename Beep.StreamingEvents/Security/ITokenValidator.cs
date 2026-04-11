@@ -38,6 +38,14 @@ public sealed class TopicEncryptionConfig
 
 /// <summary>
 /// OIDC provider configuration for token validation.
+/// <para>
+/// <b>Shared configuration primitive</b> — used by both the stream interceptor layer
+/// (<see cref="OidcTokenValidator"/> + <see cref="StreamAuthMiddleware"/>) and the
+/// admin HTTP API layer (<c>AuthConfigDto.Oidc</c> in
+/// <c>TheTechIdea.Beep.StreamandEvents.Admin.Security</c>).
+/// A single instance of this class may be created and injected into both paths.
+/// </para>
+/// <para>See <c>Docs/AuthAlignment.md</c> for the full layering diagram.</para>
 /// </summary>
 public sealed class OidcConfig
 {

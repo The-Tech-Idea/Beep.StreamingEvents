@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Grpc.Core;
 using Grpc.Net.Client;
+using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents;
 
 namespace TheTechIdea.Beep.StreamandEvents
@@ -124,15 +125,23 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         private readonly Uri              _serverAddress;
         private readonly IGrpcChannelPool _channelPool;
+        private readonly ILogger<GrpcStreamAdapter>? _logger;
+        private readonly Func<Method<byte[], byte[]>, byte[], CancellationToken, Task<byte[]>>? _unaryInvoker;
 
         // ── Constructor ───────────────────────────────────────────────────────
 
         /// <param name="serverAddress">gRPC service endpoint.</param>
         /// <param name="channelPool">Channel pool; <see cref="DefaultGrpcChannelPool"/> is the default implementation.</param>
-        public GrpcStreamAdapter(Uri serverAddress, IGrpcChannelPool channelPool)
+        public GrpcStreamAdapter(
+            Uri serverAddress,
+            IGrpcChannelPool channelPool,
+            ILogger<GrpcStreamAdapter>? logger = null,
+            Func<Method<byte[], byte[]>, byte[], CancellationToken, Task<byte[]>>? unaryInvoker = null)
         {
             _serverAddress = serverAddress ?? throw new ArgumentNullException(nameof(serverAddress));
             _channelPool   = channelPool   ?? throw new ArgumentNullException(nameof(channelPool));
+            _logger = logger;
+            _unaryInvoker = unaryInvoker;
         }
 
         // ── IBrokerAdapter ────────────────────────────────────────────────────
@@ -155,7 +164,7 @@ namespace TheTechIdea.Beep.StreamandEvents
 
             var requestBytes  = JsonSerializer.SerializeToUtf8Bytes(frame, _jsonOpts);
             var responseBytes = await InvokeUnaryAsync(_publishMethod, requestBytes, ct).ConfigureAwait(false);
-            var response      = Deserialize<PublishResponse>(responseBytes);
+            var response      = Deserialize<PublishResponse>(responseBytes, "Publish");
 
             return response?.Success == true
                 ? PublishResult.Ok(response.EventId ?? request.EventId)
@@ -194,7 +203,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                                .ReadAllAsync(cancellationToken)
                                .ConfigureAwait(false))
             {
-                var frame = Deserialize<MessageFrame>(frameBytes);
+                var frame = Deserialize<MessageFrame>(frameBytes, "Subscribe");
                 if (frame is null) continue;
 
                 yield return new BrokerMessage
@@ -242,7 +251,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             var req        = new TopicRequest { Topic = topic };
             var respBytes  = await InvokeUnaryAsync(_topicExistsMethod,
                 JsonSerializer.SerializeToUtf8Bytes(req, _jsonOpts), ct).ConfigureAwait(false);
-            var response   = Deserialize<BoolResponse>(respBytes);
+            var response   = Deserialize<BoolResponse>(respBytes, "TopicExists");
             return response?.Result ?? false;
         }
 
@@ -292,17 +301,31 @@ namespace TheTechIdea.Beep.StreamandEvents
         private async Task<byte[]> InvokeUnaryAsync(
             Method<byte[], byte[]> method, byte[] requestBytes, CancellationToken ct)
         {
+            if (_unaryInvoker is not null)
+                return await _unaryInvoker(method, requestBytes, ct).ConfigureAwait(false);
+
             var invoker  = GetChannel().CreateCallInvoker();
             var callOpts = new CallOptions(cancellationToken: ct);
             return await invoker.AsyncUnaryCall(method, null, callOpts, requestBytes)
                                 .ResponseAsync.ConfigureAwait(false);
         }
 
-        private static T? Deserialize<T>(byte[]? bytes) where T : class
+        private T? Deserialize<T>(byte[]? bytes, string operation) where T : class
         {
             if (bytes is not { Length: > 0 }) return null;
-            try   { return JsonSerializer.Deserialize<T>(bytes, _jsonOpts); }
-            catch { return null; }
+            try
+            {
+                return JsonSerializer.Deserialize<T>(bytes, _jsonOpts);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "gRPC adapter received an invalid {ResponseType} payload during {Operation} from {Address}",
+                    typeof(T).Name,
+                    operation,
+                    _serverAddress);
+                return null;
+            }
         }
 
         private static string? EncodePayload(byte[]? bytes)

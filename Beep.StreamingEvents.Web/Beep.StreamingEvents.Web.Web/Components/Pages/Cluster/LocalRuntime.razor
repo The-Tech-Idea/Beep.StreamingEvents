@@ -1,0 +1,278 @@
+@using MudBlazor
+@page "/cluster/local-runtime"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
+
+<PageTitle>Local Runtime — Beep Streaming Admin</PageTitle>
+
+<div class="d-flex justify-space-between align-center mb-4">
+    <div>
+        <MudText Typo="Typo.h4">Local Runtime</MudText>
+        <MudText Typo="Typo.body2">Manage the node-config file used by this ApiService host at startup. Registered cluster nodes are managed separately.</MudText>
+    </div>
+    <div class="d-flex gap-2">
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Secondary"
+                   StartIcon="@Icons.Material.Filled.Hub"
+                   Href="@NavConstants.Nodes">
+            Registered Nodes
+        </MudButton>
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Refresh"
+                   Disabled="@(_isLoading || _isSaving)"
+                   OnClick="ReloadAsync">
+            Reload
+        </MudButton>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Save"
+                   Disabled="@(_isLoading || _isSaving)"
+                   OnClick="SaveAsync">
+            Save Runtime Config
+        </MudButton>
+    </div>
+</div>
+
+<MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
+    This page edits the local ApiService runtime configuration file. It does not register remote nodes and it does not control the admin setup database or auth state from the setup wizard.
+</MudAlert>
+
+<MudPaper Class="pa-3 mb-3" Outlined="true">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="6">
+            <MudSelect T="string"
+                       Label="Starter Profile"
+                       HelperText="Apply a beginner-friendly runtime intent, then adjust the advanced fields only if you need to."
+                       @bind-Value="_selectedStarterProfileId">
+                @foreach (var profile in _starterProfiles)
+                {
+                    <MudSelectItem Value="@profile.Id">@profile.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="6" Class="d-flex align-end gap-2">
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.AutoFixHigh"
+                       Disabled="@(_isLoading || _isSaving || SelectedStarterProfile is null)"
+                       OnClick="ApplyStarterProfile">
+                Apply Profile Defaults
+            </MudButton>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Secondary"
+                       StartIcon="@Icons.Material.Filled.Preview"
+                       Disabled="@(_isLoading || _isSaving)"
+                       OnClick="PreviewAsync">
+                Preview Config
+            </MudButton>
+        </MudItem>
+
+        @if (SelectedStarterProfile is not null)
+        {
+            <MudItem xs="12">
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                    <MudText Typo="Typo.subtitle2">@SelectedStarterProfile.Name</MudText>
+                    <MudText Typo="Typo.body2">@SelectedStarterProfile.Description</MudText>
+                    @foreach (var explanation in _starterProfileExplanations.Count == 0 ? SelectedStarterProfile.Explanations : _starterProfileExplanations)
+                    {
+                        <MudText Typo="Typo.body2">@explanation.Label: @explanation.Value — @explanation.Reason</MudText>
+                    }
+                </MudAlert>
+            </MudItem>
+        }
+    </MudGrid>
+</MudPaper>
+
+@if (_effectiveSources.Count > 1)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">
+        Multiple node-config files were merged during load. Later sources override earlier ones during host startup.
+    </MudAlert>
+}
+
+@if (_statusSummary is not null)
+{
+    <MudAlert Severity="@_statusSeverity" Variant="Variant.Outlined" Class="mb-3">
+        <MudText Typo="Typo.subtitle2">@_statusSummary</MudText>
+        @if (!string.IsNullOrWhiteSpace(_statusDetail))
+        {
+            <MudText Typo="Typo.body2">@_statusDetail</MudText>
+        }
+        @if (_requiresRestart)
+        {
+            <MudText Typo="Typo.body2">Restart the node for the change to take effect.</MudText>
+        }
+    </MudAlert>
+}
+
+@if (_warnings.Count > 0)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">
+        @foreach (var warning in _warnings)
+        {
+            <MudText Typo="Typo.body2">@warning</MudText>
+        }
+    </MudAlert>
+}
+
+@if (_validationIssues.Count > 0)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-3">
+        @foreach (var issue in _validationIssues)
+        {
+            <MudText Typo="Typo.body2">@issue.Field: @issue.Message</MudText>
+        }
+    </MudAlert>
+}
+
+@if (!string.IsNullOrWhiteSpace(_previewJson))
+{
+    <MudPaper Class="pa-3 mb-3" Outlined="true">
+        <MudText Typo="Typo.subtitle2">Dry-run Preview</MudText>
+        <MudText Typo="Typo.body2">This preview comes from the same canonical runtime-profile save path used for persisted changes.</MudText>
+        <pre>@_previewJson</pre>
+    </MudPaper>
+}
+
+@if (_isLoading || _isSaving)
+{
+    <MudProgressLinear Indeterminate="true" Class="mb-3" />
+}
+
+<MudGrid Spacing="2">
+    <MudItem xs="12" md="6">
+        <MudTextField @bind-Value="_configPath"
+                      Label="Config File Path"
+                      Placeholder="@DefaultConfigPath"
+                      HelperText="This file is written on save. Leave blank to inspect merged startup sources; blank saves fall back to the default user node-config path." />
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-3 h-100" Outlined="true">
+            <MudText Typo="Typo.caption">Effective Load Target</MudText>
+            <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(_effectiveConfigPath) ? "Merged startup search paths" : _effectiveConfigPath)</MudText>
+            <MudText Typo="Typo.caption" Class="mt-2">Effective Sources</MudText>
+            @if (_effectiveSources.Count == 0)
+            {
+                <MudText Typo="Typo.body2">No persisted node-config file was found in the default search paths. The form is showing the current effective defaults.</MudText>
+            }
+            else
+            {
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                    @foreach (var source in _effectiveSources)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@source</MudChip>
+                    }
+                </div>
+            }
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="4">
+        <MudTextField @bind-Value="_nodeId"
+                      Label="Node ID"
+                      Placeholder="api-node-1"
+                      HelperText="Stable identifier for this local runtime." />
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudTextField @bind-Value="_displayName"
+                      Label="Display Name"
+                      Placeholder="Local ApiService Node" />
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudSelect T="string"
+                   Label="Role"
+                   @bind-Value="_role">
+            <MudSelectItem Value="@("ControllerBroker")">ControllerBroker</MudSelectItem>
+            <MudSelectItem Value="@("Broker")">Broker</MudSelectItem>
+            <MudSelectItem Value="@("Observer")">Observer</MudSelectItem>
+        </MudSelect>
+    </MudItem>
+
+    <MudItem xs="12" md="4">
+        <MudSelect T="string"
+                   Label="Storage Provider"
+                   @bind-Value="_storageProvider">
+            <MudSelectItem Value="@("memory")">Memory</MudSelectItem>
+            <MudSelectItem Value="@("file")">File</MudSelectItem>
+            <MudSelectItem Value="@("sqlite")">SQLite</MudSelectItem>
+            <MudSelectItem Value="@("litedb")">LiteDB</MudSelectItem>
+            <MudSelectItem Value="@("postgres")">PostgreSQL</MudSelectItem>
+            <MudSelectItem Value="@("sqlserver")">SQL Server</MudSelectItem>
+            <MudSelectItem Value="@("redis")">Redis</MudSelectItem>
+        </MudSelect>
+    </MudItem>
+    @if (UsesDataDirectory)
+    {
+        <MudItem xs="12" md="8">
+            <MudTextField @bind-Value="_storageValue"
+                          Label="Data Directory"
+                          Placeholder="./beep-data"
+                          HelperText="Used by the file provider to persist local segments and metadata." />
+        </MudItem>
+    }
+    else if (UsesConnectionString)
+    {
+        <MudItem xs="12" md="8">
+            <MudTextField @bind-Value="_storageValue"
+                          Label="Connection String"
+                          Placeholder="Server=...;Database=...;..."
+                          HelperText="Provider-specific connection string for the local runtime backend." />
+        </MudItem>
+    }
+    else
+    {
+        <MudItem xs="12" md="8">
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                The memory provider keeps runtime state in-process only. No extra storage settings are required.
+            </MudAlert>
+        </MudItem>
+    }
+
+    <MudItem xs="12" md="4">
+        <MudSwitch T="bool"
+                   Color="Color.Primary"
+                   Label="Cluster Enabled"
+                   @bind-Value="_clusterEnabled" />
+    </MudItem>
+    @if (_clusterEnabled)
+    {
+        <MudItem xs="12" md="8">
+            <MudTextField @bind-Value="_clusterSeedsText"
+                          Label="Cluster Seeds"
+                          Placeholder="http://node1:9091, http://node2:9091"
+                          HelperText="Comma-separated seed URLs for this local node to join the cluster."
+                          Lines="2" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudNumericField T="int"
+                             @bind-Value="_replicationFactor"
+                             Label="Replication Factor"
+                             Min="1"
+                             Max="99" />
+        </MudItem>
+    }
+
+    <MudItem xs="12" md="4">
+        <MudSwitch T="bool"
+                   Color="Color.Primary"
+                   Label="HTTP Enabled"
+                   @bind-Value="_httpEnabled" />
+    </MudItem>
+    @if (_httpEnabled)
+    {
+        <MudItem xs="12" md="4">
+            <MudNumericField T="int"
+                             @bind-Value="_httpPort"
+                             Label="HTTP Port"
+                             Min="1"
+                             Max="65535" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudSwitch T="bool"
+                       Color="Color.Primary"
+                       Label="Health Endpoint Enabled"
+                       @bind-Value="_healthEnabled" />
+        </MudItem>
+    }
+</MudGrid>

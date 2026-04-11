@@ -27,10 +27,10 @@ WORKDIR /app
 VOLUME /data
 
 # Environment variable defaults (override at runtime with -e or docker-compose)
-ENV BEEP_NODE_ID=node-01
-ENV BEEP_STORAGE_PROVIDER=sqlite
+ENV BEEP_NODE__ID=node-01
+ENV BEEP_STORAGE__PROVIDER=sqlite
 # Double-underscore = nested config key separator (.NET Configuration convention)
-ENV BEEP_storage__sqlite__connectionString="Data Source=/data/node.db"
+ENV BEEP_STORAGE__SQLITE__CONNECTION__STRING="Data Source=/data/node.db"
 
 COPY --from=publish /app/publish .
 

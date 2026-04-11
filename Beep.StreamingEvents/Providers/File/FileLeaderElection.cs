@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -14,6 +15,8 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// </summary>
     public sealed class FileLeaderElection : ILeaderElection
     {
+        private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
+
         private sealed class LeaderDoc
         {
             public string InstanceId { get; set; }
@@ -24,16 +27,19 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         private readonly string _leaderDir;
         private readonly SemaphoreSlim _gate = new(1, 1);
+        private readonly ILogger<FileLeaderElection>? _logger;
 
-        public FileLeaderElection(BeepStreamConfigFile config)
+        public FileLeaderElection(BeepStreamConfigFile config, ILogger<FileLeaderElection>? logger = null)
         {
             var dataDir = config?.GetString("storage.file.data.dir", "beep_stream_data") ?? "beep_stream_data";
             _leaderDir = Path.Combine(dataDir, "__leader");
+            _logger = logger;
         }
 
-        public FileLeaderElection(string dataDir)
+        public FileLeaderElection(string dataDir, ILogger<FileLeaderElection>? logger = null)
         {
             _leaderDir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "__leader");
+            _logger = logger;
         }
 
         // ── ILeaderElection ───────────────────────────────────────────────────
@@ -51,8 +57,7 @@ namespace TheTechIdea.Beep.StreamandEvents
 
                 if (File.Exists(path))
                 {
-                    var existing = JsonSerializer.Deserialize<LeaderDoc>(
-                        await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+                    var existing = await TryReadLeaderAsync(path, cancellationToken, "try become leader").ConfigureAwait(false);
                     if (existing != null && now < existing.ExpiresAt)
                         return false; // Another instance is leading
                 }
@@ -65,7 +70,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                     ExpiresAt = now.Add(ttl)
                 };
 
-                await WriteAtomicAsync(path, JsonSerializer.Serialize(doc), cancellationToken).ConfigureAwait(false);
+                await WriteAtomicAsync(path, doc, cancellationToken).ConfigureAwait(false);
                 return true;
             }
             finally
@@ -84,8 +89,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 var path = LeaderPath(resourceName);
                 if (!File.Exists(path)) return;
 
-                var doc = JsonSerializer.Deserialize<LeaderDoc>(
-                    await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+                var doc = await TryReadLeaderAsync(path, cancellationToken, "resign").ConfigureAwait(false);
                 if (doc != null && doc.InstanceId == instanceId)
                     File.Delete(path);
             }
@@ -102,8 +106,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             var path = LeaderPath(resourceName);
             if (!File.Exists(path)) return null;
 
-            var doc = JsonSerializer.Deserialize<LeaderDoc>(
-                await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+            var doc = await TryReadLeaderAsync(path, cancellationToken, "get current leader").ConfigureAwait(false);
             if (doc != null && DateTimeOffset.UtcNow < doc.ExpiresAt)
                 return doc.InstanceId;
             return null;
@@ -155,12 +158,11 @@ namespace TheTechIdea.Beep.StreamandEvents
                 var path = LeaderPath(resourceName);
                 if (!File.Exists(path)) return false;
 
-                var doc = JsonSerializer.Deserialize<LeaderDoc>(
-                    await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false));
+                var doc = await TryReadLeaderAsync(path, cancellationToken, "renew leadership").ConfigureAwait(false);
                 if (doc == null || doc.InstanceId != instanceId) return false;
 
                 doc.ExpiresAt = DateTimeOffset.UtcNow.Add(ttl);
-                await WriteAtomicAsync(path, JsonSerializer.Serialize(doc), cancellationToken).ConfigureAwait(false);
+                await WriteAtomicAsync(path, doc, cancellationToken).ConfigureAwait(false);
                 return true;
             }
             finally
@@ -174,11 +176,27 @@ namespace TheTechIdea.Beep.StreamandEvents
         private string LeaderPath(string resourceName)
             => Path.Combine(_leaderDir, CrossPlatformPath.SanitizeName(resourceName) + ".json");
 
-        private static async Task WriteAtomicAsync(string path, string content, CancellationToken ct)
+        private async Task<LeaderDoc?> TryReadLeaderAsync(string path, CancellationToken cancellationToken, string operation)
         {
-            var tmp = path + ".tmp";
-            await File.WriteAllTextAsync(tmp, content, ct).ConfigureAwait(false);
-            File.Move(tmp, path, overwrite: true);
+            try
+            {
+                return await FileJsonDocumentStore.ReadAsync<LeaderDoc>(path, s_json, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Leader election {Operation} skipped corrupt lease file at {LeasePath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
+
+        private static async Task WriteAtomicAsync<T>(string path, T value, CancellationToken ct)
+            => await FileJsonDocumentStore.WriteAtomicAsync(path, value, s_json, ct).ConfigureAwait(false);
     }
 }

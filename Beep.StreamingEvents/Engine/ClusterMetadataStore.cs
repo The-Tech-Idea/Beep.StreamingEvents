@@ -25,7 +25,7 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// Consider adding an <c>IClusterMetadataRepository</c> for persistence
     /// (analogous to <c>INodeRegistry / FileBackedNodeRegistry</c>).</para>
     /// </remarks>
-    public sealed class ClusterMetadataStore
+    public sealed partial class ClusterMetadataStore
     {
         // ── State ─────────────────────────────────────────────────────────
 
@@ -49,8 +49,13 @@ namespace TheTechIdea.Beep.StreamandEvents
         public void RegisterNode(NodeRegistration registration)
         {
             if (registration == null) throw new ArgumentNullException(nameof(registration));
+
+            _nodes.TryGetValue(registration.NodeId, out var existing);
+            PrepareRegistration(registration, existing);
+
             _nodes[registration.NodeId] = registration;
-            BumpVersion($"Node registered: {registration.NodeId}");
+            BumpVersion(
+                $"Node registered: {registration.NodeId} (membership={registration.MembershipState}, incarnation={registration.Incarnation})");
         }
 
         public void DeregisterNode(string nodeId)
@@ -64,18 +69,18 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (_nodes.TryGetValue(nodeId, out var reg))
             {
                 reg.LastHeartbeat = timestamp;
+                if (reg.MembershipState == NodeMembershipState.Joining)
+                {
+                    reg.MembershipState = NodeMembershipState.Active;
+                    BumpVersion($"Node {nodeId} membership -> Active");
+                }
+
                 // No version bump for heartbeats — high-frequency, no structural change
             }
         }
 
         public void UpdateNodeStatus(string nodeId, NodeStatus status)
-        {
-            if (_nodes.TryGetValue(nodeId, out var reg))
-            {
-                reg.Status = status;
-                BumpVersion($"Node {nodeId} status → {status}");
-            }
-        }
+            => UpdateNodeRuntimeStatus(nodeId, status);
 
         public NodeRegistration GetNode(string nodeId)
         {
@@ -213,8 +218,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (_groupCoordinators.TryGetValue(groupId, out var existing))
                 return existing;
 
-            var brokers = GetBrokerNodes()
-                .Where(n => n.Status == NodeStatus.Running)
+            var brokers = GetAvailableBrokerNodes()
                 .OrderBy(n => n.NodeId)
                 .ToList();
 
@@ -245,8 +249,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             var groups = GetGroupsCoordinatedBy(deadNodeId);
             if (groups.Count == 0) return;
 
-            var brokers = GetBrokerNodes()
-                .Where(n => n.NodeId != deadNodeId && n.Status == NodeStatus.Running)
+            var brokers = GetAvailableBrokerNodes()
+                .Where(n => n.NodeId != deadNodeId)
                 .ToList();
 
             if (brokers.Count == 0) return;

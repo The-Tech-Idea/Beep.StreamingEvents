@@ -1,7 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using TheTechIdea.Beep.StreamandEvents.Admin;
+using TheTechIdea.Beep.StreamandEvents.Console.Rendering;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Tenant;
 
@@ -22,36 +23,23 @@ internal sealed class TenantActivateCommand : AsyncCommand<TenantActivateCommand
         Settings settings,
         CancellationToken cancellationToken)
     {
-        var admin = PlatformHost.Services.GetRequiredService<IStreamingAdminService>();
+        var facade = PlatformHost.Services.GetRequiredService<ITenantLifecycleFacade>();
 
-        // Pre-check current state
-        var detail = await admin.GetTenantDetailAsync(settings.TenantId, cancellationToken);
-        if (!detail.IsSuccess)
+        var result = await facade.ActivateAsync(settings.TenantId, cancellationToken).ConfigureAwait(false);
+        if (!result.IsSuccess)
         {
-            AnsiConsole.MarkupLine($"[red]{Markup.Escape(detail.ErrorMessage ?? "Tenant not found.")}[/]");
+            OperatorActionRenderer.RenderFailure(result, "Activation failed.");
             return 1;
         }
 
-        if (detail.Value!.Status == "Active")
+        if (result.IsNoOp)
         {
-            AnsiConsole.MarkupLine($"[yellow]Tenant '{Markup.Escape(settings.TenantId)}' is already active.[/]");
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(result.Summary)}[/]");
             return 0;
         }
 
-        if (detail.Value.Status == "Retired")
-        {
-            AnsiConsole.MarkupLine($"[red]Tenant '{Markup.Escape(settings.TenantId)}' is retired and cannot be re-activated.[/]");
-            return 1;
-        }
-
-        var result = await admin.ActivateTenantAsync(settings.TenantId, cancellationToken);
-        if (!result.IsSuccess)
-        {
-            AnsiConsole.MarkupLine($"[red]{Markup.Escape(result.ErrorMessage ?? "Activation failed.")}[/]");
-            return 1;
-        }
-
         AnsiConsole.MarkupLine($"[green]● Tenant [[{Markup.Escape(settings.TenantId)}]] activated[/]");
+        OperatorActionRenderer.RenderWarnings(result);
         return 0;
     }
 }

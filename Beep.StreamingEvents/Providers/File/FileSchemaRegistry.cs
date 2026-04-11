@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -17,22 +18,25 @@ namespace TheTechIdea.Beep.StreamandEvents
     {
         private readonly string _schemasDir;
         private readonly string _compatDir;
+        private readonly ILogger<FileSchemaRegistry>? _logger;
         private int _nextId;
 
-        public FileSchemaRegistry(BeepStreamConfigFile config)
+        public FileSchemaRegistry(BeepStreamConfigFile config, ILogger<FileSchemaRegistry>? logger = null)
         {
             var dataDir = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _schemasDir = Path.Combine(dataDir, "schemas");
             _compatDir  = Path.Combine(dataDir, "schema_compat");
+            _logger = logger;
             Directory.CreateDirectory(_schemasDir);
             Directory.CreateDirectory(_compatDir);
             _nextId = ScanMaxId() + 1;
         }
 
-        public FileSchemaRegistry(string dataDir)
+        public FileSchemaRegistry(string dataDir, ILogger<FileSchemaRegistry>? logger = null)
         {
             _schemasDir = Path.Combine(dataDir, "schemas");
             _compatDir  = Path.Combine(dataDir, "schema_compat");
+            _logger = logger;
             Directory.CreateDirectory(_schemasDir);
             Directory.CreateDirectory(_compatDir);
             _nextId = ScanMaxId() + 1;
@@ -72,9 +76,14 @@ namespace TheTechIdea.Beep.StreamandEvents
             // Idempotent: check existing
             foreach (var file in Directory.GetFiles(subjectDir, "*.json"))
             {
-                var doc = await ReadDocAsync<SchemaDoc>(file, cancellationToken).ConfigureAwait(false);
-                if (doc is not null && doc.SchemaDefinition == schemaDefinition && doc.Format == (int)format)
-                    return ToEntry(doc);
+                var doc = await TryReadDocAsync<SchemaDoc>(file, "schema registration idempotency scan", cancellationToken).ConfigureAwait(false);
+                if (doc is not null
+                    && doc.SchemaDefinition == schemaDefinition
+                    && doc.Format == (int)format
+                    && TryToEntry(doc, file, "schema registration idempotency scan", out var existingEntry))
+                {
+                    return existingEntry;
+                }
             }
 
             var existingCount = Directory.GetFiles(subjectDir, "*.json").Length;
@@ -92,7 +101,15 @@ namespace TheTechIdea.Beep.StreamandEvents
             };
 
             await WriteDocAsync(Path.Combine(subjectDir, $"{newVersion:D6}.json"), entry, cancellationToken).ConfigureAwait(false);
-            return ToEntry(entry);
+            return new SchemaEntry
+            {
+                SchemaId = entry.SchemaId,
+                Subject = entry.Subject,
+                Version = entry.Version,
+                Format = (StreamSchemaFormat)entry.Format,
+                SchemaDefinition = entry.SchemaDefinition,
+                RegisteredAt = DateTimeOffset.Parse(entry.RegisteredAt)
+            };
         }
 
         public async Task<SchemaEntry?> GetSchemaByIdAsync(int schemaId, CancellationToken cancellationToken = default)
@@ -101,9 +118,12 @@ namespace TheTechIdea.Beep.StreamandEvents
             {
                 foreach (var file in Directory.GetFiles(subDir, "*.json"))
                 {
-                    var doc = await ReadDocAsync<SchemaDoc>(file, cancellationToken).ConfigureAwait(false);
-                    if (doc?.SchemaId == schemaId)
-                        return ToEntry(doc);
+                    var doc = await TryReadDocAsync<SchemaDoc>(file, "schema ID lookup", cancellationToken).ConfigureAwait(false);
+                    if (doc?.SchemaId == schemaId
+                        && TryToEntry(doc, file, "schema ID lookup", out var entry))
+                    {
+                        return entry;
+                    }
                 }
             }
             return null;
@@ -115,10 +135,14 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (!Directory.Exists(subjectDir)) return null;
 
             var files = Directory.GetFiles(subjectDir, "*.json").OrderByDescending(f => f).ToArray();
-            if (files.Length == 0) return null;
+            foreach (var file in files)
+            {
+                var doc = await TryReadDocAsync<SchemaDoc>(file, "latest schema lookup", cancellationToken).ConfigureAwait(false);
+                if (doc is not null && TryToEntry(doc, file, "latest schema lookup", out var entry))
+                    return entry;
+            }
 
-            var doc = await ReadDocAsync<SchemaDoc>(files[0], cancellationToken).ConfigureAwait(false);
-            return doc is not null ? ToEntry(doc) : null;
+            return null;
         }
 
         public async Task<SchemaEntry?> GetSchemaByVersionAsync(
@@ -126,8 +150,10 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             var path = Path.Combine(SubjectDir(subject), $"{version:D6}.json");
             if (!File.Exists(path)) return null;
-            var doc = await ReadDocAsync<SchemaDoc>(path, cancellationToken).ConfigureAwait(false);
-            return doc is not null ? ToEntry(doc) : null;
+            var doc = await TryReadDocAsync<SchemaDoc>(path, "schema version lookup", cancellationToken).ConfigureAwait(false);
+            return doc is not null && TryToEntry(doc, path, "schema version lookup", out var entry)
+                ? entry
+                : null;
         }
 
         public Task<IReadOnlyList<int>> ListVersionsAsync(string subject, CancellationToken cancellationToken = default)
@@ -156,11 +182,11 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (!Directory.Exists(subjectDir))
                 return SchemaValidationResult.Compatible(mode);
 
-            var allDocs = new List<SchemaDoc>();
+            var allDocs = new List<(SchemaDoc Doc, string Path)>();
             foreach (var file in Directory.GetFiles(subjectDir, "*.json").OrderBy(f => f))
             {
-                var doc = await ReadDocAsync<SchemaDoc>(file, cancellationToken).ConfigureAwait(false);
-                if (doc is not null) allDocs.Add(doc);
+                var doc = await TryReadDocAsync<SchemaDoc>(file, "schema compatibility scan", cancellationToken).ConfigureAwait(false);
+                if (doc is not null) allDocs.Add((doc, file));
             }
 
             if (allDocs.Count == 0)
@@ -170,10 +196,28 @@ namespace TheTechIdea.Beep.StreamandEvents
                                  or SchemaRegistryCompatibilityMode.ForwardTransitive
                                  or SchemaRegistryCompatibilityMode.FullTransitive
                 ? allDocs
-                : new List<SchemaDoc> { allDocs[^1] };
+                : new List<(SchemaDoc Doc, string Path)> { allDocs[^1] };
 
             var violations = new List<string>();
-            foreach (var entry in toCheck)
+            var needsNewProperties = mode is SchemaRegistryCompatibilityMode.Backward
+                                           or SchemaRegistryCompatibilityMode.Full
+                                           or SchemaRegistryCompatibilityMode.BackwardTransitive
+                                           or SchemaRegistryCompatibilityMode.FullTransitive;
+            var needsNewRequired = mode is SchemaRegistryCompatibilityMode.Forward
+                                         or SchemaRegistryCompatibilityMode.Full
+                                         or SchemaRegistryCompatibilityMode.ForwardTransitive
+                                         or SchemaRegistryCompatibilityMode.FullTransitive;
+            var newRequired = new HashSet<string>(StringComparer.Ordinal);
+            var newProperties = new HashSet<string>(StringComparer.Ordinal);
+
+            if ((needsNewProperties || needsNewRequired)
+                && !TryExtractSchemaInfo(schemaDefinition, subject, null, "candidate", out newRequired, out newProperties))
+            {
+                violations.Add($"Candidate schema for subject '{subject}' is not valid JSON.");
+                return SchemaValidationResult.Incompatible(mode, violations.AsReadOnly());
+            }
+
+            foreach (var (entry, path) in toCheck)
             {
                 if ((StreamSchemaFormat)entry.Format != StreamSchemaFormat.Json)
                     continue;
@@ -183,8 +227,13 @@ namespace TheTechIdea.Beep.StreamandEvents
                            or SchemaRegistryCompatibilityMode.BackwardTransitive
                            or SchemaRegistryCompatibilityMode.FullTransitive)
                 {
-                    var existingRequired = ExtractRequiredFields(entry.SchemaDefinition);
-                    var newProps          = ExtractProperties(schemaDefinition);
+                    if (!TryExtractSchemaInfo(entry.SchemaDefinition, entry.Subject, entry.Version, "stored", out var existingRequired, out _))
+                    {
+                        violations.Add($"Cannot evaluate compatibility against corrupt schema v{entry.Version} for subject '{entry.Subject}'.");
+                        continue;
+                    }
+
+                    var newProps = newProperties;
                     foreach (var req in existingRequired)
                         if (!newProps.Contains(req))
                             violations.Add($"Backward-compat violation (v{entry.Version}): required field '{req}' was removed.");
@@ -195,8 +244,12 @@ namespace TheTechIdea.Beep.StreamandEvents
                            or SchemaRegistryCompatibilityMode.ForwardTransitive
                            or SchemaRegistryCompatibilityMode.FullTransitive)
                 {
-                    var newRequired   = ExtractRequiredFields(schemaDefinition);
-                    var existingProps = ExtractProperties(entry.SchemaDefinition);
+                    if (!TryExtractSchemaInfo(entry.SchemaDefinition, entry.Subject, entry.Version, "stored", out _, out var existingProps))
+                    {
+                        violations.Add($"Cannot evaluate compatibility against corrupt schema v{entry.Version} for subject '{entry.Subject}'.");
+                        continue;
+                    }
+
                     foreach (var req in newRequired)
                         if (!existingProps.Contains(req))
                             violations.Add($"Forward-compat violation (v{entry.Version}): new required field '{req}' is absent in existing schema.");
@@ -242,11 +295,23 @@ namespace TheTechIdea.Beep.StreamandEvents
                 {
                     try
                     {
-                        var json = File.ReadAllText(file);
-                        var doc = JsonSerializer.Deserialize<SchemaDoc>(json);
-                        if (doc is not null && doc.SchemaId > max) max = doc.SchemaId;
+                        var doc = FileJsonDocumentStore.Read<SchemaDoc>(file);
+                        if (doc is null)
+                        {
+                            _logger?.LogWarning(
+                                "File schema registry skipped empty or unreadable schema document {FilePath} during startup scan.",
+                                file);
+                            continue;
+                        }
+
+                        if (doc.SchemaId > max) max = doc.SchemaId;
                     }
-                    catch { /* skip corrupt */ }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning(ex,
+                            "File schema registry skipped corrupt schema document {FilePath} during startup scan.",
+                            file);
+                    }
                 }
             }
             return max;
@@ -255,58 +320,100 @@ namespace TheTechIdea.Beep.StreamandEvents
         private static string[] SafeGetDirectories(string path) =>
             Directory.Exists(path) ? Directory.GetDirectories(path) : Array.Empty<string>();
 
-        private static SchemaEntry ToEntry(SchemaDoc doc) => new()
+        private bool TryToEntry(SchemaDoc doc, string path, string context, out SchemaEntry entry)
         {
-            SchemaId         = doc.SchemaId,
-            Subject          = doc.Subject,
-            Version          = doc.Version,
-            Format           = (StreamSchemaFormat)doc.Format,
-            SchemaDefinition = doc.SchemaDefinition,
-            RegisteredAt     = DateTimeOffset.Parse(doc.RegisteredAt)
-        };
+            if (!DateTimeOffset.TryParse(doc.RegisteredAt, out var registeredAt))
+            {
+                _logger?.LogWarning(
+                    "File schema registry skipped schema document {FilePath} during {Context} because RegisteredAt was invalid.",
+                    path,
+                    context);
+                entry = default!;
+                return false;
+            }
 
-        private static async Task<T?> ReadDocAsync<T>(string path, CancellationToken ct) where T : class
+            entry = new SchemaEntry
+            {
+                SchemaId = doc.SchemaId,
+                Subject = doc.Subject,
+                Version = doc.Version,
+                Format = (StreamSchemaFormat)doc.Format,
+                SchemaDefinition = doc.SchemaDefinition,
+                RegisteredAt = registeredAt
+            };
+            return true;
+        }
+
+        private async Task<T?> TryReadDocAsync<T>(string path, string context, CancellationToken ct) where T : class
         {
             try
             {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-                return await JsonSerializer.DeserializeAsync<T>(stream, cancellationToken: ct).ConfigureAwait(false);
+                var doc = await FileJsonDocumentStore.ReadAsync<T>(path, cancellationToken: ct).ConfigureAwait(false);
+                if (doc is null)
+                {
+                    _logger?.LogWarning(
+                        "File schema registry skipped empty or unreadable schema document {FilePath} during {Context}.",
+                        path,
+                        context);
+                }
+
+                return doc;
             }
-            catch { return null; }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "File schema registry skipped corrupt schema document {FilePath} during {Context}.",
+                    path,
+                    context);
+                return null;
+            }
         }
 
         private static async Task WriteDocAsync<T>(string path, T doc, CancellationToken ct)
-        {
-            var tmp = path + ".tmp";
-            using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
-            {
-                await JsonSerializer.SerializeAsync(stream, doc, cancellationToken: ct).ConfigureAwait(false);
-            }
-            File.Move(tmp, path, overwrite: true);
-        }
+            => await FileJsonDocumentStore.WriteAtomicAsync(path, doc, cancellationToken: ct).ConfigureAwait(false);
 
-        private static HashSet<string> ExtractRequiredFields(string schemaJson)
+        private bool TryExtractSchemaInfo(
+            string schemaJson,
+            string subject,
+            int? version,
+            string source,
+            out HashSet<string> requiredFields,
+            out HashSet<string> properties)
         {
+            requiredFields = new HashSet<string>(StringComparer.Ordinal);
+            properties = new HashSet<string>(StringComparer.Ordinal);
+
             try
             {
                 using var doc = JsonDocument.Parse(schemaJson);
                 if (doc.RootElement.TryGetProperty("required", out var arr) && arr.ValueKind == JsonValueKind.Array)
-                    return new HashSet<string>(arr.EnumerateArray().Select(e => e.GetString()!), StringComparer.Ordinal);
-            }
-            catch { /* ignore */ }
-            return new HashSet<string>();
-        }
+                {
+                    requiredFields = new HashSet<string>(
+                        arr.EnumerateArray()
+                            .Select(e => e.GetString())
+                            .Where(v => !string.IsNullOrEmpty(v))
+                            .Cast<string>(),
+                        StringComparer.Ordinal);
+                }
 
-        private static HashSet<string> ExtractProperties(string schemaJson)
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(schemaJson);
                 if (doc.RootElement.TryGetProperty("properties", out var props) && props.ValueKind == JsonValueKind.Object)
-                    return new HashSet<string>(props.EnumerateObject().Select(p => p.Name), StringComparer.Ordinal);
+                    properties = new HashSet<string>(props.EnumerateObject().Select(p => p.Name), StringComparer.Ordinal);
+
+                return true;
             }
-            catch { /* ignore */ }
-            return new HashSet<string>();
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "File schema registry found invalid {Source} schema JSON for subject {Subject} version {Version}; compatibility checks will reject it.",
+                    source,
+                    subject,
+                    version?.ToString() ?? "candidate");
+                return false;
+            }
         }
     }
 }

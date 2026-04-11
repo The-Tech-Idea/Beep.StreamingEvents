@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
+
 namespace TheTechIdea.Beep.StreamandEvents.Connectors;
 
 /// <summary>
@@ -32,21 +33,3 @@ public interface IConnectorManager : IAsyncDisposable
     Task<ConnectorHealthReport> GetHealthAsync(CancellationToken ct = default);
 }
 
-/// <summary>Aggregated health report across all connector instances.</summary>
-public sealed record ConnectorHealthReport(
-    int TotalConnectors,
-    int RunningConnectors,
-    int FailedConnectors,
-    int PausedConnectors,
-    IReadOnlyList<ConnectorHealthEntry> Entries);
-
-/// <summary>Per-connector health snapshot.</summary>
-public sealed record ConnectorHealthEntry(
-    string Name,
-    string Direction,
-    ConnectorStatus Status,
-    long RecordsProcessed,
-    long RecordsFailed,
-    int ConsecutiveErrors,
-    DateTimeOffset? LastActivity,
-    string? ErrorMessage);

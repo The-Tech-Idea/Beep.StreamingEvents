@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents;
 
 namespace TheTechIdea.Beep.StreamandEvents
@@ -16,6 +18,8 @@ namespace TheTechIdea.Beep.StreamandEvents
         private readonly IBrokerAdapter _broker;
         private readonly IEventSerializer _serializer;
         private readonly ChannelBasedDispatchQueue<OutboxRecord> _queue;
+        private readonly ILogger<OutboxDispatcherService>? _logger;
+        private readonly ConcurrentDictionary<string, byte> _inFlight = new(StringComparer.Ordinal);
 
         private readonly int _batchSize;
         private readonly TimeSpan _pollInterval;
@@ -31,7 +35,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             IEventSerializer serializer,
             int batchSize = 50,
             int channelCapacity = 512,
-            TimeSpan? pollInterval = null)
+            TimeSpan? pollInterval = null,
+            ILogger<OutboxDispatcherService>? logger = null)
         {
             _store      = store ?? throw new ArgumentNullException(nameof(store));
             _broker     = broker ?? throw new ArgumentNullException(nameof(broker));
@@ -39,6 +44,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             _batchSize  = batchSize;
             _pollInterval = pollInterval ?? TimeSpan.FromSeconds(5);
             _queue = new ChannelBasedDispatchQueue<OutboxRecord>(channelCapacity);
+            _logger = logger;
         }
 
         // ── Start / Stop ────────────────────────────────────────────────────────
@@ -71,13 +77,35 @@ namespace TheTechIdea.Beep.StreamandEvents
                         .ConfigureAwait(false);
 
                     foreach (var record in pending)
-                        await _queue.EnqueueAsync(record, cancellationToken).ConfigureAwait(false);
+                    {
+                        if (!string.Equals(record.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        if (!_inFlight.TryAdd(record.OutboxId, 0))
+                            continue;
+
+                        try
+                        {
+                            await _queue.EnqueueAsync(record, cancellationToken).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            _inFlight.TryRemove(record.OutboxId, out _);
+                            throw;
+                        }
+                    }
 
                     if (pending.Count == 0)
                         await Task.Delay(_pollInterval, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) { break; }
-                catch (Exception) { await Task.Delay(_pollInterval, cancellationToken).ConfigureAwait(false); }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex,
+                        "Outbox dispatcher poll loop failed; retrying after {PollInterval}",
+                        _pollInterval);
+                    await Task.Delay(_pollInterval, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
@@ -116,6 +144,10 @@ namespace TheTechIdea.Beep.StreamandEvents
                 catch (Exception ex)
                 {
                     await _store.MarkFailedAsync(record.OutboxId, ex.Message, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _inFlight.TryRemove(record.OutboxId, out _);
                 }
             }
         }

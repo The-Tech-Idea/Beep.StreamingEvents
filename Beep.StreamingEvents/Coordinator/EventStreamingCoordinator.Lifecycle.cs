@@ -56,6 +56,20 @@ namespace TheTechIdea.Beep.StreamandEvents
             await _broker.EnsureTopicAsync(descriptor, cancellationToken).ConfigureAwait(false);
         }
 
+        // ── Lifecycle guard ─────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Guards all publish, consume, and stream operations.
+        /// Throws if the coordinator has been disposed or has not been started.
+        /// Declared here (Lifecycle partial) because it is a lifecycle state check
+        /// used across Producer, Consumer, and Extensions partials.
+        /// </summary>
+        private void ThrowIfNotRunning()
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!_running) throw new InvalidOperationException("EventStreamingCoordinator is not started. Call StartAsync first.");
+        }
+
         // ── IDisposable ─────────────────────────────────────────────────────────
 
         public void Dispose()

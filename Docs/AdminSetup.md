@@ -4,9 +4,10 @@ help_file: admin-setup.html
 
 # Beep Streaming Web — Admin Setup & Persistence Guide
 
-> Covers the first-run setup wizard, SQLite-backed admin persistence, admin user
-> management, JWT + PBKDF2-based authentication, refresh-token rotation, account
-> lockout, and audit log pruning for the Beep Streaming Web admin panel.
+> Covers the first-run setup wizard, provider-backed admin persistence
+> (`AdminPersistence:Provider` = `sqlite` or `json`), admin user management,
+> JWT + PBKDF2-based authentication, refresh-token rotation, account lockout,
+> and audit log pruning for the Beep Streaming Web admin panel.
 
 ---
 
@@ -21,7 +22,7 @@ to the four-step setup wizard. Once the wizard is finalised the flag
 
 | Component | Location | Purpose |
 |-----------|----------|---------|
-| `SqliteAdminDbContext` | `Administration/Db/` | ADO.NET SQLite, WAL mode, 6 tables |
+| `SqliteAdminDbContext` / `JsonAdminDbContext` | `Administration/Db/` | Admin persistence backend selected by `AdminPersistence:Provider` |
 | `AdminSetupService` | `Administration/Services/` | Wizard step validation & finalisation |
 | `AdminLoginService` | `Administration/Services/` | JWT issuance, refresh rotation, lockout |
 | `AdminPasswordHasher` | `Administration/Services/` | PBKDF2-SHA512 via `IPasswordHasher<AdminUser>` |
@@ -34,11 +35,21 @@ to the four-step setup wizard. Once the wizard is finalised the flag
 
 ---
 
-## 2. SQLite Schema
+## 2. Persistence Backends
 
-The database is created at `./beep-admin/admin.db` (configurable via
-`AdminPersistence:SqlitePath`).  WAL mode and foreign-key enforcement are
-set via `PRAGMA` on every connection.
+`AdminPersistence:Provider` selects the backend used by the ApiService admin
+stores and setup wizard.
+
+- `sqlite` uses `AdminPersistence:SqlitePath` and keeps the existing SQLite
+  schema, WAL mode, and foreign-key enforcement.
+- `json` uses `AdminPersistence:JsonPath` when set, otherwise it derives a
+  sibling `.json` file from `AdminPersistence:SqlitePath`.
+
+When `sqlite` is selected, the database is created at `./beep-admin/admin.db`
+(configurable via `AdminPersistence:SqlitePath`). WAL mode and foreign-key
+enforcement are set via `PRAGMA` on every connection.
+
+## 3. SQLite Schema
 
 ```sql
 -- Setup state (singleton row)
@@ -291,7 +302,9 @@ refresh cookie is HttpOnly — it is never accessible from JavaScript.
 ```json
 {
   "AdminPersistence": {
+    "Provider": "sqlite",
     "SqlitePath": "./beep-admin/admin.db",
+    "JsonPath": "./beep-admin/admin.json",
     "AuditLogRetentionDays": 90
   },
   "AdminAuth": {
@@ -305,7 +318,9 @@ refresh cookie is HttpOnly — it is never accessible from JavaScript.
 ```json
 {
   "AdminPersistence": {
+    "Provider": "sqlite",
     "SqlitePath": "./beep-admin/dev-admin.db",
+    "JsonPath": "./beep-admin/dev-admin.json",
     "AuditLogRetentionDays": 30
   },
   "AdminAuth": {

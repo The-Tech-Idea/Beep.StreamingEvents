@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Grpc.Net.Client;
+using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents;
 
 // Alias to avoid name collisions with the Beep model class of the same name.
@@ -18,12 +19,25 @@ namespace TheTechIdea.Beep.StreamandEvents
     public sealed class DefaultGrpcChannelPool : IGrpcChannelPool, IAsyncDisposable
     {
         private readonly IGrpcStreamConfig _config;
+        private readonly ILogger<DefaultGrpcChannelPool>? _logger;
+        private readonly Func<Uri, GrpcChannel> _channelFactory;
+        private readonly Func<GrpcChannel, CancellationToken, Task> _shutdownInvoker;
+        private readonly Func<GrpcChannel, CancellationToken, Task> _connectInvoker;
         private readonly ConcurrentDictionary<string, GrpcChannel> _channels
             = new(StringComparer.OrdinalIgnoreCase);
 
-        public DefaultGrpcChannelPool(IGrpcStreamConfig config)
+        public DefaultGrpcChannelPool(
+            IGrpcStreamConfig config,
+            ILogger<DefaultGrpcChannelPool>? logger = null,
+            Func<Uri, GrpcChannel>? channelFactory = null,
+            Func<GrpcChannel, CancellationToken, Task>? shutdownInvoker = null,
+            Func<GrpcChannel, CancellationToken, Task>? connectInvoker = null)
         {
             _config = config ?? throw new ArgumentNullException(nameof(config));
+            _logger = logger;
+            _channelFactory = channelFactory ?? BuildChannel;
+            _shutdownInvoker = shutdownInvoker ?? ((channel, ct) => channel.ShutdownAsync().WaitAsync(ct));
+            _connectInvoker = connectInvoker ?? ((channel, ct) => channel.ConnectAsync(ct));
         }
 
         // ── IGrpcChannelPool ──────────────────────────────────────────────────
@@ -34,7 +48,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         public object GetOrCreateChannel(Uri address)
         {
             ArgumentNullException.ThrowIfNull(address);
-            return _channels.GetOrAdd(address.ToString(), _ => BuildChannel(address));
+            return _channels.GetOrAdd(address.ToString(), _ => _channelFactory(address));
         }
 
         /// <inheritdoc />
@@ -47,9 +61,18 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             foreach (var kvp in _channels)
             {
-                try { await kvp.Value.ShutdownAsync().WaitAsync(ct).ConfigureAwait(false); }
-                catch { /* best-effort shutdown */ }
+                try
+                {
+                    await _shutdownInvoker(kvp.Value, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex,
+                        "gRPC channel shutdown failed for {Address}",
+                        kvp.Key);
+                }
             }
+
             _channels.Clear();
         }
 
@@ -59,10 +82,16 @@ namespace TheTechIdea.Beep.StreamandEvents
             try
             {
                 var channel = (GrpcChannel)GetOrCreateChannel(address);
-                await channel.ConnectAsync(ct).ConfigureAwait(false);
+                await _connectInvoker(channel, ct).ConfigureAwait(false);
                 return true;
             }
-            catch { return false; }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "gRPC channel health check failed for {Address}",
+                    address);
+                return false;
+            }
         }
 
         // ── IAsyncDisposable ──────────────────────────────────────────────────

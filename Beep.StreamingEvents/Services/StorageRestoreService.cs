@@ -40,7 +40,7 @@ public sealed class StorageRestoreService
             throw new FileNotFoundException($"Backup file not found: {inputPath}");
 
         if (!dryRun)
-            await storage.InitializeAsync(ct);
+            await storage.InitializeAsync(ct).ConfigureAwait(false);
 
         long topicsRestored   = 0;
         long messagesRestored = 0;
@@ -82,12 +82,12 @@ public sealed class StorageRestoreService
                         bool exists = await storage.TopicExistsAsync(topicName, ct);
                         if (exists && overwrite)
                         {
-                            await storage.DeleteTopicAsync(topicName, ct);
+                            await storage.DeleteTopicAsync(topicName, ct).ConfigureAwait(false);
                             exists = false;
                         }
                         if (!exists)
                         {
-                            await storage.CreateTopicAsync(topicName, partitionCount, new TopicStorageConfig(), ct);
+                            await storage.CreateTopicAsync(topicName, partitionCount, new TopicStorageConfig(), ct).ConfigureAwait(false);
                         }
                     }
                     topicsRestored++;
@@ -124,7 +124,7 @@ public sealed class StorageRestoreService
 
                     if (!dryRun)
                     {
-                        await storage.AppendAsync(topicName, partition, msg, ct);
+                        await storage.AppendAsync(topicName, partition, msg, ct).ConfigureAwait(false);
                     }
                     messagesRestored++;
                     break;
@@ -141,7 +141,7 @@ public sealed class StorageRestoreService
 
                     if (!ShouldInclude(topicName, onlyTopics)) break;
 
-                    await storage.CommitOffsetAsync(group, topicName, partition, offset, ct);
+                    await storage.CommitOffsetAsync(group, topicName, partition, offset, ct).ConfigureAwait(false);
                     offsetsRestored++;
                     break;
                 }

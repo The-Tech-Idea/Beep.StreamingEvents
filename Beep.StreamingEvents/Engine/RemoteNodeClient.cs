@@ -27,12 +27,17 @@ namespace TheTechIdea.Beep.StreamandEvents
         private bool _disposed;
 
         /// <summary>
-        /// Creates a client with a sensible default timeout (10 s).
-        /// The <paramref name="httpClient"/> is optional; if not supplied an internal one is created.
+        /// Creates a client that communicates with remote node endpoints.
         /// </summary>
-        public RemoteNodeClient(HttpClient? httpClient = null)
+        /// <param name="httpClient">
+        /// Injected <see cref="HttpClient"/> (shared singleton from DI).
+        /// Configure the desired <see cref="HttpClient.Timeout"/> on the instance
+        /// before registration; the default is 10 seconds.
+        /// The caller owns the client's lifetime.
+        /// </param>
+        public RemoteNodeClient(HttpClient httpClient)
         {
-            _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            _http = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         }
 
         // ── Probe ─────────────────────────────────────────────────────────────
@@ -76,12 +81,13 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         /// <summary>
         /// Ask a leader node (at <paramref name="leaderUrl"/>) to register an orphan node.
-        /// Calls <c>POST {leaderUrl}/admin/nodes</c>.
+        /// Calls <c>POST {leaderUrl}/admin/nodes</c> and returns whether the leader accepted it.
         /// </summary>
         /// <param name="leaderUrl">Base URL of the leader node.</param>
         /// <param name="nodeId">ID of the orphan node to register.</param>
         /// <param name="role">Role the orphan node should take on (e.g. <c>Broker</c>).</param>
         /// <param name="orphanUrl">Base URL of the orphan so the leader can probe it later.</param>
+        /// <param name="clusterId">Optional cluster identifier the orphan expects to join.</param>
         /// <param name="cancellationToken">Cancellation token.</param>
         /// <returns>
         /// <see langword="true"/> if the leader accepted the request (HTTP 2xx),
@@ -92,13 +98,34 @@ namespace TheTechIdea.Beep.StreamandEvents
             string nodeId,
             string role,
             string orphanUrl,
+            string? clusterId = null,
+            CancellationToken cancellationToken = default)
+            => (await RequestAddOrphanWithAcceptanceAsync(
+                    leaderUrl,
+                    nodeId,
+                    role,
+                    orphanUrl,
+                    clusterId,
+                    cancellationToken)
+                .ConfigureAwait(false))
+                .Accepted;
+
+        /// <summary>
+        /// Ask a leader node to accept an orphan join and return the controller-assigned incarnation.
+        /// </summary>
+        public async Task<NodeJoinAcceptance> RequestAddOrphanWithAcceptanceAsync(
+            string leaderUrl,
+            string nodeId,
+            string role,
+            string orphanUrl,
+            string? clusterId = null,
             CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(leaderUrl)) throw new ArgumentException("Leader URL required.", nameof(leaderUrl));
             if (string.IsNullOrWhiteSpace(nodeId))    throw new ArgumentException("NodeId required.",     nameof(nodeId));
 
             var endpoint = leaderUrl.TrimEnd('/') + "/admin/nodes";
-            var payload  = new { nodeId, role, url = orphanUrl };
+            var payload  = new { nodeId, clusterId, role, url = orphanUrl };
             var body     = new StringContent(
                 JsonSerializer.Serialize(payload),
                 Encoding.UTF8,
@@ -107,11 +134,36 @@ namespace TheTechIdea.Beep.StreamandEvents
             try
             {
                 using var response = await _http.PostAsync(endpoint, body, cancellationToken).ConfigureAwait(false);
-                return response.IsSuccessStatusCode;
+                var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                var acceptance = string.IsNullOrWhiteSpace(json)
+                    ? null
+                    : JsonSerializer.Deserialize<NodeJoinAcceptance>(json, _jsonOpts);
+
+                if (acceptance is not null)
+                {
+                    acceptance.NodeId = string.IsNullOrWhiteSpace(acceptance.NodeId) ? nodeId : acceptance.NodeId;
+                    acceptance.ClusterId ??= clusterId;
+                    if (!response.IsSuccessStatusCode && acceptance.Accepted)
+                        acceptance.Accepted = false;
+                    return acceptance;
+                }
+
+                return new NodeJoinAcceptance
+                {
+                    Accepted = response.IsSuccessStatusCode,
+                    NodeId = nodeId,
+                    ClusterId = clusterId,
+                };
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
-                return false;
+                return new NodeJoinAcceptance
+                {
+                    Accepted = false,
+                    NodeId = nodeId,
+                    ClusterId = clusterId,
+                    Error = ex.Message,
+                };
             }
         }
 
@@ -121,7 +173,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             if (_disposed) return;
             _disposed = true;
-            _http.Dispose();
+            // _http is injected by the caller; do not dispose it here.
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -148,6 +200,9 @@ namespace TheTechIdea.Beep.StreamandEvents
                 return new RemoteNodeInfo
                 {
                     NodeId     = dto.NodeId,
+                    ClusterId  = dto.ClusterId,
+                    MembershipState = dto.MembershipState ?? string.Empty,
+                    Incarnation = dto.Incarnation,
                     Url        = url,
                     Role       = dto.Role       ?? string.Empty,
                     Status     = dto.Status     ?? "Unknown",
@@ -182,6 +237,9 @@ namespace TheTechIdea.Beep.StreamandEvents
                 return new RemoteNodeInfo
                 {
                     NodeId     = dto.NodeId,
+                    ClusterId  = dto.ClusterId,
+                    MembershipState = dto.MembershipState ?? string.Empty,
+                    Incarnation = dto.Incarnation,
                     Url        = url,
                     Role       = dto.Role ?? string.Empty,
                     Status     = dto.Status ?? (dto.Healthy ? "Running" : "Unhealthy"),
@@ -202,6 +260,9 @@ namespace TheTechIdea.Beep.StreamandEvents
         private sealed class NodeInfoDto
         {
             public string? NodeId      { get; set; }
+            public string? ClusterId   { get; set; }
+            public string? MembershipState { get; set; }
+            public long    Incarnation { get; set; }
             public string? Role        { get; set; }
             public string? Status      { get; set; }
             public bool    IsLeader    { get; set; }
@@ -215,6 +276,9 @@ namespace TheTechIdea.Beep.StreamandEvents
         private sealed class NodeHealthDto
         {
             public string? NodeId { get; set; }
+            public string? ClusterId { get; set; }
+            public string? MembershipState { get; set; }
+            public long Incarnation { get; set; }
             public string? Role   { get; set; }
             public string? Status { get; set; }
             public string? Uptime { get; set; }

@@ -105,18 +105,12 @@ public sealed class FileBackupStore : IBackupStore
     private async Task WriteAsync(BackupInfoDto entry, CancellationToken ct)
     {
         var path = FilePath(entry.BackupId);
-        var tmp  = path + ".tmp";
-
-        await using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
-            await JsonSerializer.SerializeAsync(stream, entry, s_json, ct).ConfigureAwait(false);
-
-        System.IO.File.Move(tmp, path, overwrite: true);
+        await FileJsonDocumentStore.WriteAtomicAsync(path, entry, s_json, ct).ConfigureAwait(false);
     }
 
     private static async Task<BackupInfoDto?> ReadAsync(string path, CancellationToken ct)
     {
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-        return await JsonSerializer.DeserializeAsync<BackupInfoDto>(stream, s_json, ct).ConfigureAwait(false);
+        return await FileJsonDocumentStore.ReadAsync<BackupInfoDto>(path, s_json, ct).ConfigureAwait(false);
     }
 
     private static string Sanitize(string id)

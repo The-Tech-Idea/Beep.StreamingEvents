@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -23,6 +24,9 @@ namespace TheTechIdea.Beep.StreamandEvents
         private readonly ClusterMetadataStore _metadata;
         private readonly GroupRebalanceProtocol _rebalanceProtocol;
         private readonly IConsumerOffsetStore _offsetStore;
+        private readonly ILogger<ConsumerGroupCoordinator>? _logger;
+        private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
+        private readonly Action<ConsumerGroupState>? _beforeGroupHeartbeatSweep;
         public string LocalNodeId { get; }
 
         // groupId → group state
@@ -36,12 +40,18 @@ namespace TheTechIdea.Beep.StreamandEvents
             ClusterMetadataStore metadata,
             GroupRebalanceProtocol rebalanceProtocol,
             string localNodeId,
-            IConsumerOffsetStore offsetStore = null)
+            IConsumerOffsetStore offsetStore = null,
+            ILogger<ConsumerGroupCoordinator>? logger = null,
+            Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+            Action<ConsumerGroupState>? beforeGroupHeartbeatSweep = null)
         {
             _metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
             _rebalanceProtocol = rebalanceProtocol ?? throw new ArgumentNullException(nameof(rebalanceProtocol));
             LocalNodeId = localNodeId ?? throw new ArgumentNullException(nameof(localNodeId));
             _offsetStore = offsetStore;
+            _logger = logger;
+            _delayAsync = delayAsync ?? Task.Delay;
+            _beforeGroupHeartbeatSweep = beforeGroupHeartbeatSweep;
         }
 
         // ── Lifecycle ────────────────────────────────────────────────────
@@ -328,10 +338,12 @@ namespace TheTechIdea.Beep.StreamandEvents
             {
                 try
                 {
-                    await Task.Delay(interval, ct).ConfigureAwait(false);
+                    await _delayAsync(interval, ct).ConfigureAwait(false);
 
                     foreach (var group in _groups.Values)
                     {
+                        _beforeGroupHeartbeatSweep?.Invoke(group);
+
                         List<string> deadMembers = null;
 
                         lock (group)
@@ -376,7 +388,13 @@ namespace TheTechIdea.Beep.StreamandEvents
                     }
                 }
                 catch (OperationCanceledException) { break; }
-                catch { /* Swallow transient errors */ }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(
+                        ex,
+                        "Consumer group heartbeat monitor failed; retrying after {ConsumerHeartbeatInterval}.",
+                        interval);
+                }
             }
         }
 

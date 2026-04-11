@@ -19,17 +19,20 @@ public interface IBrokerAdapter
 {
     string BrokerType { get; }
 
-    Task<PublishResult>              PublishAsync(BrokerPublishRequest request, CancellationToken ct = default);
+    Task ConnectAsync(CancellationToken ct = default);
+    Task DisconnectAsync(CancellationToken ct = default);
+
+    Task<bool> TopicExistsAsync(string topic, CancellationToken ct = default);
+    Task EnsureTopicAsync(TopicDescriptor descriptor, CancellationToken ct = default);
+    Task DeleteTopicAsync(string topic, CancellationToken ct = default);
+
+    Task<PublishResult>                PublishAsync(BrokerPublishRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<PublishResult>> PublishBatchAsync(IEnumerable<BrokerPublishRequest> requests, CancellationToken ct = default);
 
-    IAsyncEnumerable<BrokerMessage>  SubscribeAsync(BrokerSubscribeRequest request, CancellationToken ct = default);
+    IAsyncEnumerable<BrokerMessage>    SubscribeAsync(BrokerSubscribeRequest request, CancellationToken ct = default);
 
-    Task AckAsync(object ackHandle, CancellationToken ct = default);
-    Task NackAsync(object ackHandle, string reason, CancellationToken ct = default);
-
-    Task CreateTopicAsync(string topic, TopicConfig config, CancellationToken ct = default);
-    Task DeleteTopicAsync(string topic, CancellationToken ct = default);
-    Task<TopicMetadata> GetTopicMetadataAsync(string topic, CancellationToken ct = default);
+    Task AckAsync(BrokerAckRequest request, CancellationToken ct = default);
+    Task NackAsync(BrokerAckRequest request, bool requeue = true, CancellationToken ct = default);
 }
 ```
 
@@ -183,20 +186,26 @@ caller. If you need explicit ack control, consume directly via
 
 ## 6. GrpcStreamAdapter
 
-Bridges a gRPC bidirectional call to the broker:
+Connects a client process to a remote Beep Streaming gRPC endpoint:
 
 ```csharp
-// Server implementation — bridge gRPC call to broker
-public override async Task StreamEvents(
-    IAsyncStreamReader<ProtoEnvelope> requestStream,
-    IServerStreamWriter<ProtoEnvelope> responseStream,
-    ServerCallContext context)
+var grpcConfig = new DefaultGrpcStreamConfig(
+    consumerGroup: "fulfillment-svc",
+    useTls: false);
+
+var channelPool = new DefaultGrpcChannelPool(grpcConfig);
+await using var adapter = new GrpcStreamAdapter(
+    new Uri("https://localhost:5001"),
+    channelPool);
+
+await adapter.ConnectAsync(ct);
+await adapter.EnsureTopicAsync(new TopicDescriptor
 {
-    await using var grpcAdapter = new GrpcStreamAdapter(
-        _coordinator, requestStream, responseStream);
-    await grpcAdapter.RunAsync(context.CancellationToken);
-}
+    TopicName = "orders.placed",
+    PartitionCount = 3
+}, ct);
 ```
 
-The adapter translates `ProtoEnvelope` ↔ `EventEnvelope<byte[]>` and forwards
-to the coordinator's `PublishAsync` / `ConsumeAsync` methods.
+The adapter translates `ProtoEnvelope` into broker-facing publish / subscribe
+contracts such as `BrokerPublishRequest`, `BrokerSubscribeRequest`, and
+`BrokerMessage` before forwarding to the coordinator/runtime.

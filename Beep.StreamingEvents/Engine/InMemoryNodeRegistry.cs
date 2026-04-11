@@ -38,6 +38,9 @@ namespace TheTechIdea.Beep.StreamandEvents
             var updated = new RemoteNodeInfo
             {
                 NodeId       = existing.NodeId,
+                ClusterId    = existing.ClusterId,
+                MembershipState = existing.MembershipState,
+                Incarnation  = existing.Incarnation,
                 Url          = existing.Url,
                 Role         = existing.Role,
                 LeaderUrl    = existing.LeaderUrl,

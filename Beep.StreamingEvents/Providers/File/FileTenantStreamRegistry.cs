@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -17,6 +18,8 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// </summary>
     public sealed class FileTenantStreamRegistry : ITenantStreamRegistry
     {
+        private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
+
         private sealed class TenantDoc
         {
             public string TenantId { get; set; }
@@ -40,20 +43,23 @@ namespace TheTechIdea.Beep.StreamandEvents
         private readonly string _tenantsDir;
         private readonly string _eventsDir;
         private readonly SemaphoreSlim _gate = new(1, 1);
+        private readonly ILogger<FileTenantStreamRegistry>? _logger;
         private int _eventCounter;
 
-        public FileTenantStreamRegistry(BeepStreamConfigFile config)
+        public FileTenantStreamRegistry(BeepStreamConfigFile config, ILogger<FileTenantStreamRegistry>? logger = null)
         {
             var dataDir = config?.GetString("storage.file.data.dir", "beep_stream_data") ?? "beep_stream_data";
             _tenantsDir = Path.Combine(dataDir, "__tenants");
             _eventsDir = Path.Combine(_tenantsDir, "__events");
+            _logger = logger;
             InitEventCounter();
         }
 
-        public FileTenantStreamRegistry(string dataDir)
+        public FileTenantStreamRegistry(string dataDir, ILogger<FileTenantStreamRegistry>? logger = null)
         {
             _tenantsDir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "__tenants");
             _eventsDir = Path.Combine(_tenantsDir, "__events");
+            _logger = logger;
             InitEventCounter();
         }
 
@@ -65,7 +71,11 @@ namespace TheTechIdea.Beep.StreamandEvents
             Directory.CreateDirectory(_tenantsDir);
 
             var path = TenantPath(context.TenantId);
-            if (File.Exists(path)) return; // Idempotent
+            if (File.Exists(path))
+            {
+                var existing = await TryReadTenantAsync(path, ct, "register").ConfigureAwait(false);
+                if (existing is not null) return; // Idempotent for a valid existing registration
+            }
 
             var doc = new TenantDoc
             {
@@ -78,7 +88,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 Quota = context.Quota
             };
 
-            await WriteAtomicAsync(path, JsonSerializer.Serialize(doc), ct).ConfigureAwait(false);
+            await WriteAtomicAsync(path, doc, ct).ConfigureAwait(false);
             await WriteEventAsync(context.TenantId, TenantStreamEvent.Types.Registered, context.TenantName, ct).ConfigureAwait(false);
         }
 
@@ -86,7 +96,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             var path = TenantPath(tenantId);
             if (!File.Exists(path)) return null;
-            var doc = JsonSerializer.Deserialize<TenantDoc>(await File.ReadAllTextAsync(path, ct).ConfigureAwait(false));
+            var doc = await TryReadTenantAsync(path, ct, "get tenant").ConfigureAwait(false);
             return doc != null ? ToContext(doc) : null;
         }
 
@@ -98,7 +108,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             var list = new List<TenantStreamContext>();
             foreach (var file in Directory.EnumerateFiles(_tenantsDir, "*.json"))
             {
-                var doc = JsonSerializer.Deserialize<TenantDoc>(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false));
+                ct.ThrowIfCancellationRequested();
+                var doc = await TryReadTenantAsync(file, ct, "list active").ConfigureAwait(false);
                 if (doc != null && doc.IsActive)
                     list.Add(ToContext(doc));
             }
@@ -110,13 +121,13 @@ namespace TheTechIdea.Beep.StreamandEvents
             var path = TenantPath(tenantId);
             if (!File.Exists(path)) return;
 
-            var doc = JsonSerializer.Deserialize<TenantDoc>(await File.ReadAllTextAsync(path, ct).ConfigureAwait(false));
+            var doc = await TryReadTenantAsync(path, ct, "suspend").ConfigureAwait(false);
             if (doc == null) return;
 
             doc.IsActive = false;
             doc.SuspendedAt = DateTimeOffset.UtcNow;
             doc.SuspensionReason = reason;
-            await WriteAtomicAsync(path, JsonSerializer.Serialize(doc), ct).ConfigureAwait(false);
+            await WriteAtomicAsync(path, doc, ct).ConfigureAwait(false);
             await WriteEventAsync(tenantId, TenantStreamEvent.Types.Suspended, reason, ct).ConfigureAwait(false);
         }
 
@@ -125,13 +136,13 @@ namespace TheTechIdea.Beep.StreamandEvents
             var path = TenantPath(tenantId);
             if (!File.Exists(path)) return;
 
-            var doc = JsonSerializer.Deserialize<TenantDoc>(await File.ReadAllTextAsync(path, ct).ConfigureAwait(false));
+            var doc = await TryReadTenantAsync(path, ct, "activate").ConfigureAwait(false);
             if (doc == null) return;
 
             doc.IsActive = true;
             doc.SuspendedAt = null;
             doc.SuspensionReason = null;
-            await WriteAtomicAsync(path, JsonSerializer.Serialize(doc), ct).ConfigureAwait(false);
+            await WriteAtomicAsync(path, doc, ct).ConfigureAwait(false);
             await WriteEventAsync(tenantId, TenantStreamEvent.Types.Activated, null, ct).ConfigureAwait(false);
         }
 
@@ -157,8 +168,14 @@ namespace TheTechIdea.Beep.StreamandEvents
                                          .ToList();
                     foreach (var file in files)
                     {
-                        var eventDoc = JsonSerializer.Deserialize<EventDoc>(
-                            await File.ReadAllTextAsync(file, ct).ConfigureAwait(false));
+                        var eventDoc = await TryReadEventAsync(file, ct, "stream lifecycle events").ConfigureAwait(false);
+                        if (eventDoc is null)
+                        {
+                            if (TryGetEventId(file, out var parsedId) && parsedId > lastId)
+                                lastId = parsedId;
+                            continue;
+                        }
+
                         if (eventDoc != null && eventDoc.Id > lastId)
                         {
                             lastId = eventDoc.Id;
@@ -187,6 +204,54 @@ namespace TheTechIdea.Beep.StreamandEvents
         private string TenantPath(string tenantId)
             => Path.Combine(_tenantsDir, CrossPlatformPath.SanitizeName(tenantId) + ".json");
 
+        private async Task<TenantDoc?> TryReadTenantAsync(string path, CancellationToken cancellationToken, string operation)
+        {
+            try
+            {
+                return await FileJsonDocumentStore.ReadAsync<TenantDoc>(path, s_json, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Tenant registry {Operation} skipped corrupt tenant document at {TenantPath}",
+                    operation,
+                    path);
+                return null;
+            }
+        }
+
+        private async Task<EventDoc?> TryReadEventAsync(string path, CancellationToken cancellationToken, string operation)
+        {
+            try
+            {
+                return await FileJsonDocumentStore.ReadAsync<EventDoc>(path, s_json, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Tenant registry {Operation} skipped corrupt tenant lifecycle event at {EventPath}",
+                    operation,
+                    path);
+                return null;
+            }
+        }
+
+        private static bool TryGetEventId(string path, out int eventId)
+        {
+            var name = Path.GetFileNameWithoutExtension(path);
+            var separator = name.IndexOf('_');
+            var idText = separator >= 0 ? name[..separator] : name;
+            return int.TryParse(idText, out eventId);
+        }
+
         private async Task WriteEventAsync(string tenantId, string eventType, string? detail, CancellationToken ct)
         {
             Directory.CreateDirectory(_eventsDir);
@@ -201,7 +266,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             };
             var fileName = $"{id:D8}_{CrossPlatformPath.SanitizeName(eventType)}_{CrossPlatformPath.SanitizeName(tenantId)}.json";
             var path = Path.Combine(_eventsDir, fileName);
-            await WriteAtomicAsync(path, JsonSerializer.Serialize(doc), ct).ConfigureAwait(false);
+            await WriteAtomicAsync(path, doc, ct).ConfigureAwait(false);
         }
 
         private void InitEventCounter()
@@ -230,11 +295,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             };
         }
 
-        private static async Task WriteAtomicAsync(string path, string content, CancellationToken ct)
-        {
-            var tmp = path + ".tmp";
-            await File.WriteAllTextAsync(tmp, content, ct).ConfigureAwait(false);
-            File.Move(tmp, path, overwrite: true);
-        }
+        private static async Task WriteAtomicAsync<T>(string path, T value, CancellationToken ct)
+            => await FileJsonDocumentStore.WriteAtomicAsync(path, value, s_json, ct).ConfigureAwait(false);
     }
 }

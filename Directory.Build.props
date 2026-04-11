@@ -17,6 +17,8 @@
     <!-- AssemblyVersion and FileVersion require numeric-only segments -->
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
+    <Nullable Condition="'$(Nullable)' == ''">enable</Nullable>
+    <EnableLocalArtifactCopies Condition="'$(EnableLocalArtifactCopies)' == ''">false</EnableLocalArtifactCopies>
   </PropertyGroup>
 
   <!-- Trimmer roots — preserves Spectre.Console and dynamic provider assemblies when

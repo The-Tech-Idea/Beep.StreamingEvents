@@ -18,13 +18,13 @@ public static class OutboxProgressRenderer
         _    => new Markup($"[bold red]{attempts} !!!![/]")
     };
 
-    public static string StatusBadge(string status) => status.ToLowerInvariant() switch
+    public static string StatusBadge(string? status) => status?.ToLowerInvariant() switch
     {
         "pending"    => "[yellow]Pending[/]",
         "dispatched" => "[green]Dispatched[/]",
         "failed"     => "[red]Failed[/]",
         "abandoned"  => "[grey]Abandoned[/]",
-        _            => $"[grey]{Markup.Escape(status)}[/]"
+        _            => $"[grey]{Markup.Escape(status ?? "unknown")}[/]"
     };
 
     // ── Pending table ─────────────────────────────────────────────────────────
@@ -52,14 +52,16 @@ public static class OutboxProgressRenderer
             var id      = r.OutboxId.Length > 16 ? r.OutboxId[..16] + "…" : r.OutboxId;
             var eType   = r.EventType ?? "-";
             var topic   = r.Topic ?? "-";
+            var attempt = AttemptBadge(r.AttemptCount).ToString() ?? r.AttemptCount.ToString();
+            var status  = StatusBadge(r.Status) ?? "[grey]unknown[/]";
 
             table.AddRow(
                 Markup.Escape(id),
                 Markup.Escape(topic),
                 Markup.Escape(eType),
                 r.CreatedAt.ToString("MM-dd HH:mm:ss"),
-                AttemptBadge(r.AttemptCount).ToString(),
-                StatusBadge(r.Status));
+                attempt,
+                status);
         }
 
         AnsiConsole.Write(table);

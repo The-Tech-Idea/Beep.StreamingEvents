@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -17,41 +18,61 @@ namespace TheTechIdea.Beep.StreamandEvents
     {
         private readonly string _dir;
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
+        private readonly ILogger<FileSagaStateStore<TState>>? _logger;
 
-        public FileSagaStateStore(BeepStreamConfigFile config)
+        public FileSagaStateStore(BeepStreamConfigFile config, ILogger<FileSagaStateStore<TState>>? logger = null)
         {
             var root = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _dir = Path.Combine(root, "sagas");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
-        public FileSagaStateStore(string dataDir)
+        public FileSagaStateStore(string dataDir, ILogger<FileSagaStateStore<TState>>? logger = null)
         {
             _dir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "sagas");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
         // ── ISagaStateStore ───────────────────────────────────────────────────
 
-        public Task<SagaInstance<TState>?> LoadAsync(string sagaId, CancellationToken cancellationToken = default)
+        public async Task<SagaInstance<TState>?> LoadAsync(string sagaId, CancellationToken cancellationToken = default)
         {
             var path = GetPath(sagaId);
-            if (!File.Exists(path)) return Task.FromResult<SagaInstance<TState>?>(null);
+            if (!File.Exists(path)) return null;
 
-            var doc = LoadDoc(path);
-            return Task.FromResult<SagaInstance<TState>?>(ToInstance(doc));
+            var doc = await TryLoadDocAsync(path, cancellationToken, "load").ConfigureAwait(false);
+            if (doc is null) return null;
+            return TryToInstance(doc, path, "load");
         }
 
-        public Task SaveAsync(SagaInstance<TState> instance, long expectedVersion, CancellationToken cancellationToken = default)
+        public async Task SaveAsync(SagaInstance<TState> instance, long expectedVersion, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(instance);
 
             var path = GetPath(instance.SagaId);
             if (File.Exists(path))
             {
-                var existing = LoadDoc(path);
-                if (existing.Version != expectedVersion)
-                    throw new SagaConcurrencyException(instance.SagaId, expectedVersion, existing.Version);
+                var existing = await TryLoadDocAsync(path, cancellationToken, "save").ConfigureAwait(false);
+                if (existing is null)
+                {
+                    if (expectedVersion != -1 && expectedVersion != 0)
+                        throw new SagaConcurrencyException(instance.SagaId, expectedVersion, 0);
+                }
+                else
+                {
+                    var existingInstance = TryToInstance(existing, path, "save");
+                    if (expectedVersion == -1 || expectedVersion == 0)
+                    {
+                        if (existingInstance is not null)
+                            throw new SagaConcurrencyException(instance.SagaId, expectedVersion, existing.Version);
+                    }
+                    else if (existing.Version != expectedVersion)
+                    {
+                        throw new SagaConcurrencyException(instance.SagaId, expectedVersion, existing.Version);
+                    }
+                }
             }
             else
             {
@@ -60,12 +81,12 @@ namespace TheTechIdea.Beep.StreamandEvents
                     throw new SagaConcurrencyException(instance.SagaId, expectedVersion, 0);
             }
 
-            AtomicWrite(path, ToDoc(instance));
-            return Task.CompletedTask;
+            await AtomicWriteAsync(path, ToDoc(instance), cancellationToken).ConfigureAwait(false);
         }
 
         public Task DeleteAsync(string sagaId, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var path = GetPath(sagaId);
             if (File.Exists(path)) File.Delete(path);
             return Task.CompletedTask;
@@ -78,9 +99,14 @@ namespace TheTechIdea.Beep.StreamandEvents
             foreach (var file in Directory.GetFiles(_dir, "*.json"))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var doc = LoadDoc(file);
+                var doc = await TryLoadDocAsync(file, cancellationToken, "list by status").ConfigureAwait(false);
+                if (doc is null) continue;
                 if (doc.Status == (int)status)
-                    yield return ToInstance(doc);
+                {
+                    var instance = TryToInstance(doc, file, "list by status");
+                    if (instance is not null)
+                        yield return instance;
+                }
             }
             await Task.CompletedTask;
         }
@@ -92,10 +118,15 @@ namespace TheTechIdea.Beep.StreamandEvents
             foreach (var file in Directory.GetFiles(_dir, "*.json"))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var doc = LoadDoc(file);
+                var doc = await TryLoadDocAsync(file, cancellationToken, "list timed out").ConfigureAwait(false);
+                if (doc is null) continue;
                 if ((doc.Status == (int)SagaStatus.Running || doc.Status == (int)SagaStatus.WaitingForReply)
                     && doc.LastUpdatedAt < before)
-                    yield return ToInstance(doc);
+                {
+                    var instance = TryToInstance(doc, file, "list timed out");
+                    if (instance is not null)
+                        yield return instance;
+                }
             }
             await Task.CompletedTask;
         }
@@ -105,11 +136,25 @@ namespace TheTechIdea.Beep.StreamandEvents
         private string GetPath(string sagaId)
             => Path.Combine(_dir, CrossPlatformPath.SanitizeName(sagaId) + ".json");
 
-        private static SagaDoc LoadDoc(string path)
+        private async Task<SagaDoc?> TryLoadDocAsync(string path, CancellationToken cancellationToken, string operation)
         {
-            var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<SagaDoc>(json)
-                   ?? throw new InvalidOperationException($"Failed to deserialize {path}");
+            try
+            {
+                return await FileJsonDocumentStore.ReadAsync<SagaDoc>(path, s_json, cancellationToken).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException($"Failed to deserialize {path}");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Saga state store {Operation} skipped corrupt saga document at {SagaPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
         private static SagaDoc ToDoc(SagaInstance<TState> inst)
@@ -133,32 +178,38 @@ namespace TheTechIdea.Beep.StreamandEvents
             };
         }
 
-        private static SagaInstance<TState> ToInstance(SagaDoc doc)
+        private SagaInstance<TState>? TryToInstance(SagaDoc doc, string path, string operation)
         {
-            return new SagaInstance<TState>
+            try
             {
-                SagaId = doc.SagaId ?? string.Empty,
-                SagaName = doc.SagaName ?? string.Empty,
-                Status = (SagaStatus)doc.Status,
-                State = JsonSerializer.Deserialize<TState>(doc.StateJson ?? "{}")!,
-                CurrentStepIndex = doc.CurrentStepIndex,
-                CompletedStepNames = doc.CompletedStepNames?.AsReadOnly() ?? (IReadOnlyList<string>)Array.Empty<string>(),
-                StartedAt = doc.StartedAt,
-                LastUpdatedAt = doc.LastUpdatedAt,
-                CompletedAt = doc.CompletedAt,
-                FailureReason = doc.FailureReason,
-                CorrelationId = doc.CorrelationId ?? string.Empty,
-                Version = doc.Version
-            };
+                return new SagaInstance<TState>
+                {
+                    SagaId = doc.SagaId ?? string.Empty,
+                    SagaName = doc.SagaName ?? string.Empty,
+                    Status = (SagaStatus)doc.Status,
+                    State = JsonSerializer.Deserialize<TState>(doc.StateJson ?? "{}")!,
+                    CurrentStepIndex = doc.CurrentStepIndex,
+                    CompletedStepNames = doc.CompletedStepNames?.AsReadOnly() ?? (IReadOnlyList<string>)Array.Empty<string>(),
+                    StartedAt = doc.StartedAt,
+                    LastUpdatedAt = doc.LastUpdatedAt,
+                    CompletedAt = doc.CompletedAt,
+                    FailureReason = doc.FailureReason,
+                    CorrelationId = doc.CorrelationId ?? string.Empty,
+                    Version = doc.Version
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Saga state store {Operation} skipped corrupt saga record at {SagaPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
-        private static void AtomicWrite<T>(string path, T doc)
-        {
-            var tmp = path + ".tmp";
-            var json = JsonSerializer.Serialize(doc, s_json);
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, path, overwrite: true);
-        }
+        private static async Task AtomicWriteAsync(string path, SagaDoc doc, CancellationToken cancellationToken)
+            => await FileJsonDocumentStore.WriteAtomicAsync(path, doc, s_json, cancellationToken).ConfigureAwait(false);
 
         // ── Inner document ────────────────────────────────────────────────────
 

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using TheTechIdea.Beep.StreamandEvents.Config;
 using TheTechIdea.Beep.StreamandEvents.Migration;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 using TheTechIdea.Beep.StreamandEvents.Telemetry;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin;
@@ -19,6 +20,7 @@ public sealed partial class StreamingAdminService
     private MetricHistoryStore     _metricHistory;
     private StreamLineageTracker   _lineageTracker;
     private Services.AlertManager  _alertManager;
+    private IAlertAdministrationFacade _alertAdministrationFacade;
     private PlaygroundMode         _playground;
     private ConfigValidator        _configValidator;
     private IMigrationAssistant    _migrationAssistant;
@@ -26,6 +28,7 @@ public sealed partial class StreamingAdminService
     public void SetMetricHistoryStore(MetricHistoryStore store) => _metricHistory = store;
     public void SetLineageTracker(StreamLineageTracker tracker) => _lineageTracker = tracker;
     public void SetAlertManager(Services.AlertManager manager) => _alertManager = manager;
+    public void SetAlertAdministrationFacade(IAlertAdministrationFacade facade) => _alertAdministrationFacade = facade;
     public void SetPlayground(PlaygroundMode playground) => _playground = playground;
     public void SetConfigValidator(ConfigValidator validator) => _configValidator = validator;
     public void SetMigrationAssistant(IMigrationAssistant assistant) => _migrationAssistant = assistant;

@@ -235,7 +235,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                             if (request.AutoCommit)
                             {
                                 await _storage.CommitOffsetAsync(
-                                    request.ConsumerGroupId ?? "default", request.Topic, p, msg.Offset, cancellationToken);
+                                    request.ConsumerGroupId ?? "default", request.Topic, p, msg.Offset, cancellationToken).ConfigureAwait(false);
                             }
                         }
                     }
@@ -247,7 +247,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                         cts.CancelAfter(TimeSpan.FromMilliseconds(500));
                         try
                         {
-                            await notifChannel.Reader.ReadAsync(cts.Token);
+                            await notifChannel.Reader.ReadAsync(cts.Token).ConfigureAwait(false);
                         }
                         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                         {

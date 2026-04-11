@@ -1,0 +1,1787 @@
+Memory<T> and Span<T> usage guidelines
+
+Summarize this article for me
+.NET includes a number of types that represent an arbitrary contiguous region of memory. Span<T> and ReadOnlySpan<T> are lightweight memory buffers that wrap references to managed or unmanaged memory. Because these types can only be stored on the stack, they're unsuitable for scenarios such as asynchronous method calls. To address this problem, .NET 2.1 added some additional types, including Memory<T>, ReadOnlyMemory<T>, IMemoryOwner<T>, and MemoryPool<T>. Like Span<T>, Memory<T> and its related types can be backed by both managed and unmanaged memory. Unlike Span<T>, Memory<T> can be stored on the managed heap.
+
+Both Span<T> and Memory<T> are wrappers over buffers of structured data that can be used in pipelines. That is, they're designed so that some or all of the data can be efficiently passed to components in the pipeline, which can process them and optionally modify the buffer. Because Memory<T> and its related types can be accessed by multiple components or by multiple threads, it's important to follow some standard usage guidelines to produce robust code.
+
+Owners, consumers, and lifetime management
+Buffers can be passed around between APIs and can sometimes be accessed from multiple threads, so be aware of how a buffer's lifetime is managed. There are three core concepts:
+
+Ownership. The owner of a buffer instance is responsible for lifetime management, including destroying the buffer when it's no longer in use. All buffers have a single owner. Generally the owner is the component that created the buffer or that received the buffer from a factory. Ownership can also be transferred; Component-A can relinquish control of the buffer to Component-B, at which point Component-A may no longer use the buffer, and Component-B becomes responsible for destroying the buffer when it's no longer in use.
+
+Consumption. The consumer of a buffer instance is allowed to use the buffer instance by reading from it and possibly writing to it. Buffers can have one consumer at a time unless some external synchronization mechanism is provided. The active consumer of a buffer isn't necessarily the buffer's owner.
+
+Lease. The lease is the length of time that a particular component is allowed to be the consumer of the buffer.
+
+The following pseudo-code example illustrates these three concepts. Buffer in the pseudo-code represents a Memory<T> or Span<T> buffer of type Char. The Main method instantiates the buffer, calls the WriteInt32ToBuffer method to write the string representation of an integer to the buffer, and then calls the DisplayBufferToConsole method to display the value of the buffer.
+
+C#
+using System;
+
+class Program
+{
+    // Write 'value' as a human-readable string to the output buffer.
+    void WriteInt32ToBuffer(int value, Buffer buffer);
+
+    // Display the contents of the buffer to the console.
+    void DisplayBufferToConsole(Buffer buffer);
+
+    // Application code
+    static void Main()
+    {
+        var buffer = CreateBuffer();
+        try
+        {
+            int value = Int32.Parse(Console.ReadLine());
+            WriteInt32ToBuffer(value, buffer);
+            DisplayBufferToConsole(buffer);
+        }
+        finally
+        {
+            buffer.Destroy();
+        }
+    }
+}
+The Main method creates the buffer and so is its owner. Therefore, Main is responsible for destroying the buffer when it's no longer in use. The pseudo-code illustrates this by calling a Destroy method on the buffer. (Neither Memory<T> nor Span<T> actually has a Destroy method. You'll see actual code examples later in this article.)
+
+The buffer has two consumers, WriteInt32ToBuffer and DisplayBufferToConsole. There is only one consumer at a time (first WriteInt32ToBuffer, then DisplayBufferToConsole), and neither of the consumers owns the buffer. Note also that "consumer" in this context doesn't imply a read-only view of the buffer; consumers can modify the buffer's contents, as WriteInt32ToBuffer does, if given a read/write view of the buffer.
+
+The WriteInt32ToBuffer method has a lease on (can consume) the buffer between the start of the method call and the time the method returns. Similarly, DisplayBufferToConsole has a lease on the buffer while it's executing, and the lease is released when the method unwinds. (There is no API for lease management; a "lease" is a conceptual matter.)
+
+Memory<T> and the owner/consumer model
+As the Owners, consumers, and lifetime management section notes, a buffer always has an owner. .NET supports two ownership models:
+
+A model that supports single ownership. A buffer has a single owner for its entire lifetime.
+A model that supports ownership transfer. Ownership of a buffer can be transferred from its original owner (its creator) to another component, which then becomes responsible for the buffer's lifetime management. That owner can in turn transfer ownership to another component, and so on.
+You use the System.Buffers.IMemoryOwner<T> interface to explicitly manage the ownership of a buffer. IMemoryOwner<T> supports both ownership models. The component that has an IMemoryOwner<T> reference owns the buffer. The following example uses an IMemoryOwner<T> instance to reflect the ownership of a Memory<T> buffer.
+
+C#
+using System;
+using System.Buffers;
+
+class Example
+{
+    static void Main()
+    {
+        IMemoryOwner<char> owner = MemoryPool<char>.Shared.Rent();
+
+        Console.Write("Enter a number: ");
+        try
+        {
+            string? s = Console.ReadLine();
+
+            if (s is null)
+                return;
+
+            var value = Int32.Parse(s);
+
+            var memory = owner.Memory;
+
+            WriteInt32ToBuffer(value, memory);
+
+            DisplayBufferToConsole(owner.Memory.Slice(0, value.ToString().Length));
+        }
+        catch (FormatException)
+        {
+            Console.WriteLine("You did not enter a valid number.");
+        }
+        catch (OverflowException)
+        {
+            Console.WriteLine($"You entered a number less than {Int32.MinValue:N0} or greater than {Int32.MaxValue:N0}.");
+        }
+        finally
+        {
+            owner?.Dispose();
+        }
+    }
+
+    static void WriteInt32ToBuffer(int value, Memory<char> buffer)
+    {
+        var strValue = value.ToString();
+
+        var span = buffer.Span;
+        for (int ctr = 0; ctr < strValue.Length; ctr++)
+            span[ctr] = strValue[ctr];
+    }
+
+    static void DisplayBufferToConsole(Memory<char> buffer) =>
+        Console.WriteLine($"Contents of the buffer: '{buffer}'");
+}
+You can also write this example with the using statement:
+
+C#
+using System;
+using System.Buffers;
+
+class Example
+{
+    static void Main()
+    {
+        using (IMemoryOwner<char> owner = MemoryPool<char>.Shared.Rent())
+        {
+            Console.Write("Enter a number: ");
+            try
+            {
+                string? s = Console.ReadLine();
+
+                if (s is null)
+                    return;
+
+                var value = Int32.Parse(s);
+
+                var memory = owner.Memory;
+                WriteInt32ToBuffer(value, memory);
+                DisplayBufferToConsole(memory.Slice(0, value.ToString().Length));
+            }
+            catch (FormatException)
+            {
+                Console.WriteLine("You did not enter a valid number.");
+            }
+            catch (OverflowException)
+            {
+                Console.WriteLine($"You entered a number less than {Int32.MinValue:N0} or greater than {Int32.MaxValue:N0}.");
+            }
+        }
+    }
+
+    static void WriteInt32ToBuffer(int value, Memory<char> buffer)
+    {
+        var strValue = value.ToString();
+
+        var span = buffer.Slice(0, strValue.Length).Span;
+        strValue.AsSpan().CopyTo(span);
+    }
+
+    static void DisplayBufferToConsole(Memory<char> buffer) =>
+        Console.WriteLine($"Contents of the buffer: '{buffer}'");
+}
+In this code:
+
+The Main method holds the reference to the IMemoryOwner<T> instance, so the Main method is the owner of the buffer.
+The WriteInt32ToBuffer and DisplayBufferToConsole methods accept Memory<T> as a public API. Therefore, they are consumers of the buffer. These methods consume the buffer one at a time.
+Although the WriteInt32ToBuffer method is intended to write a value to the buffer, the DisplayBufferToConsole method isn't intended to. To reflect this, it could have accepted an argument of type ReadOnlyMemory<T>. For more information on ReadOnlyMemory<T>, see Rule #2: Use ReadOnlySpan<T> or ReadOnlyMemory<T> if the buffer should be read-only.
+
+"Ownerless" Memory<T> instances
+You can create a Memory<T> instance without using IMemoryOwner<T>. In this case, ownership of the buffer is implicit rather than explicit, and only the single-owner model is supported. You can do this by:
+
+Calling one of the Memory<T> constructors directly, passing in a T[], as the following example does.
+Calling the String.AsMemory extension method to produce a ReadOnlyMemory<char> instance.
+C#
+using System;
+
+class Example
+{
+    static void Main()
+    {
+        Memory<char> memory = new char[64];
+
+        Console.Write("Enter a number: ");
+        string? s = Console.ReadLine();
+
+        if (s is null)
+            return;
+
+        var value = Int32.Parse(s);
+
+        WriteInt32ToBuffer(value, memory);
+        DisplayBufferToConsole(memory);
+    }
+
+    static void WriteInt32ToBuffer(int value, Memory<char> buffer)
+    {
+        var strValue = value.ToString();
+        strValue.AsSpan().CopyTo(buffer.Slice(0, strValue.Length).Span);
+    }
+
+    static void DisplayBufferToConsole(Memory<char> buffer) =>
+        Console.WriteLine($"Contents of the buffer: '{buffer}'");
+}
+The method that initially creates the Memory<T> instance is the implicit owner of the buffer. Ownership cannot be transferred to any other component because there is no IMemoryOwner<T> instance to facilitate the transfer. (As an alternative, you can also imagine that the runtime's garbage collector owns the buffer, and all methods just consume the buffer.)
+
+Usage guidelines
+Because a memory block is owned but is intended to be passed to multiple components, some of which might operate upon a particular memory block simultaneously, it's important to establish guidelines for using both Memory<T> and Span<T>. Guidelines are necessary because it's possible for a component to:
+
+Retain a reference to a memory block after its owner has released it.
+Operate on a buffer at the same time that another component is operating on it, in the process corrupting the data in the buffer.
+While the stack-allocated nature of Span<T> optimizes performance and makes Span<T> the preferred type for operating on a memory block, it also subjects Span<T> to some major restrictions. It's important to know when to use a Span<T> and when to use Memory<T>.
+
+The following are our recommendations for successfully using Memory<T> and its related types. Guidance that applies to Memory<T> and Span<T> also applies to ReadOnlyMemory<T> and ReadOnlySpan<T> unless noted otherwise.
+
+Rule #1: For a synchronous API, use Span<T> instead of Memory<T> as a parameter if possible
+Rule #2: Use ReadOnlySpan<T> or ReadOnlyMemory<T> if the buffer should be read-only
+Rule #3: If your method accepts Memory<T> and returns void, you must not use the Memory<T> instance after your method returns
+Rule #4: If your method accepts a Memory<T> and returns a Task, you must not use the Memory<T> instance after the Task transitions to a terminal state
+Rule #5: If your constructor accepts Memory<T> as a parameter, instance methods on the constructed object are assumed to be consumers of the Memory<T> instance
+Rule #6: If you have a settable Memory<T>-typed property (or an equivalent instance method) on your type, instance methods on that object are assumed to be consumers of the Memory<T> instance
+Rule #7: If you have an IMemoryOwner<T> reference, you must at some point dispose of it or transfer its ownership (but not both)
+Rule #8: If you have an IMemoryOwner<T> parameter in your API surface, you are accepting ownership of that instance
+Rule #9: If you're wrapping a synchronous P/Invoke method, your API should accept Span<T> as a parameter
+Rule #10: If you're wrapping an asynchronous p/invoke method, your API should accept Memory<T> as a parameter
+Rule #1: For a synchronous API, use Span<T> instead of Memory<T> as a parameter if possible
+Span<T> is more versatile than Memory<T> and can represent a wider variety of contiguous memory buffers. Span<T> also offers better performance than Memory<T>. Finally, you can use the Memory<T>.Span property to convert a Memory<T> instance to a Span<T>, although Span<T>-to-Memory<T> conversion isn't possible. So if your callers happen to have a Memory<T> instance, they'll be able to call your methods with Span<T> parameters anyway.
+
+Using a parameter of type Span<T> instead of type Memory<T> also helps you write a correct consuming method implementation. You'll automatically get compile-time checks to ensure that you're not attempting to access the buffer beyond your method's lease (more on this later).
+
+Sometimes, you'll have to use a Memory<T> parameter instead of a Span<T> parameter, even if you're fully synchronous. Perhaps an API that you depend on accepts only Memory<T> arguments. This is fine, but be aware of the tradeoffs involved when using Memory<T> synchronously.
+
+
+Rule #2: Use ReadOnlySpan<T> or ReadOnlyMemory<T> if the buffer should be read-only
+In the earlier examples, the DisplayBufferToConsole method only reads from the buffer; it doesn't modify the contents of the buffer. The method signature should be changed to the following.
+
+C#
+void DisplayBufferToConsole(ReadOnlyMemory<char> buffer);
+In fact, if you combine this rule and Rule #1, we can do even better and rewrite the method signature as follows:
+
+C#
+void DisplayBufferToConsole(ReadOnlySpan<char> buffer);
+The DisplayBufferToConsole method now works with virtually every buffer type imaginable: T[], storage allocated with stackalloc, and so on. You can even pass a String directly into it! For more information, see GitHub issue dotnet/docs #25551.
+
+Rule #3: If your method accepts Memory<T> and returns void, you must not use the Memory<T> instance after your method returns
+This relates to the "lease" concept mentioned earlier. A void-returning method's lease on the Memory<T> instance begins when the method is entered, and it ends when the method exits. Consider the following example, which calls Log in a loop based on input from the console.
+
+C#
+// <Snippet1>
+using System;
+using System.Buffers;
+
+public class Example
+{
+    // implementation provided by third party
+    static extern void Log(ReadOnlyMemory<char> message);
+
+    // user code
+    public static void Main()
+    {
+        using (var owner = MemoryPool<char>.Shared.Rent())
+        {
+            var memory = owner.Memory;
+            var span = memory.Span;
+            while (true)
+            {
+                string? s = Console.ReadLine();
+
+                if (s is null)
+                    return;
+
+                int value = Int32.Parse(s);
+                if (value < 0)
+                    return;
+
+                int numCharsWritten = ToBuffer(value, span);
+                Log(memory.Slice(0, numCharsWritten));
+            }
+        }
+    }
+
+    private static int ToBuffer(int value, Span<char> span)
+    {
+        string strValue = value.ToString();
+        int length = strValue.Length;
+        strValue.AsSpan().CopyTo(span.Slice(0, length));
+        return length;
+    }
+}
+// </Snippet1>
+
+// Possible implementation of Log:
+    // private static void Log(ReadOnlyMemory<char> message)
+    // {
+    //     Console.WriteLine(message);
+    // }
+If Log is a fully synchronous method, this code will behave as expected because there is only one active consumer of the memory instance at any given time. But imagine instead that Log has this implementation.
+
+C#
+// !!! INCORRECT IMPLEMENTATION !!!
+static void Log(ReadOnlyMemory<char> message)
+{
+    // Run in background so that we don't block the main thread while performing IO.
+    Task.Run(() =>
+    {
+        StreamWriter sw = File.AppendText(@".\input-numbers.dat");
+        sw.WriteLine(message);
+    });
+}
+In this implementation, Log violates its lease because it still attempts to use the Memory<T> instance in the background after the original method has returned. The Main method could mutate the buffer while Log attempts to read from it, which could result in data corruption.
+
+There are several ways to resolve this:
+
+The Log method can return a Task instead of void, as the following implementation of the Log method does.
+
+C#
+// An acceptable implementation.
+static Task Log(ReadOnlyMemory<char> message)
+{
+    // Run in the background so that we don't block the main thread while performing IO.
+    return Task.Run(() => {
+        StreamWriter sw = File.AppendText(@".\input-numbers.dat");
+        sw.WriteLine(message);
+        sw.Flush();
+    });
+}
+Log can instead be implemented as follows:
+
+C#
+// An acceptable implementation.
+static void Log(ReadOnlyMemory<char> message)
+{
+    string defensiveCopy = message.ToString();
+    // Run in the background so that we don't block the main thread while performing IO.
+    Task.Run(() =>
+    {
+        StreamWriter sw = File.AppendText(@".\input-numbers.dat");
+        sw.WriteLine(defensiveCopy);
+        sw.Flush();
+    });
+}
+Rule #4: If your method accepts a Memory<T> and returns a Task, you must not use the Memory<T> instance after the Task transitions to a terminal state
+This is just the async variant of Rule #3. The Log method from the earlier example can be written as follows to comply with this rule:
+
+C#
+// An acceptable implementation.
+static Task Log(ReadOnlyMemory<char> message)
+{
+    // Run in the background so that we don't block the main thread while performing IO.
+    return Task.Run(() => {
+        StreamWriter sw = File.AppendText(@".\input-numbers.dat");
+        sw.WriteLine(message);
+        sw.Flush();
+    });
+}
+Here, "terminal state" means that the task transitions to a completed, faulted, or canceled state. In other words, "terminal state" means "anything that would cause await to throw or to continue execution."
+
+This guidance applies to methods that return Task, Task<TResult>, ValueTask<TResult>, or any similar type.
+
+Rule #5: If your constructor accepts Memory<T> as a parameter, instance methods on the constructed object are assumed to be consumers of the Memory<T> instance
+Consider the following example:
+
+C#
+class OddValueExtractor
+{
+    public OddValueExtractor(ReadOnlyMemory<int> input);
+    public bool TryReadNextOddValue(out int value);
+}
+
+void PrintAllOddValues(ReadOnlyMemory<int> input)
+{
+    var extractor = new OddValueExtractor(input);
+    while (extractor.TryReadNextOddValue(out int value))
+    {
+      Console.WriteLine(value);
+    }
+}
+Here, the OddValueExtractor constructor accepts a ReadOnlyMemory<int> as a constructor parameter, so the constructor itself is a consumer of the ReadOnlyMemory<int> instance, and all instance methods on the returned value are also consumers of the original ReadOnlyMemory<int> instance. This means that TryReadNextOddValue consumes the ReadOnlyMemory<int> instance, even though the instance isn't passed directly to the TryReadNextOddValue method.
+
+Rule #6: If you have a settable Memory<T>-typed property (or an equivalent instance method) on your type, instance methods on that object are assumed to be consumers of the Memory<T> instance
+This is really just a variant of Rule #5. This rule exists because property setters or equivalent methods are assumed to capture and persist their inputs, so instance methods on the same object may utilize the captured state.
+
+The following example triggers this rule:
+
+C#
+class Person
+{
+    // Settable property.
+    public Memory<char> FirstName { get; set; }
+
+    // alternatively, equivalent "setter" method
+    public SetFirstName(Memory<char> value);
+
+    // alternatively, a public settable field
+    public Memory<char> FirstName;
+}
+Rule #7: If you have an IMemoryOwner<T> reference, you must at some point dispose of it or transfer its ownership (but not both)
+Since a Memory<T> instance may be backed by either managed or unmanaged memory, the owner must call Dispose on IMemoryOwner<T> when work performed on the Memory<T> instance is complete. Alternatively, the owner may transfer ownership of the IMemoryOwner<T> instance to a different component, at which point the acquiring component becomes responsible for calling Dispose at the appropriate time (more on this later).
+
+Failure to call the Dispose method on an IMemoryOwner<T> instance may lead to unmanaged memory leaks or other performance degradation.
+
+This rule also applies to code that calls factory methods like MemoryPool<T>.Rent. The caller becomes the owner of the returned IMemoryOwner<T> and is responsible for disposing of the instance when finished.
+
+Rule #8: If you have an IMemoryOwner<T> parameter in your API surface, you are accepting ownership of that instance
+Accepting an instance of this type signals that your component intends to take ownership of this instance. Your component becomes responsible for proper disposal according to Rule #7.
+
+Any component that transfers ownership of the IMemoryOwner<T> instance to a different component should no longer use that instance after the method call completes.
+
+ Important
+
+If your constructor accepts IMemoryOwner<T> as a parameter, its type should implement IDisposable, and your Dispose method should call Dispose on the IMemoryOwner<T> object.
+
+Rule #9: If you're wrapping a synchronous p/invoke method, your API should accept Span<T> as a parameter
+According to Rule #1, Span<T> is generally the correct type to use for synchronous APIs. You can pin Span<T> instances via the fixed keyword, as in the following example.
+
+C#
+using System.Runtime.InteropServices;
+
+[DllImport(...)]
+private static extern unsafe int ExportedMethod(byte* pbData, int cbData);
+
+public unsafe int ManagedWrapper(Span<byte> data)
+{
+    fixed (byte* pbData = &MemoryMarshal.GetReference(data))
+    {
+        int retVal = ExportedMethod(pbData, data.Length);
+
+        /* error checking retVal goes here */
+
+        return retVal;
+    }
+}
+In the previous example, pbData can be null if, for example, the input span is empty. If the exported method absolutely requires that pbData be non-null, even if cbData is 0, the method can be implemented as follows:
+
+C#
+public unsafe int ManagedWrapper(Span<byte> data)
+{
+    fixed (byte* pbData = &MemoryMarshal.GetReference(data))
+    {
+        byte dummy = 0;
+        int retVal = ExportedMethod((pbData != null) ? pbData : &dummy, data.Length);
+
+        /* error checking retVal goes here */
+
+        return retVal;
+    }
+}
+Rule #10: If you're wrapping an asynchronous p/invoke method, your API should accept Memory<T> as a parameter
+Since you cannot use the fixed keyword across asynchronous operations, you use the Memory<T>.Pin method to pin Memory<T> instances, regardless of the kind of contiguous memory the instance represents. The following example shows how to use this API to perform an asynchronous p/invoke call.
+
+C#
+using System.Runtime.InteropServices;
+
+[UnmanagedFunctionPointer(...)]
+private delegate void OnCompletedCallback(IntPtr state, int result);
+
+[DllImport(...)]
+private static extern unsafe int ExportedAsyncMethod(byte* pbData, int cbData, IntPtr pState, IntPtr lpfnOnCompletedCallback);
+
+private static readonly IntPtr _callbackPtr = GetCompletionCallbackPointer();
+
+public unsafe Task<int> ManagedWrapperAsync(Memory<byte> data)
+{
+    // setup
+    var tcs = new TaskCompletionSource<int>();
+    var state = new MyCompletedCallbackState
+    {
+        Tcs = tcs
+    };
+    var pState = (IntPtr)GCHandle.Alloc(state);
+
+    var memoryHandle = data.Pin();
+    state.MemoryHandle = memoryHandle;
+
+    // make the call
+    int result;
+    try
+    {
+        result = ExportedAsyncMethod((byte*)memoryHandle.Pointer, data.Length, pState, _callbackPtr);
+    }
+    catch
+    {
+        ((GCHandle)pState).Free(); // cleanup since callback won't be invoked
+        memoryHandle.Dispose();
+        throw;
+    }
+
+    if (result != PENDING)
+    {
+        // Operation completed synchronously; invoke callback manually
+        // for result processing and cleanup.
+        MyCompletedCallbackImplementation(pState, result);
+    }
+
+    return tcs.Task;
+}
+
+private static void MyCompletedCallbackImplementation(IntPtr state, int result)
+{
+    GCHandle handle = (GCHandle)state;
+    var actualState = (MyCompletedCallbackState)(handle.Target);
+    handle.Free();
+    actualState.MemoryHandle.Dispose();
+
+    /* error checking result goes here */
+
+    if (error)
+    {
+        actualState.Tcs.SetException(...);
+    }
+    else
+    {
+        actualState.Tcs.SetResult(result);
+    }
+}
+
+private static IntPtr GetCompletionCallbackPointer()
+{
+    OnCompletedCallback callback = MyCompletedCallbackImplementation;
+    GCHandle.Alloc(callback); // keep alive for lifetime of application
+    return Marshal.GetFunctionPointerForDelegate(callback);
+}
+
+private class MyCompletedCallbackState
+{
+    public TaskCompletionSource<int> Tcs;
+    public MemoryHandle MemoryHandle;
+}
+See also
+System.Memory<T>
+System.Buffers.IMemoryOwner<T>
+System.Span<T>
+
+
+System.IO.Pipelines
+
+Summarize this article for me
+System.IO.Pipelines is a library designed to make high-performance I/O in .NET easier. The package targets .NET Standard for broad compatibility, .NET Framework, and modern .NET. In modern .NET versions, System.IO.Pipelines is included in the shared framework and doesn't require a separate NuGet package.
+
+The library is also available as the System.IO.Pipelines NuGet package.
+
+What problem does System.IO.Pipelines solve?
+Apps that parse streaming data are composed of boilerplate code having many specialized and unusual code flows. The boilerplate and special case code is complex and difficult to maintain.
+
+System.IO.Pipelines was architected to:
+
+Have high performance parsing streaming data.
+Reduce code complexity.
+This code is typical for a TCP server that receives line-delimited messages (delimited by '\n') from a client:
+
+C#
+async Task ProcessLinesAsync(NetworkStream stream)
+{
+    var buffer = new byte[1024];
+    await stream.ReadAsync(buffer, 0, buffer.Length);
+
+    // Process a single line from the buffer
+    ProcessLine(buffer);
+}
+The preceding code has several problems:
+
+The entire message (end of line) might not be received in a single call to ReadAsync.
+It's ignoring the result of stream.ReadAsync. stream.ReadAsync returns how much data was read.
+It doesn't handle the case where multiple lines are read in a single ReadAsync call.
+It allocates a byte array with each read.
+To fix the preceding problems, make these changes:
+
+Buffer the incoming data until a new line is found.
+
+Parse all the lines returned in the buffer.
+
+The line might be bigger than 1 KB (1024 bytes). The code needs to resize the input buffer until the delimiter is found to fit the complete line inside the buffer.
+
+If the buffer is resized, more buffer copies are made as longer lines appear in the input.
+To reduce wasted space, compact the buffer used for reading lines.
+Consider using buffer pooling to avoid allocating memory repeatedly.
+
+This code addresses some of these problems:
+
+C#
+async Task ProcessLinesAsync(NetworkStream stream)
+{
+    byte[] buffer = ArrayPool<byte>.Shared.Rent(1024);
+    var bytesBuffered = 0;
+    var bytesConsumed = 0;
+
+    while (true)
+    {
+        // Calculate the amount of bytes remaining in the buffer.
+        var bytesRemaining = buffer.Length - bytesBuffered;
+
+        if (bytesRemaining == 0)
+        {
+            // Double the buffer size and copy the previously buffered data into the new buffer.
+            var newBuffer = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+            Buffer.BlockCopy(buffer, 0, newBuffer, 0, buffer.Length);
+            // Return the old buffer to the pool.
+            ArrayPool<byte>.Shared.Return(buffer);
+            buffer = newBuffer;
+            bytesRemaining = buffer.Length - bytesBuffered;
+        }
+
+        var bytesRead = await stream.ReadAsync(buffer, bytesBuffered, bytesRemaining);
+        if (bytesRead == 0)
+        {
+            // EOF
+            break;
+        }
+
+        // Keep track of the amount of buffered bytes.
+        bytesBuffered += bytesRead;
+        var linePosition = -1;
+
+        do
+        {
+            // Look for a EOL in the buffered data.
+            linePosition = Array.IndexOf(buffer, (byte)'\n', bytesConsumed,
+                                         bytesBuffered - bytesConsumed);
+
+            if (linePosition >= 0)
+            {
+                // Calculate the length of the line based on the offset.
+                var lineLength = linePosition - bytesConsumed;
+
+                // Process the line.
+                ProcessLine(buffer, bytesConsumed, lineLength);
+
+                // Move the bytesConsumed to skip past the line consumed (including \n).
+                bytesConsumed += lineLength + 1;
+            }
+        }
+        while (linePosition >= 0);
+    }
+}
+The previous code is complex and doesn't address all the problems identified. High-performance networking usually means writing complex code to maximize performance. System.IO.Pipelines was designed to make writing this type of code easier.
+
+Pipe
+Use the Pipe class to create a PipeWriter/PipeReader pair. All data written into the PipeWriter is available in the PipeReader:
+
+C#
+var pipe = new Pipe();
+PipeReader reader = pipe.Reader;
+PipeWriter writer = pipe.Writer;
+Pipe basic usage
+C#
+async Task ProcessLinesAsync(Socket socket)
+{
+    var pipe = new Pipe();
+    Task writing = FillPipeAsync(socket, pipe.Writer);
+    Task reading = ReadPipeAsync(pipe.Reader);
+
+    await Task.WhenAll(reading, writing);
+}
+
+async Task FillPipeAsync(Socket socket, PipeWriter writer)
+{
+    const int minimumBufferSize = 512;
+
+    while (true)
+    {
+        // Allocate at least 512 bytes from the PipeWriter.
+        Memory<byte> memory = writer.GetMemory(minimumBufferSize);
+        try
+        {
+            int bytesRead = await socket.ReceiveAsync(memory, SocketFlags.None);
+            if (bytesRead == 0)
+            {
+                break;
+            }
+            // Tell the PipeWriter how much was read from the Socket.
+            writer.Advance(bytesRead);
+        }
+        catch (Exception ex)
+        {
+            LogError(ex);
+            break;
+        }
+
+        // Make the data available to the PipeReader.
+        FlushResult result = await writer.FlushAsync();
+
+        if (result.IsCompleted)
+        {
+            break;
+        }
+    }
+
+     // By completing PipeWriter, tell the PipeReader that there's no more data coming.
+    await writer.CompleteAsync();
+}
+
+async Task ReadPipeAsync(PipeReader reader)
+{
+    while (true)
+    {
+        ReadResult result = await reader.ReadAsync();
+        ReadOnlySequence<byte> buffer = result.Buffer;
+
+        while (TryReadLine(ref buffer, out ReadOnlySequence<byte> line))
+        {
+            // Process the line.
+            ProcessLine(line);
+        }
+
+        // Tell the PipeReader how much of the buffer has been consumed.
+        reader.AdvanceTo(buffer.Start, buffer.End);
+
+        // Stop reading if there's no more data coming.
+        if (result.IsCompleted)
+        {
+            break;
+        }
+    }
+
+    // Mark the PipeReader as complete.
+    await reader.CompleteAsync();
+}
+
+bool TryReadLine(ref ReadOnlySequence<byte> buffer, out ReadOnlySequence<byte> line)
+{
+    // Look for a EOL in the buffer.
+    SequencePosition? position = buffer.PositionOf((byte)'\n');
+
+    if (position == null)
+    {
+        line = default;
+        return false;
+    }
+
+    // Skip the line + the \n.
+    line = buffer.Slice(0, position.Value);
+    buffer = buffer.Slice(buffer.GetPosition(1, position.Value));
+    return true;
+}
+Two loops handle the reading and writing:
+
+FillPipeAsync reads from the Socket and writes to the PipeWriter.
+ReadPipeAsync reads from the PipeReader and parses incoming lines.
+No explicit buffers are allocated. All buffer management is delegated to the PipeReader and PipeWriter implementations. Delegating buffer management makes it easier for consuming code to focus solely on the business logic.
+
+In the first loop:
+
+PipeWriter.GetMemory(Int32) is called to get memory from the underlying writer.
+PipeWriter.Advance(Int32) is called to tell the PipeWriter how much data was written to the buffer.
+PipeWriter.FlushAsync is called to make the data available to the PipeReader.
+In the second loop, the PipeReader consumes the buffers written by PipeWriter. The buffers come from the socket. The call to PipeReader.ReadAsync:
+
+Returns a ReadResult that contains two important pieces of information:
+
+The data that was read in the form of ReadOnlySequence<T>.
+A boolean IsCompleted that indicates if the end of data (EOF) has been reached.
+After finding the end of line (EOL) delimiter and parsing the line:
+
+The logic processes the buffer to skip what's already processed.
+PipeReader.AdvanceTo is called to tell the PipeReader how much data has been consumed and examined.
+The reader and writer loops end by calling PipeReader.Complete and PipeWriter.Complete. Calling Complete releases the memory the underlying Pipe allocated.
+
+Backpressure and flow control
+Ideally, reading and parsing work together:
+
+The reading thread consumes data from the network and puts it in buffers.
+The parsing thread is responsible for constructing the appropriate data structures.
+Typically, parsing takes more time than just copying blocks of data from the network:
+
+The reading thread gets ahead of the parsing thread.
+The reading thread has to either slow down or allocate more memory to store the data for the parsing thread.
+For optimal performance, there's a balance between frequent pauses and allocating more memory.
+
+To solve the preceding problem, the Pipe has two settings to control the flow of data:
+
+PauseWriterThreshold: Determines how much data should be buffered before calls to FlushAsync pause.
+ResumeWriterThreshold: Determines how much data the reader has to observe before calls to PipeWriter.FlushAsync resume.
+Diagram with ResumeWriterThreshold and PauseWriterThreshold
+
+PipeWriter.FlushAsync:
+
+Returns an incomplete ValueTask<FlushResult> when the amount of data in the Pipe crosses PauseWriterThreshold.
+Completes ValueTask<FlushResult> when it becomes lower than ResumeWriterThreshold.
+Two values are used to prevent rapid cycling, which can occur if one value is used.
+
+Examples
+C#
+// The Pipe will start returning incomplete tasks from FlushAsync until
+// the reader examines at least 5 bytes.
+var options = new PipeOptions(pauseWriterThreshold: 10, resumeWriterThreshold: 5);
+var pipe = new Pipe(options);
+PipeScheduler
+Typically when using async and await, asynchronous code resumes on either a TaskScheduler or the current SynchronizationContext.
+
+When doing I/O, it's important to have fine-grained control over where the I/O is performed. This control allows taking advantage of CPU caches effectively. Efficient caching is critical for high-performance apps like web servers. PipeScheduler provides control over where asynchronous callbacks run. By default:
+
+The current SynchronizationContext is used.
+If there's no SynchronizationContext, it uses the thread pool to run callbacks.
+C#
+public static void Main(string[] args)
+{
+    var writeScheduler = new SingleThreadPipeScheduler();
+    var readScheduler = new SingleThreadPipeScheduler();
+
+    // Tell the Pipe what schedulers to use and disable the SynchronizationContext.
+    var options = new PipeOptions(readerScheduler: readScheduler,
+                                  writerScheduler: writeScheduler,
+                                  useSynchronizationContext: false);
+    var pipe = new Pipe(options);
+}
+
+// This is a sample scheduler that async callbacks on a single dedicated thread.
+public class SingleThreadPipeScheduler : PipeScheduler
+{
+    private readonly BlockingCollection<(Action<object> Action, object State)> _queue =
+     new BlockingCollection<(Action<object> Action, object State)>();
+    private readonly Thread _thread;
+
+    public SingleThreadPipeScheduler()
+    {
+        _thread = new Thread(DoWork);
+        _thread.Start();
+    }
+
+    private void DoWork()
+    {
+        foreach (var item in _queue.GetConsumingEnumerable())
+        {
+            item.Action(item.State);
+        }
+    }
+
+    public override void Schedule(Action<object?> action, object? state)
+    {
+        if (state is not null)
+        {
+            _queue.Add((action, state));
+        }
+        // else log the fact that _queue.Add was not called.
+    }
+}
+PipeScheduler.ThreadPool is the PipeScheduler implementation that queues callbacks to the thread pool. PipeScheduler.ThreadPool is the default and generally the best choice. PipeScheduler.Inline can cause unintended consequences such as deadlocks.
+
+Pipe reset
+Reusing the Pipe object is often efficient. To reset the pipe, call PipeReader Reset when both the PipeReader and PipeWriter are complete.
+
+PipeReader
+PipeReader manages memory on the caller's behalf. Always call PipeReader.AdvanceTo after calling PipeReader.ReadAsync. This lets the PipeReader know when the caller is done with the memory so that it can be tracked. The ReadOnlySequence<T> returned from PipeReader.ReadAsync is only valid until the call to PipeReader.AdvanceTo. It's illegal to use ReadOnlySequence<T> after calling PipeReader.AdvanceTo.
+
+PipeReader.AdvanceTo takes two SequencePosition arguments:
+
+The first argument determines how much memory was consumed.
+The second argument determines how much of the buffer was observed.
+Marking data as consumed means that the pipe can return the memory to the underlying buffer pool. Marking data as observed controls what the next call to PipeReader.ReadAsync does. Marking everything as observed means that the next call to PipeReader.ReadAsync won't return until there's more data written to the pipe. Any other value makes the next call to PipeReader.ReadAsync return immediately with the observed and unobserved data, but not data that has already been consumed.
+
+Read streaming data scenarios
+A couple of typical patterns emerge when reading streaming data:
+
+Given a stream of data, parse a single message.
+Given a stream of data, parse all available messages.
+These examples use the TryParseLines method for parsing messages from a ReadOnlySequence<T>. TryParseLines parses a single message and updates the input buffer to trim the parsed message from the buffer. TryParseLines isn't part of .NET; it's a user-written method used in the following sections.
+
+C#
+bool TryParseLines(ref ReadOnlySequence<byte> buffer, out Message message);
+Read a single message
+This code reads a single message from a PipeReader and returns it to the caller.
+
+C#
+async ValueTask<Message?> ReadSingleMessageAsync(PipeReader reader,
+ CancellationToken cancellationToken = default)
+{
+    while (true)
+    {
+        ReadResult result = await reader.ReadAsync(cancellationToken);
+        ReadOnlySequence<byte> buffer = result.Buffer;
+
+        // In the event that no message is parsed successfully, mark consumed
+        // as nothing and examined as the entire buffer.
+        SequencePosition consumed = buffer.Start;
+        SequencePosition examined = buffer.End;
+
+        try
+        {
+            if (TryParseLines(ref buffer, out Message message))
+            {
+                // A single message was successfully parsed so mark the start of the
+                // parsed buffer as consumed. TryParseLines trims the buffer to
+                // point to the data after the message was parsed.
+                consumed = buffer.Start;
+
+                // Examined is marked the same as consumed here, so the next call
+                // to ReadSingleMessageAsync will process the next message if there's
+                // one.
+                examined = consumed;
+
+                return message;
+            }
+
+            // There's no more data to be processed.
+            if (result.IsCompleted)
+            {
+                if (buffer.Length > 0)
+                {
+                    // The message is incomplete and there's no more data to process.
+                    throw new InvalidDataException("Incomplete message.");
+                }
+
+                break;
+            }
+        }
+        finally
+        {
+            reader.AdvanceTo(consumed, examined);
+        }
+    }
+
+    return null;
+}
+The preceding code:
+
+Parses a single message.
+Updates the consumed SequencePosition and examined SequencePosition to point to the start of the trimmed input buffer.
+The two SequencePosition arguments are updated because TryParseLines removes the parsed message from the input buffer. Generally, when parsing a single message from the buffer, the examined position should be one of the following:
+
+The end of the message.
+The end of the received buffer if no message was found.
+The single message case has the most potential for errors. Passing the wrong values to examined might result in an out of memory exception or an infinite loop. For more information, see the PipeReader common problems section in this article.
+
+ Important
+
+ReadSingleMessageAsync doesn't call PipeReader.CompleteAsync. The caller is responsible for completing the PipeReader. Calling PipeReader.CompleteAsync inside ReadSingleMessageAsync signals that no more data can be read, which prevents reading subsequent messages.
+
+Read multiple messages
+This code reads all messages from a PipeReader and calls ProcessMessageAsync on each.
+
+C#
+async Task ProcessMessagesAsync(PipeReader reader, CancellationToken cancellationToken = default)
+{
+    try
+    {
+        while (true)
+        {
+            ReadResult result = await reader.ReadAsync(cancellationToken);
+            ReadOnlySequence<byte> buffer = result.Buffer;
+
+            try
+            {
+                // Process all messages from the buffer, modifying the input buffer on each
+                // iteration.
+                while (TryParseLines(ref buffer, out Message message))
+                {
+                    await ProcessMessageAsync(message);
+                }
+
+                // There's no more data to be processed.
+                if (result.IsCompleted)
+                {
+                    if (buffer.Length > 0)
+                    {
+                        // The message is incomplete and there's no more data to process.
+                        throw new InvalidDataException("Incomplete message.");
+                    }
+                    break;
+                }
+            }
+            finally
+            {
+                // Since all messages in the buffer are being processed, you can use the
+                // remaining buffer's Start and End position to determine consumed and examined.
+                reader.AdvanceTo(buffer.Start, buffer.End);
+            }
+        }
+    }
+    finally
+    {
+        await reader.CompleteAsync();
+    }
+}
+Because ProcessMessagesAsync owns the complete message-reading loop, it calls PipeReader.CompleteAsync when it's done. Unlike the single-message case, the caller doesn't need to complete the reader. ProcessMessagesAsync takes full ownership of the PipeReader lifetime.
+
+Cancellation
+PipeReader.ReadAsync:
+
+Supports passing a CancellationToken.
+Throws an OperationCanceledException if the CancellationToken is canceled while there's a read pending.
+Supports a way to cancel the current read operation via PipeReader.CancelPendingRead, which avoids raising an exception. Calling PipeReader.CancelPendingRead causes the current or next call to PipeReader.ReadAsync to return a ReadResult with IsCanceled set to true. This is useful for halting the existing read loop in a non-destructive and non-exceptional way.
+C#
+private PipeReader reader;
+
+public MyConnection(PipeReader reader)
+{
+    this.reader = reader;
+}
+
+public void Abort()
+{
+    // Cancel the pending read so the process loop ends without an exception.
+    reader.CancelPendingRead();
+}
+
+public async Task ProcessMessagesAsync()
+{
+    try
+    {
+        while (true)
+        {
+            ReadResult result = await reader.ReadAsync();
+            ReadOnlySequence<byte> buffer = result.Buffer;
+
+            try
+            {
+                if (result.IsCanceled)
+                {
+                    // The read was canceled. You can quit without reading the existing data.
+                    break;
+                }
+
+                // Process all messages from the buffer, modifying the input buffer on each
+                // iteration.
+                while (TryParseLines(ref buffer, out Message message))
+                {
+                    await ProcessMessageAsync(message);
+                }
+
+                // There's no more data to be processed.
+                if (result.IsCompleted)
+                {
+                    break;
+                }
+            }
+            finally
+            {
+                // Since all messages in the buffer are being processed, you can use the
+                // remaining buffer's Start and End position to determine consumed and examined.
+                reader.AdvanceTo(buffer.Start, buffer.End);
+            }
+        }
+    }
+    finally
+    {
+        await reader.CompleteAsync();
+    }
+}
+PipeReader common problems
+Passing the wrong values to consumed or examined might result in reading already read data.
+
+Passing buffer.End as examined might result in:
+
+Stalled data
+An eventual out-of-memory (OOM) exception if data isn't consumed. For example, PipeReader.AdvanceTo(position, buffer.End) when processing a single message at a time from the buffer.
+Passing the wrong values to consumed or examined might result in an infinite loop. For example, PipeReader.AdvanceTo(buffer.Start) if buffer.Start hasn't changed causes the next call to PipeReader.ReadAsync to return immediately before new data arrives.
+
+Passing the wrong values to consumed or examined might result in infinite buffering (eventual OOM).
+
+Using ReadOnlySequence<T> after calling PipeReader.AdvanceTo might result in memory corruption (use after free).
+
+Failing to call Complete/CompleteAsync might result in a memory leak.
+
+Checking ReadResult.IsCompleted and exiting the reading logic before processing the buffer results in data loss. The loop exit condition should be based on ReadResult.Buffer.IsEmpty and ReadResult.IsCompleted. Doing this incorrectly could result in an infinite loop.
+
+Problematic code
+❌ Data loss
+
+The ReadResult can return the final segment of data when IsCompleted is set to true. Not reading that data before exiting the read loop results in data loss.
+
+ Warning
+
+Do NOT use the following code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The following sample is provided to explain PipeReader common problems.
+
+C#
+Environment.FailFast("This code is terrible, don't use it!");
+while (true)
+{
+    ReadResult result = await reader.ReadAsync(cancellationToken);
+    ReadOnlySequence<byte> dataLossBuffer = result.Buffer;
+
+    if (result.IsCompleted)
+        break;
+
+    Process(ref dataLossBuffer, out Message message);
+
+    reader.AdvanceTo(dataLossBuffer.Start, dataLossBuffer.End);
+}
+ Warning
+
+Do NOT use the preceding code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The preceding sample is provided to explain PipeReader common problems.
+
+❌ Infinite loop
+
+The following logic might result in an infinite loop if the Result.IsCompleted is true but there's never a complete message in the buffer.
+
+ Warning
+
+Do NOT use the following code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The following sample is provided to explain PipeReader common problems.
+
+C#
+Environment.FailFast("This code is terrible, don't use it!");
+while (true)
+{
+    ReadResult result = await reader.ReadAsync(cancellationToken);
+    ReadOnlySequence<byte> infiniteLoopBuffer = result.Buffer;
+    if (result.IsCompleted && infiniteLoopBuffer.IsEmpty)
+        break;
+
+    Process(ref infiniteLoopBuffer, out Message message);
+
+    reader.AdvanceTo(infiniteLoopBuffer.Start, infiniteLoopBuffer.End);
+}
+ Warning
+
+Do NOT use the preceding code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The preceding sample is provided to explain PipeReader common problems.
+
+Here's another piece of code with the same problem. It's checking for a non-empty buffer before checking ReadResult.IsCompleted. Because it's in an else if, it loops forever if there's never a complete message in the buffer.
+
+ Warning
+
+Do NOT use the following code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The following sample is provided to explain PipeReader common problems.
+
+C#
+Environment.FailFast("This code is terrible, don't use it!");
+while (true)
+{
+    ReadResult result = await reader.ReadAsync(cancellationToken);
+    ReadOnlySequence<byte> infiniteLoopBuffer = result.Buffer;
+
+    if (!infiniteLoopBuffer.IsEmpty)
+        Process(ref infiniteLoopBuffer, out Message message);
+
+    else if (result.IsCompleted)
+        break;
+
+    reader.AdvanceTo(infiniteLoopBuffer.Start, infiniteLoopBuffer.End);
+}
+ Warning
+
+Do NOT use the preceding code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The preceding sample is provided to explain PipeReader common problems.
+
+❌ Unresponsive application
+
+Unconditionally calling PipeReader.AdvanceTo with buffer.End in the examined position might result in the application becoming unresponsive when parsing a single message. The next call to PipeReader.AdvanceTo won't return until:
+
+There's more data written to the pipe.
+And the new data wasn't previously examined.
+ Warning
+
+Do NOT use the following code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The following sample is provided to explain PipeReader common problems.
+
+C#
+Environment.FailFast("This code is terrible, don't use it!");
+while (true)
+{
+    ReadResult result = await reader.ReadAsync(cancellationToken);
+    ReadOnlySequence<byte> hangBuffer = result.Buffer;
+
+    Process(ref hangBuffer, out Message message);
+
+    if (result.IsCompleted)
+        break;
+
+    reader.AdvanceTo(hangBuffer.Start, hangBuffer.End);
+
+    if (message != null)
+        return message;
+}
+ Warning
+
+Do NOT use the preceding code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The preceding sample is provided to explain PipeReader common problems.
+
+❌ Out of Memory (OOM)
+
+With the following conditions, this code keeps buffering until an OutOfMemoryException occurs:
+
+There's no maximum message size.
+The data returned from the PipeReader doesn't make a complete message. For example, the other side is writing a large message (for example, a 4-GB message).
+ Warning
+
+Do NOT use the following code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The following sample is provided to explain PipeReader common problems.
+
+C#
+Environment.FailFast("This code is terrible, don't use it!");
+while (true)
+{
+    ReadResult result = await reader.ReadAsync(cancellationToken);
+    ReadOnlySequence<byte> thisCouldOutOfMemory = result.Buffer;
+
+    Process(ref thisCouldOutOfMemory, out Message message);
+
+    if (result.IsCompleted)
+        break;
+
+    reader.AdvanceTo(thisCouldOutOfMemory.Start, thisCouldOutOfMemory.End);
+
+    if (message != null)
+        return message;
+}
+ Warning
+
+Do NOT use the preceding code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The preceding sample is provided to explain PipeReader common problems.
+
+❌ Memory Corruption
+
+When writing helpers that read the buffer, copy any returned payload before calling Advance. The following example returns memory that the Pipe has discarded and might reuse it for the next operation (read/write).
+
+ Warning
+
+Do NOT use the following code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The following sample is provided to explain PipeReader common problems.
+
+C#
+public class Message
+{
+    public ReadOnlySequence<byte> CorruptedPayload { get; set; }
+}
+C#
+    Environment.FailFast("This code is terrible, don't use it!");
+    Message message = null;
+
+    while (true)
+    {
+        ReadResult result = await reader.ReadAsync(cancellationToken);
+        ReadOnlySequence<byte> buffer = result.Buffer;
+
+        ReadHeader(ref buffer, out int length);
+
+        if (length <= buffer.Length)
+        {
+            message = new Message
+            {
+                // Slice the payload from the existing buffer
+                CorruptedPayload = buffer.Slice(0, length)
+            };
+
+            buffer = buffer.Slice(length);
+        }
+
+        if (result.IsCompleted)
+            break;
+
+        reader.AdvanceTo(buffer.Start, buffer.End);
+
+        if (message != null)
+        {
+            // This code is broken since reader.AdvanceTo() was called with a position *after* the buffer
+            // was captured.
+            break;
+        }
+    }
+
+    return message;
+}
+ Warning
+
+Do NOT use the preceding code. Using this sample will result in data loss, hangs, security issues and should NOT be copied. The preceding sample is provided to explain PipeReader common problems.
+
+PipeWriter
+The PipeWriter manages buffers for writing on the caller's behalf. PipeWriter implements IBufferWriter<byte>. IBufferWriter<byte> provides access to buffers to perform writes without extra buffer copies.
+
+C#
+async Task WriteHelloAsync(PipeWriter writer, CancellationToken cancellationToken = default)
+{
+    // Request at least 5 bytes from the PipeWriter.
+    Memory<byte> memory = writer.GetMemory(5);
+
+    // Write directly into the buffer.
+    int written = Encoding.ASCII.GetBytes("Hello".AsSpan(), memory.Span);
+
+    // Tell the writer how many bytes were written.
+    writer.Advance(written);
+
+    await writer.FlushAsync(cancellationToken);
+}
+The previous code:
+
+Requests a buffer of at least 5 bytes from the PipeWriter using GetMemory.
+Writes bytes for the ASCII string "Hello" to the returned Memory<byte>.
+Calls Advance to indicate how many bytes were written to the buffer.
+Flushes the PipeWriter, which sends the bytes to the underlying device.
+The previous method of writing uses the buffers provided by the PipeWriter. It also could use PipeWriter.WriteAsync, which:
+
+Copies the existing buffer to the PipeWriter.
+Calls GetSpan, Advance as appropriate, and calls FlushAsync.
+C#
+async Task WriteHelloAsync(PipeWriter writer, CancellationToken cancellationToken = default)
+{
+    byte[] helloBytes = Encoding.ASCII.GetBytes("Hello");
+
+    // Write helloBytes to the writer, there's no need to call Advance here
+    // (Write does that).
+    await writer.WriteAsync(helloBytes, cancellationToken);
+}
+Cancellation
+FlushAsync supports passing a CancellationToken. Passing a CancellationToken results in an OperationCanceledException if the token is canceled while there's a flush pending. PipeWriter.FlushAsync supports a way to cancel the current flush operation via PipeWriter.CancelPendingFlush without raising an exception. Calling PipeWriter.CancelPendingFlush causes the current or next call to PipeWriter.FlushAsync or PipeWriter.WriteAsync to return a FlushResult with IsCanceled set to true. This is useful for halting the yielding flush in a non-destructive and non-exceptional way.
+
+PipeWriter common problems
+GetSpan and GetMemory return a buffer with at least the requested amount of memory. Don't assume exact buffer sizes.
+Successive calls aren't guaranteed to return the same buffer or the same-sized buffer.
+A new buffer must be requested after calling Advance to continue writing more data. The previously acquired buffer can't be written to.
+Calling GetMemory or GetSpan while there's an incomplete call to FlushAsync isn't safe.
+Calling Complete or CompleteAsync while there's unflushed data might result in memory corruption.
+Tips for PipeReader and PipeWriter
+Use these tips to successfully use the System.IO.Pipelines classes:
+
+Always complete the PipeReader and PipeWriter, including an exception where applicable.
+Always call PipeReader.AdvanceTo after calling PipeReader.ReadAsync.
+Periodically await PipeWriter.FlushAsync while writing, and always check FlushResult.IsCompleted. Abort writing if IsCompleted is true, as that indicates the reader is completed and no longer cares about what is written.
+Call PipeWriter.FlushAsync after writing something that you want the PipeReader to have access to.
+Don't call FlushAsync if the reader can't start until FlushAsync finishes, as that might cause a deadlock.
+Ensure that only one context "owns" a PipeReader or PipeWriter or accesses them. These types aren't thread-safe.
+Never access a ReadResult.Buffer after calling PipeReader.AdvanceTo or completing the PipeReader.
+IDuplexPipe
+IDuplexPipe is a contract for types that support both reading and writing. For example, a network connection is represented by an IDuplexPipe.
+
+Unlike Pipe, which contains a PipeReader and a PipeWriter, IDuplexPipe represents a single side of a full duplex connection. What you write to the PipeWriter won't be read from the PipeReader.
+
+Streams
+When reading or writing stream data, you typically read data using a de-serializer and write data using a serializer. Most of these read and write stream APIs have a Stream parameter. To make it easier to integrate with these existing APIs, PipeReader and PipeWriter expose an AsStream method. AsStream returns a Stream implementation around the PipeReader or PipeWriter.
+
+Stream example
+Create PipeReader and PipeWriter instances using the static Create methods given a Stream object and optional corresponding creation options.
+
+The StreamPipeReaderOptions allow for control over the creation of the PipeReader instance with the following parameters:
+
+StreamPipeReaderOptions.BufferSize is the minimum buffer size in bytes used when renting memory from the pool, and defaults to 4096.
+StreamPipeReaderOptions.LeaveOpen flag determines whether or not the underlying stream is left open after the PipeReader completes, and defaults to false.
+StreamPipeReaderOptions.MinimumReadSize represents the threshold of remaining bytes in the buffer before a new buffer is allocated, and defaults to 1024.
+StreamPipeReaderOptions.Pool is the MemoryPool<byte> used when allocating memory, and defaults to null.
+The StreamPipeWriterOptions allow for control over the creation of the PipeWriter instance with the following parameters:
+
+StreamPipeWriterOptions.LeaveOpen flag determines whether or not the underlying stream is left open after the PipeWriter completes, and defaults to false.
+StreamPipeWriterOptions.MinimumBufferSize represents the minimum buffer size to use when renting memory from the Pool, and defaults to 4096.
+StreamPipeWriterOptions.Pool is the MemoryPool<byte> used when allocating memory, and defaults to null.
+ Important
+
+When creating PipeReader and PipeWriter instances using the Create methods, consider the Stream object lifetime. If you need access to the stream after the reader or writer is done with it, set the LeaveOpen flag to true on the creation options. Otherwise, the stream is closed.
+
+This code demonstrates creating PipeReader and PipeWriter instances using the Create methods from a stream.
+
+C#
+using System.Buffers;
+using System.IO.Pipelines;
+using System.Text;
+
+class Program
+{
+    static async Task Main()
+    {
+        using var stream = File.OpenRead("lorem-ipsum.txt");
+
+        var reader = PipeReader.Create(stream);
+        var writer = PipeWriter.Create(
+            Console.OpenStandardOutput(), 
+            new StreamPipeWriterOptions(leaveOpen: true));
+
+        WriteUserCancellationPrompt();
+
+        var processMessagesTask = ProcessMessagesAsync(reader, writer);
+        var userCanceled = false;
+        var cancelProcessingTask = Task.Run(() =>
+        {
+            while (char.ToUpperInvariant(Console.ReadKey().KeyChar) != 'C')
+            {
+                WriteUserCancellationPrompt();
+            }
+
+            userCanceled = true;
+
+            // No exceptions thrown
+            reader.CancelPendingRead();
+            writer.CancelPendingFlush();
+        });
+
+        await Task.WhenAny(cancelProcessingTask, processMessagesTask);
+
+        Console.WriteLine(
+            $"\n\nProcessing {(userCanceled ? "cancelled" : "completed")}.\n");
+    }
+
+    static void WriteUserCancellationPrompt() =>
+        Console.WriteLine("Press 'C' to cancel processing...\n");
+
+    static async Task ProcessMessagesAsync(
+        PipeReader reader,
+        PipeWriter writer)
+    {
+        try
+        {
+            while (true)
+            {
+                ReadResult readResult = await reader.ReadAsync();
+                ReadOnlySequence<byte> buffer = readResult.Buffer;
+
+                try
+                {
+                    if (readResult.IsCanceled)
+                    {
+                        break;
+                    }
+
+                    if (TryParseLines(ref buffer, out string message))
+                    {
+                        FlushResult flushResult =
+                            await WriteMessagesAsync(writer, message);
+
+                        if (flushResult.IsCanceled || flushResult.IsCompleted)
+                        {
+                            break;
+                        }
+                    }
+
+                    if (readResult.IsCompleted)
+                    {
+                        if (!buffer.IsEmpty)
+                        {
+                            throw new InvalidDataException("Incomplete message.");
+                        }
+                        break;
+                    }
+                }
+                finally
+                {
+                    reader.AdvanceTo(buffer.Start, buffer.End);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+        }
+        finally
+        {
+            await reader.CompleteAsync();
+            await writer.CompleteAsync();
+        }
+    }
+
+    static bool TryParseLines(
+        ref ReadOnlySequence<byte> buffer,
+        out string message)
+    {
+        SequencePosition? position;
+        StringBuilder outputMessage = new();
+
+        while(true)
+        {
+            position = buffer.PositionOf((byte)'\n');
+
+            if (!position.HasValue)
+                break;
+
+            outputMessage.Append(Encoding.ASCII.GetString(buffer.Slice(buffer.Start, position.Value)))
+                        .AppendLine();
+
+            buffer = buffer.Slice(buffer.GetPosition(1, position.Value));
+        };
+
+        message = outputMessage.ToString();
+        return message.Length != 0;
+    }
+
+    static ValueTask<FlushResult> WriteMessagesAsync(
+        PipeWriter writer,
+        string message) =>
+        writer.WriteAsync(Encoding.ASCII.GetBytes(message));
+}
+The application uses a StreamReader to read the lorem-ipsum.txt file as a stream, and it must end with a blank line. The FileStream is passed to PipeReader.Create, which instantiates a PipeReader object. The console application then passes its standard output stream to PipeWriter.Create using Console.OpenStandardOutput(). The example supports cancellation.
+
+ Note: The author created this article with assistance from AI. Learn more
+
+
+ Memory-mapped files
+
+Summarize this article for me
+A memory-mapped file contains the contents of a file in virtual memory. This mapping between a file and memory space enables an application, including multiple processes, to modify the file by reading and writing directly to the memory. You can use managed code to access memory-mapped files in the same way that native Windows functions access memory-mapped files, as described in Managing Memory-Mapped Files.
+
+There are two types of memory-mapped files:
+
+Persisted memory-mapped files
+
+Persisted files are memory-mapped files that are associated with a source file on a disk. When the last process has finished working with the file, the data is saved to the source file on the disk. These memory-mapped files are suitable for working with extremely large source files.
+
+Non-persisted memory-mapped files
+
+Non-persisted files are memory-mapped files that are not associated with a file on a disk. When the last process has finished working with the file, the data is lost and the file is reclaimed by garbage collection. These files are suitable for creating shared memory for inter-process communications (IPC).
+
+Processes, Views, and Managing Memory
+Memory-mapped files can be shared across multiple processes. Processes can map to the same memory-mapped file by using a common name that is assigned by the process that created the file.
+
+To work with a memory-mapped file, you must create a view of the entire memory-mapped file or a part of it. You can also create multiple views to the same part of the memory-mapped file, thereby creating concurrent memory. For two views to remain concurrent, they have to be created from the same memory-mapped file.
+
+Multiple views may also be necessary if the file is greater than the size of the application's logical memory space available for memory mapping (2 GB on a 32-bit computer).
+
+There are two types of views: stream access view and random access view. Use stream access views for sequential access to a file; this is recommended for non-persisted files and IPC. Random access views are preferred for working with persisted files.
+
+Memory-mapped files are accessed through the operating system's memory manager, so the file is automatically partitioned into a number of pages and accessed as needed. You do not have to handle the memory management yourself.
+
+The following illustration shows how multiple processes can have multiple and overlapping views to the same memory-mapped file at the same time.
+
+The following image shows multiple and overlapped views to a memory-mapped file:
+
+Screenshot that shows views to a memory-mapped file.
+
+Programming with Memory-Mapped Files
+The following table provides a guide for using memory-mapped file objects and their members.
+
+Task	Methods or properties to use
+To obtain a MemoryMappedFile object that represents a persisted memory-mapped file from a file on disk.	MemoryMappedFile.CreateFromFile method.
+To obtain a MemoryMappedFile object that represents a non-persisted memory-mapped file (not associated with a file on disk).	MemoryMappedFile.CreateNew method.
+
+- or -
+
+MemoryMappedFile.CreateOrOpen method.
+To obtain a MemoryMappedFile object of an existing memory-mapped file (either persisted or non-persisted).	MemoryMappedFile.OpenExisting method.
+To obtain a UnmanagedMemoryStream object for a sequentially accessed view to the memory-mapped file.	MemoryMappedFile.CreateViewStream method.
+To obtain a UnmanagedMemoryAccessor object for a random access view to a memory-mapped file.	MemoryMappedFile.CreateViewAccessor method.
+To obtain a SafeMemoryMappedViewHandle object to use with unmanaged code.	MemoryMappedFile.SafeMemoryMappedFileHandle property.
+
+- or -
+
+MemoryMappedViewAccessor.SafeMemoryMappedViewHandle property.
+
+- or -
+
+MemoryMappedViewStream.SafeMemoryMappedViewHandle property.
+To delay allocating memory until a view is created (non-persisted files only).
+
+(To determine the current system page size, use the Environment.SystemPageSize property.)	CreateNew method with the MemoryMappedFileOptions.DelayAllocatePages value.
+
+- or -
+
+CreateOrOpen methods that have a MemoryMappedFileOptions enumeration as a parameter.
+Security
+You can apply access rights when you create a memory-mapped file, by using the following methods that take a MemoryMappedFileAccess enumeration as a parameter:
+
+MemoryMappedFile.CreateFromFile
+
+MemoryMappedFile.CreateNew
+
+MemoryMappedFile.CreateOrOpen
+
+You can specify access rights for opening an existing memory-mapped file by using the OpenExisting methods that take an MemoryMappedFileRights as a parameter.
+
+In addition, you can include a MemoryMappedFileSecurity object that contains predefined access rules.
+
+To apply new or changed access rules to a memory-mapped file, use the SetAccessControl method. To retrieve access or audit rules from an existing file, use the GetAccessControl method.
+
+Examples
+Persisted Memory-Mapped Files
+The CreateFromFile methods create a memory-mapped file from an existing file on disk.
+
+The following example creates a memory-mapped view of a part of an extremely large file and manipulates a portion of it.
+
+C#
+using System;
+using System.IO;
+using System.IO.MemoryMappedFiles;
+using System.Runtime.InteropServices;
+
+class Program
+{
+    static void Main(string[] args)
+    {
+        long offset = 0x10000000; // 256 megabytes
+        long length = 0x20000000; // 512 megabytes
+
+        // Create the memory-mapped file.
+        using (var mmf = MemoryMappedFile.CreateFromFile(@"c:\ExtremelyLargeImage.data", FileMode.Open,"ImgA"))
+        {
+            // Create a random access view, from the 256th megabyte (the offset)
+            // to the 768th megabyte (the offset plus length).
+            using (var accessor = mmf.CreateViewAccessor(offset, length))
+            {
+                int colorSize = Marshal.SizeOf(typeof(MyColor));
+                MyColor color;
+
+                // Make changes to the view.
+                for (long i = 0; i < length; i += colorSize)
+                {
+                    accessor.Read(i, out color);
+                    color.Brighten(10);
+                    accessor.Write(i, ref color);
+                }
+            }
+        }
+    }
+}
+
+public struct MyColor
+{
+    public short Red;
+    public short Green;
+    public short Blue;
+    public short Alpha;
+
+    // Make the view brighter.
+    public void Brighten(short value)
+    {
+        Red = (short)Math.Min(short.MaxValue, (int)Red + value);
+        Green = (short)Math.Min(short.MaxValue, (int)Green + value);
+        Blue = (short)Math.Min(short.MaxValue, (int)Blue + value);
+        Alpha = (short)Math.Min(short.MaxValue, (int)Alpha + value);
+    }
+}
+The following example opens the same memory-mapped file for another process.
+
+C#
+using System;
+using System.IO.MemoryMappedFiles;
+using System.Runtime.InteropServices;
+
+class Program
+{
+    static void Main(string[] args)
+    {
+        // Assumes another process has created the memory-mapped file.
+        using (var mmf = MemoryMappedFile.OpenExisting("ImgA"))
+        {
+            using (var accessor = mmf.CreateViewAccessor(4000000, 2000000))
+            {
+                int colorSize = Marshal.SizeOf(typeof(MyColor));
+                MyColor color;
+
+                // Make changes to the view.
+                for (long i = 0; i < 1500000; i += colorSize)
+                {
+                    accessor.Read(i, out color);
+                    color.Brighten(20);
+                    accessor.Write(i, ref color);
+                }
+            }
+        }
+    }
+}
+
+public struct MyColor
+{
+    public short Red;
+    public short Green;
+    public short Blue;
+    public short Alpha;
+
+    // Make the view brigher.
+    public void Brighten(short value)
+    {
+        Red = (short)Math.Min(short.MaxValue, (int)Red + value);
+        Green = (short)Math.Min(short.MaxValue, (int)Green + value);
+        Blue = (short)Math.Min(short.MaxValue, (int)Blue + value);
+        Alpha = (short)Math.Min(short.MaxValue, (int)Alpha + value);
+    }
+}
+Non-Persisted Memory-Mapped Files
+The CreateNew and CreateOrOpen methods create a memory-mapped file that is not mapped to an existing file on disk.
+
+The following example consists of three separate processes (console applications) that write Boolean values to a memory-mapped file. The following sequence of actions occur:
+
+Process A creates the memory-mapped file and writes a value to it.
+
+Process B opens the memory-mapped file and writes a value to it.
+
+Process C opens the memory-mapped file and writes a value to it.
+
+Process A reads and displays the values from the memory-mapped file.
+
+After Process A is finished with the memory-mapped file, the file is immediately reclaimed by garbage collection.
+
+To run this example, do the following:
+
+Compile the applications and open three Command Prompt windows.
+
+In the first Command Prompt window, run Process A.
+
+In the second Command Prompt window, run Process B.
+
+Return to Process A and press ENTER.
+
+In the third Command Prompt window, run Process C.
+
+Return to Process A and press ENTER.
+
+The output of Process A is as follows:
+
+Console
+Start Process B and press ENTER to continue.
+Start Process C and press ENTER to continue.
+Process A says: True
+Process B says: False
+Process C says: True
+Process A
+
+C#
+using System;
+using System.IO;
+using System.IO.MemoryMappedFiles;
+using System.Threading;
+
+class Program
+{
+    // Process A:
+    static void Main(string[] args)
+    {
+        using (MemoryMappedFile mmf = MemoryMappedFile.CreateNew("testmap", 10000))
+        {
+            bool mutexCreated;
+            Mutex mutex = new Mutex(true, "testmapmutex", out mutexCreated);
+            using (MemoryMappedViewStream stream = mmf.CreateViewStream())
+            {
+                BinaryWriter writer = new BinaryWriter(stream);
+                writer.Write(1);
+            }
+            mutex.ReleaseMutex();
+
+            Console.WriteLine("Start Process B and press ENTER to continue.");
+            Console.ReadLine();
+
+            Console.WriteLine("Start Process C and press ENTER to continue.");
+            Console.ReadLine();
+
+            mutex.WaitOne();
+            using (MemoryMappedViewStream stream = mmf.CreateViewStream())
+            {
+                BinaryReader reader = new BinaryReader(stream);
+                Console.WriteLine($"Process A says: {reader.ReadBoolean()}");
+                Console.WriteLine($"Process B says: {reader.ReadBoolean()}");
+                Console.WriteLine($"Process C says: {reader.ReadBoolean()}");
+            }
+            mutex.ReleaseMutex();
+        }
+    }
+}
+Process B
+
+C#
+using System;
+using System.IO;
+using System.IO.MemoryMappedFiles;
+using System.Threading;
+
+class Program
+{
+    // Process B:
+    static void Main(string[] args)
+    {
+        try
+        {
+            using (MemoryMappedFile mmf = MemoryMappedFile.OpenExisting("testmap"))
+            {
+
+                Mutex mutex = Mutex.OpenExisting("testmapmutex");
+                mutex.WaitOne();
+
+                using (MemoryMappedViewStream stream = mmf.CreateViewStream(1, 0))
+                {
+                    BinaryWriter writer = new BinaryWriter(stream);
+                    writer.Write(0);
+                }
+                mutex.ReleaseMutex();
+            }
+        }
+        catch (FileNotFoundException)
+        {
+            Console.WriteLine("Memory-mapped file does not exist. Run Process A first.");
+        }
+    }
+}
+Process C
+
+C#
+using System;
+using System.IO;
+using System.IO.MemoryMappedFiles;
+using System.Threading;
+
+class Program
+{
+    // Process C:
+    static void Main(string[] args)
+    {
+        try
+        {
+            using (MemoryMappedFile mmf = MemoryMappedFile.OpenExisting("testmap"))
+            {
+
+                Mutex mutex = Mutex.OpenExisting("testmapmutex");
+                mutex.WaitOne();
+
+                using (MemoryMappedViewStream stream = mmf.CreateViewStream(2, 0))
+                {
+                    BinaryWriter writer = new BinaryWriter(stream);
+                    writer.Write(1);
+                }
+                mutex.ReleaseMutex();
+            }
+        }
+        catch (FileNotFoundException)
+        {
+            Console.WriteLine("Memory-mapped file does not exist. Run Process A first, then B.");
+        }
+    }
+}

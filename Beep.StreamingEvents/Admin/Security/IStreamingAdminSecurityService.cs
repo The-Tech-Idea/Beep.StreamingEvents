@@ -5,6 +5,12 @@ using TheTechIdea.Beep.StreamandEvents.Admin;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin.Security;
 
+/// <summary>
+/// Admin service for security configuration — manages auth config, user role assignments,
+/// API key lifecycle, and audit log queries.
+/// Delegates persistence to <see cref="IAuthConfigStore"/>, <see cref="IUserStore"/>,
+/// <see cref="IApiKeyStore"/>, and <see cref="IAuditLogStore"/>.
+/// </summary>
 public interface IStreamingAdminSecurityService
 {
     Task<OperationResult<AuthConfigDto>> GetAuthConfigAsync(CancellationToken ct = default);

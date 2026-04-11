@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin;
 
@@ -20,6 +21,12 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<IReadOnlyList<AlertRuleDto>>> GetAlertRulesAsync(
         CancellationToken ct = default)
     {
+        if (_alertAdministrationFacade != null)
+        {
+            var result = await _alertAdministrationFacade.GetRulesAsync(ct).ConfigureAwait(false);
+            return MapAlertResult(result);
+        }
+
         if (_alertManager == null)
             return OperationResult<IReadOnlyList<AlertRuleDto>>.Fail("AlertManager not configured", 501);
 
@@ -30,6 +37,21 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<AlertRuleDto>> CreateAlertRuleAsync(
         AlertRuleCreateViewModel vm, CancellationToken ct = default)
     {
+        if (_alertAdministrationFacade != null)
+        {
+            var result = await _alertAdministrationFacade.CreateRuleAsync(
+                new CreateAlertRuleRequest(
+                    vm.Name,
+                    vm.Metric,
+                    vm.Operator,
+                    vm.Threshold,
+                    vm.Duration,
+                    vm.Severity),
+                ct).ConfigureAwait(false);
+
+            return MapAlertResult(result);
+        }
+
         if (_alertManager == null)
             return OperationResult<AlertRuleDto>.Fail("AlertManager not configured", 501);
 
@@ -53,6 +75,12 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<AlertRuleDto>> ToggleAlertMuteAsync(
         string ruleId, CancellationToken ct = default)
     {
+        if (_alertAdministrationFacade != null)
+        {
+            var result = await _alertAdministrationFacade.ToggleMuteAsync(ruleId, ct).ConfigureAwait(false);
+            return MapAlertResult(result);
+        }
+
         if (_alertManager == null)
             return OperationResult<AlertRuleDto>.Fail("AlertManager not configured", 501);
 
@@ -61,5 +89,38 @@ public sealed partial class StreamingAdminService
             return OperationResult<AlertRuleDto>.NotFound($"Alert rule '{ruleId}' not found");
 
         return OperationResult<AlertRuleDto>.Ok(toggled);
+    }
+
+    private static OperationResult<T> MapAlertResult<T>(OperatorActionResult<T> result)
+    {
+        if (result.IsSuccess)
+            return OperationResult<T>.Ok(result.Value!);
+
+        var statusCode = result.ErrorCategory switch
+        {
+            OperatorErrorCategory.Validation => 400,
+            OperatorErrorCategory.NotFound => 404,
+            OperatorErrorCategory.Conflict => 409,
+            OperatorErrorCategory.Unsupported => 501,
+            OperatorErrorCategory.Cancelled => 400,
+            _ => 500,
+        };
+
+        return OperationResult<T>.Fail(BuildAlertErrorMessage(result), statusCode);
+    }
+
+    private static string BuildAlertErrorMessage<T>(OperatorActionResult<T> result)
+    {
+        if (!string.IsNullOrWhiteSpace(result.Detail))
+            return result.Detail;
+
+        if (result.ValidationIssues.Count > 0)
+        {
+            return string.Join(
+                "; ",
+                result.ValidationIssues.Select(issue => $"{issue.Field}: {issue.Message}"));
+        }
+
+        return result.Summary;
     }
 }

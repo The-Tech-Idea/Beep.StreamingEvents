@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
 namespace TheTechIdea.Beep.StreamandEvents.Config;
 
@@ -45,6 +46,14 @@ public sealed class WizardState
     public bool InitStorage { get; set; } = true;
 
     // ── Output path ───────────────────────────────────────────────────────────
-    public string ConfigOutputPath { get; set; } = "./beep-node.json";
+    public string ConfigOutputPath { get; set; } = BeepStreamConfigFile.GetUserNodeConfigPath();
+
+    // ── Guided mode ───────────────────────────────────────────────────────────
+    public bool GuidedMode { get; set; } = false;
+    public bool ShowAdvancedOptions { get; set; } = false;
+    public string? GuidedProfileId { get; set; }
+    public string? GuidedProfileName { get; set; }
+    public string? GuidedProfileSummary { get; set; }
+    public List<NodeRuntimeStarterSettingExplanation> GuidedProfileExplanations { get; set; } = new();
 }
 

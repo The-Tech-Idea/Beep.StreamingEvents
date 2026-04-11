@@ -33,10 +33,7 @@ public sealed class StreamEngineHealthContributor : IHealthContributor
     {
         try
         {
-            var topicNames = _storage != null
-                ? await _storage.ListTopicsAsync(ct).ConfigureAwait(false)
-                : (IReadOnlyList<string>)Array.Empty<string>();
-            var topicCount = topicNames.Count;
+            var topicSummary = await GetTopicSummaryAsync(ct).ConfigureAwait(false);
 
             if (_watchdog != null)
             {
@@ -54,7 +51,7 @@ public sealed class StreamEngineHealthContributor : IHealthContributor
                             ? HealthStatus.Warning
                             : HealthStatus.Healthy;
 
-                    var detail = $"{topicCount} topic{(topicCount == 1 ? "" : "s")}, "
+                    var detail = $"watchdog runtime view, {topicSummary}, "
                                + $"{runningNodes}/{snapshots.Count} nodes running";
 
                     if (suspectNodes > 0)
@@ -65,26 +62,65 @@ public sealed class StreamEngineHealthContributor : IHealthContributor
 
                     return new HealthCheckResult(status, detail);
                 }
+
+                if (_cluster == null)
+                    return new HealthCheckResult(
+                        HealthStatus.Warning,
+                        $"local runtime only, {topicSummary}; watchdog configured but no snapshots reported yet");
             }
 
             if (_cluster == null)
-                return new HealthCheckResult(HealthStatus.Warning, "Cluster health sources not configured");
+                return new HealthCheckResult(HealthStatus.Warning, $"local runtime only, {topicSummary}; cluster liveness not configured");
 
             var health = _cluster.GetHealth();
-            var projectionStatus = health.FaultedNodes > 0 ? HealthStatus.Unhealthy : HealthStatus.Healthy;
-            var projectionDetail = $"{topicCount} topic{(topicCount == 1 ? "" : "s")}, "
+            var projectionStatus = MapClusterProjectionStatus(health);
+            var projectionDetail = $"cluster projection fallback, {topicSummary}, "
                                  + $"{health.HealthyNodes}/{health.TotalNodes} nodes healthy";
 
             if (health.FaultedNodes > 0)
                 projectionDetail += $", {health.FaultedNodes} faulted";
 
-            projectionDetail += " (cluster projection fallback)";
+            if (_watchdog != null)
+                projectionDetail += ", watchdog snapshots unavailable";
+
+            if (health.Status != ClusterStatus.Running)
+                projectionDetail += $", cluster status={health.Status}";
 
             return new HealthCheckResult(projectionStatus, projectionDetail);
         }
         catch (Exception ex)
         {
-            return new HealthCheckResult(HealthStatus.Unhealthy, ex.Message);
+            return new HealthCheckResult(HealthStatus.Unhealthy, $"stream engine health error: {ex.Message}");
         }
+    }
+
+    private async Task<string> GetTopicSummaryAsync(CancellationToken ct)
+    {
+        if (_storage == null)
+            return "topic count unavailable";
+
+        try
+        {
+            var topicNames = await _storage.ListTopicsAsync(ct).ConfigureAwait(false);
+            return $"{topicNames.Count} topic{(topicNames.Count == 1 ? string.Empty : "s")}";
+        }
+        catch
+        {
+            return "topic count unavailable";
+        }
+    }
+
+    private static HealthStatus MapClusterProjectionStatus(ClusterHealthSnapshot health)
+    {
+        if (health.FaultedNodes > 0)
+            return HealthStatus.Unhealthy;
+
+        return health.Status switch
+        {
+            ClusterStatus.Running when health.TotalNodes > 0 => HealthStatus.Healthy,
+            ClusterStatus.Initializing or ClusterStatus.Degraded or ClusterStatus.Rebalancing or ClusterStatus.ShuttingDown => HealthStatus.Warning,
+            ClusterStatus.Offline or ClusterStatus.Stopped or ClusterStatus.Error => HealthStatus.Unhealthy,
+            _ => HealthStatus.Warning
+        };
     }
 }

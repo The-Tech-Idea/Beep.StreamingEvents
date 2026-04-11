@@ -109,8 +109,8 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             {
                 Subject = "user-42",
                 Issuer = "https://login.example.com",
-                Roles = { "admin", "publisher" },
-                Scopes = { "stream:read", "stream:write" },
+                Roles = new[] { "admin", "publisher" },
+                Scopes = new[] { "stream:read", "stream:write" },
                 TenantId = "tenant-acme"
             };
             Console.WriteLine($"  Subject:   {identity.Subject}");

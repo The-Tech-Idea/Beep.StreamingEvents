@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -25,17 +26,20 @@ namespace TheTechIdea.Beep.StreamandEvents
         }
 
         private readonly string _snapshotsDir;
+        private readonly ILogger<FileSnapshotStore<TState>>? _logger;
 
-        public FileSnapshotStore(BeepStreamConfigFile config)
+        public FileSnapshotStore(BeepStreamConfigFile config, ILogger<FileSnapshotStore<TState>>? logger = null)
         {
             var dataDir = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _snapshotsDir = Path.Combine(dataDir, "snapshots");
+            _logger = logger;
             Directory.CreateDirectory(_snapshotsDir);
         }
 
-        public FileSnapshotStore(string dataDir)
+        public FileSnapshotStore(string dataDir, ILogger<FileSnapshotStore<TState>>? logger = null)
         {
             _snapshotsDir = Path.Combine(dataDir, "snapshots");
+            _logger = logger;
             Directory.CreateDirectory(_snapshotsDir);
         }
 
@@ -69,16 +73,19 @@ namespace TheTechIdea.Beep.StreamandEvents
             var streamDir = StreamDir(streamId);
             if (!Directory.Exists(streamDir)) return null;
 
-            SnapDoc? best = null;
+            SnapshotRecord<TState>? best = null;
             foreach (var file in Directory.GetFiles(streamDir, "*.json"))
             {
                 var doc = await ReadDocAsync(file, cancellationToken).ConfigureAwait(false);
                 if (doc is null) continue;
-                if (best is null || doc.AtVersion > best.AtVersion)
-                    best = doc;
+
+                var record = TryToRecord(doc, file);
+                if (record is null) continue;
+                if (best is null || record.AtVersion > best.AtVersion)
+                    best = record;
             }
 
-            return best is not null ? ToRecord(best) : null;
+            return best;
         }
 
         public async Task DeleteSnapshotsOlderThanAsync(
@@ -109,8 +116,12 @@ namespace TheTechIdea.Beep.StreamandEvents
             foreach (var file in Directory.GetFiles(streamDir, "*.json"))
             {
                 var doc = await ReadDocAsync(file, cancellationToken).ConfigureAwait(false);
-                if (doc is not null)
-                    list.Add(ToRecord(doc));
+                if (doc is null)
+                    continue;
+
+                var record = TryToRecord(doc, file);
+                if (record is not null)
+                    list.Add(record);
             }
 
             list.Sort((a, b) => b.AtVersion.CompareTo(a.AtVersion)); // descending
@@ -122,33 +133,48 @@ namespace TheTechIdea.Beep.StreamandEvents
         private string StreamDir(string streamId) =>
             Path.Combine(_snapshotsDir, CrossPlatformPath.SanitizeName(streamId));
 
-        private static SnapshotRecord<TState> ToRecord(SnapDoc doc) => new()
-        {
-            SnapshotId = doc.SnapshotId,
-            StreamId   = doc.StreamId,
-            AtVersion  = doc.AtVersion,
-            State      = JsonSerializer.Deserialize<TState>(doc.StateJson)!,
-            CreatedAt  = DateTimeOffset.Parse(doc.CreatedAt)
-        };
-
-        private static async Task<SnapDoc?> ReadDocAsync(string path, CancellationToken ct)
+        private SnapshotRecord<TState>? TryToRecord(SnapDoc doc, string path)
         {
             try
             {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-                return await JsonSerializer.DeserializeAsync<SnapDoc>(stream, cancellationToken: ct).ConfigureAwait(false);
+                return new SnapshotRecord<TState>
+                {
+                    SnapshotId = doc.SnapshotId,
+                    StreamId   = doc.StreamId,
+                    AtVersion  = doc.AtVersion,
+                    State      = JsonSerializer.Deserialize<TState>(doc.StateJson)!,
+                    CreatedAt  = DateTimeOffset.Parse(doc.CreatedAt)
+                };
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Snapshot store skipped corrupt snapshot record at {SnapshotPath}",
+                    path);
+                return null;
+            }
+        }
+
+        private async Task<SnapDoc?> ReadDocAsync(string path, CancellationToken ct)
+        {
+            try
+            {
+                return await FileJsonDocumentStore.ReadAsync<SnapDoc>(path, cancellationToken: ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Snapshot store skipped corrupt snapshot document at {SnapshotPath}",
+                    path);
+                return null;
+            }
         }
 
         private static async Task WriteDocAsync(string path, SnapDoc doc, CancellationToken ct)
-        {
-            var tmp = path + ".tmp";
-            using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
-            {
-                await JsonSerializer.SerializeAsync(stream, doc, cancellationToken: ct).ConfigureAwait(false);
-            }
-            File.Move(tmp, path, overwrite: true);
-        }
+            => await FileJsonDocumentStore.WriteAtomicAsync(path, doc, cancellationToken: ct).ConfigureAwait(false);
     }
 }

@@ -38,10 +38,13 @@ file sealed class OrderCapturingInterceptor : IProducerInterceptor
 
 file sealed class StubInterceptorContext : IStreamInterceptorContext
 {
-    public IDictionary<string, string> Headers  { get; } = new Dictionary<string, string>();
-    public IDictionary<string, object> Metadata { get; } = new Dictionary<string, object>();
+    private readonly Dictionary<string, object> _metadata = new();
 
-    public void SetMetadata(string key, object value) => Metadata[key] = value;
+    public IDictionary<string, string> Headers { get; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, object> Metadata => _metadata;
+    public string? TraceId { get; init; }
+
+    public void SetMetadata(string key, object value) => _metadata[key] = value;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -120,7 +123,7 @@ public sealed class InterceptorOrderRegressionTest
         await c1.RunBeforePublishAsync(new StubInterceptorContext(), CancellationToken.None);
         await c2.RunBeforePublishAsync(new StubInterceptorContext(), CancellationToken.None);
 
-        // Assert — each chain ran its own snapshot (both have 2 interceptors)
-        Assert.Equal(2, log1.Count + log2.Count); // c1 ran both once into shared logs
+        // Assert — each chain ran its own snapshot, so two builds execute four interceptor invocations total.
+        Assert.Equal(4, log1.Count + log2.Count);
     }
 }

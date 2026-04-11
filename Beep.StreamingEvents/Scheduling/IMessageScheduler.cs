@@ -7,6 +7,15 @@ namespace TheTechIdea.Beep.StreamandEvents.Scheduling;
 
 // ── Scheduler Interface ───────────────────────────────────────────────────────
 
+/// <summary>
+/// Schedules streaming events for deferred or time-delayed delivery.
+/// <para>
+/// Messages can be scheduled at an absolute <see cref="DateTimeOffset"/> via
+/// <see cref="ScheduleAsync{TPayload}"/>, or after a relative <see cref="TimeSpan"/> via
+/// <see cref="DelayAsync{TPayload}"/>. The background delivery loop is managed via
+/// <see cref="StartAsync"/> and <see cref="StopAsync"/>.
+/// </para>
+/// </summary>
 public interface IMessageScheduler : IAsyncDisposable
 {
     /// <summary>Schedule a message for delivery at an absolute time.</summary>

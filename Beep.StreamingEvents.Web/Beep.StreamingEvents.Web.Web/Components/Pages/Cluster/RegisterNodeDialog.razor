@@ -26,6 +26,11 @@
                         <strong>@SelectedRoleTitle</strong> @SelectedRoleDescription
                     </MudAlert>
                 </MudItem>
+                <MudItem xs="12">
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                        This dialog creates or updates a registered node record. The local ApiService runtime profile is configured separately from the Local Runtime page.
+                    </MudAlert>
+                </MudItem>
                 <MudItem xs="12" sm="8">
                     <MudTextField @bind-Value="_spec.Url"
                                   Label="URL"
@@ -103,9 +108,17 @@
                 </MudItem>
                 <MudItem xs="12">
                     <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-                        Node configuration is persisted per node and loaded back at startup. Topics are managed separately from the Topics admin page.
+                        Node configuration is persisted per registered node and loaded back at startup. Topics are managed separately from the Topics admin page.
                     </MudAlert>
                 </MudItem>
+                @if (HasAdvancedDialogSettings())
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                            @GetDialogEditWarning()
+                        </MudAlert>
+                    </MudItem>
+                }
             </MudGrid>
         </MudForm>
 

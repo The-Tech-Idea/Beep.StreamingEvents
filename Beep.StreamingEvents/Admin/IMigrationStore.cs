@@ -4,6 +4,11 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin;
 
+/// <summary>
+/// Persistence contract for storage migration progress tracking.
+/// Stores <see cref="MigrationProgressDto"/> records that represent an in-flight or
+/// completed storage migration operation, with status and percentage-complete updates.
+/// </summary>
 public interface IMigrationStore
 {
     Task<MigrationProgressDto>  CreateAsync(MigrationProgressDto entry, CancellationToken ct = default);

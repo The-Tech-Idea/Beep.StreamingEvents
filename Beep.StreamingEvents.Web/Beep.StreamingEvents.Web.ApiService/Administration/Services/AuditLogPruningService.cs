@@ -1,4 +1,5 @@
 using Beep.StreamingEvents.Web.ApiService.Administration.Db;
+using Microsoft.Extensions.Options;
 
 namespace Beep.StreamingEvents.Web.ApiService.Administration.Services;
 
@@ -13,11 +14,14 @@ public sealed class AuditLogPruningService : BackgroundService
     private readonly ILogger<AuditLogPruningService> _log;
     private readonly int _retentionDays;
 
-    public AuditLogPruningService(IServiceProvider services, IConfiguration config, ILogger<AuditLogPruningService> log)
+    public AuditLogPruningService(
+        IServiceProvider services,
+        IOptions<AdminPersistenceOptions> options,
+        ILogger<AuditLogPruningService> log)
     {
         _services      = services;
         _log           = log;
-        _retentionDays = config.GetValue("AdminPersistence:AuditLogRetentionDays", 90);
+        _retentionDays = options.Value?.AuditLogRetentionDays ?? 90;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

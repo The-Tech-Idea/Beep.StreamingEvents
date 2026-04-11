@@ -235,29 +235,16 @@ public partial class NodeList
 
         try
         {
-            var storageConfig = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            if (_editProvider == "file" && !string.IsNullOrWhiteSpace(_editStorageValue))
-                storageConfig["dataDir"] = _editStorageValue.Trim();
-            else if (EditUsesConnectionString && !string.IsNullOrWhiteSpace(_editStorageValue))
-                storageConfig["connectionString"] = _editStorageValue.Trim();
+            var updatedConfig = BuildEditedConfig(node.NodeId);
+            var saveResult = await AdminClient.AdminSaveNodeConfigAsync(node.NodeId, updatedConfig);
 
-            var storageResult = await AdminClient.AdminSetNodeStorageAsync(node.NodeId, _editProvider, storageConfig);
-            if (!storageResult.IsSuccess)
+            if (!saveResult.IsSuccess)
             {
-                _saveError = storageResult.ErrorMessage ?? "Failed to save node storage settings.";
+                _saveError = saveResult.ErrorMessage ?? "Failed to save node configuration.";
                 return;
             }
 
-            OperationResult<NodeAdminResult> clusterResult = _editSeeds.Count == 0
-                ? await AdminClient.AdminRemoveNodeFromClusterAsync(node.NodeId)
-                : await AdminClient.AdminAssignNodeToClusterAsync(node.NodeId, _editSeeds.ToArray(), _editReplicationFactor);
-
-            if (!clusterResult.IsSuccess)
-            {
-                _saveError = clusterResult.ErrorMessage ?? "Failed to save node cluster settings.";
-                return;
-            }
-
+            _selectedNodeConfig = updatedConfig;
             var updatedNode = node with
             {
                 StorageProvider = _editProvider,
@@ -273,6 +260,34 @@ public partial class NodeList
         {
             _isSaving = false;
         }
+    }
+
+    private BeepStreamConfigFile BuildEditedConfig(string nodeId)
+    {
+        var config = _selectedNodeConfig?.Clone() ?? new BeepStreamConfigFile();
+        config.SetNormalized("nodeId", nodeId);
+
+        var storageValue = EditUsesDataDirectory
+            ? string.IsNullOrWhiteSpace(_editStorageValue) ? "./beep-data" : _editStorageValue.Trim()
+            : EditUsesConnectionString && !string.IsNullOrWhiteSpace(_editStorageValue)
+                ? _editStorageValue.Trim()
+                : null;
+        config.SetStorageProviderConfiguration(_editProvider, storageValue);
+
+        if (_editSeeds.Count > 0)
+        {
+            config.Set("cluster.enabled", true);
+            config.Set("cluster.seeds", string.Join(",", _editSeeds));
+            config.Set("cluster.replication.factor", Math.Max(1, _editReplicationFactor));
+        }
+        else
+        {
+            config.Set("cluster.enabled", false);
+            config.Remove("cluster.seeds");
+            config.Remove("cluster.replication.factor");
+        }
+
+        return config;
     }
 
     private async Task ConfirmRemove(string nodeId)
@@ -293,7 +308,7 @@ public partial class NodeList
 
         try
         {
-            var result = await AdminClient.AdminRemoveNodeAsync(nodeId);
+            var result = await AdminClient.AdminDecommissionLiveNodeAsync(nodeId);
             if (!result.IsSuccess)
             {
                 _workError = result.ErrorMessage ?? "Failed to remove node.";
@@ -366,6 +381,15 @@ public partial class NodeList
         "Observer" => "This node stays attached for passive, monitoring, or replay-oriented workloads.",
         _ => "This node handles normal data-plane traffic and partition hosting.",
     };
+
+    private static bool HasAdvancedInlineSettings(BeepStreamConfigFile? config)
+        => RemoteNodeConfigEditScope.HasUnmanagedKeys(config, RemoteNodeConfigEditScope.InlineManagedKeys);
+
+    private static string GetInlineEditWarning(BeepStreamConfigFile? config)
+        => RemoteNodeConfigEditScope.BuildWarningMessage(
+            config,
+            RemoteNodeConfigEditScope.InlineManagedKeys,
+            "This quick editor only updates storage and cluster seed settings for the selected registered node.");
 
     private static string[] GetClusterSeeds(BeepStreamConfigFile? config)
         => config?.GetStringList("cluster.seeds") ?? Array.Empty<string>();

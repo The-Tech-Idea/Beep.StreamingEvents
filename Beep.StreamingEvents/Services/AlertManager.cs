@@ -2,74 +2,12 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
-using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
-using TheTechIdea.Beep.StreamandEvents.Services;
 
 namespace TheTechIdea.Beep.StreamandEvents.Services;
-
-// ═══════════════════════════════════════════════════════════════════════════════
-//  Alert Manager — evaluates alert rules against live metrics and dispatches
-//  notifications via pluggable channels (webhook, log, custom delegate).
-// ═══════════════════════════════════════════════════════════════════════════════
-
-/// <summary>Result of a single alert evaluation cycle.</summary>
-public sealed record AlertEvaluation(string RuleId, string RuleName, bool Fired, DateTimeOffset EvaluatedAt, double ActualValue, double Threshold);
-
-/// <summary>History entry for a fired alert.</summary>
-public sealed record AlertHistoryEntry(
-    string RuleId, string RuleName, string Severity,
-    double ActualValue, double Threshold,
-    DateTimeOffset FiredAt, string Detail);
-
-/// <summary>Pluggable notification channel.</summary>
-public interface IAlertNotificationChannel
-{
-    string Name { get; }
-    Task NotifyAsync(AlertHistoryEntry alert, CancellationToken ct = default);
-}
-
-/// <summary>Webhook notification channel — POSTs JSON to a URL.</summary>
-public sealed class WebhookAlertChannel : IAlertNotificationChannel
-{
-    private readonly HttpClient _http;
-    private readonly string _webhookUrl;
-
-    public string Name => "Webhook";
-
-    public WebhookAlertChannel(string webhookUrl, HttpClient httpClient = null)
-    {
-        _webhookUrl = webhookUrl ?? throw new ArgumentNullException(nameof(webhookUrl));
-        _http       = httpClient ?? new HttpClient();
-    }
-
-    public async Task NotifyAsync(AlertHistoryEntry alert, CancellationToken ct = default)
-    {
-        var json = JsonSerializer.Serialize(alert);
-        using var content = new StringContent(json, Encoding.UTF8, "application/json");
-        await _http.PostAsync(_webhookUrl, content, ct).ConfigureAwait(false);
-    }
-}
-
-/// <summary>Delegate-based notification channel for custom integrations.</summary>
-public sealed class DelegateAlertChannel : IAlertNotificationChannel
-{
-    private readonly Func<AlertHistoryEntry, CancellationToken, Task> _handler;
-    public string Name { get; }
-
-    public DelegateAlertChannel(string name, Func<AlertHistoryEntry, CancellationToken, Task> handler)
-    {
-        Name     = name ?? throw new ArgumentNullException(nameof(name));
-        _handler = handler ?? throw new ArgumentNullException(nameof(handler));
-    }
-
-    public async Task NotifyAsync(AlertHistoryEntry alert, CancellationToken ct = default) =>
-        await _handler(alert, ct).ConfigureAwait(false);
-}
 
 /// <summary>
 /// Manages alert rules, evaluates them against a <see cref="MetricsCollector"/>,
@@ -78,6 +16,7 @@ public sealed class DelegateAlertChannel : IAlertNotificationChannel
 public sealed class AlertManager : IAsyncDisposable, IAlertSink
 {
     private readonly IMetricsCollector _metrics;
+    private readonly ILogger<AlertManager>? _logger;
     private readonly List<AlertRuleDto> _rules = new();
     private readonly List<IAlertNotificationChannel> _channels = new();
     private readonly ConcurrentBag<AlertHistoryEntry> _history = new();
@@ -88,8 +27,11 @@ public sealed class AlertManager : IAsyncDisposable, IAlertSink
     private Task _evalLoop;
     private TimeSpan _evaluationInterval = TimeSpan.FromSeconds(30);
 
-    public AlertManager(IMetricsCollector metrics) =>
+    public AlertManager(IMetricsCollector metrics, ILogger<AlertManager>? logger = null)
+    {
         _metrics = metrics ?? throw new ArgumentNullException(nameof(metrics));
+        _logger = logger;
+    }
 
     // ═════════════════════════════════════════════════════════════════════
     //  Configuration
@@ -135,7 +77,10 @@ public sealed class AlertManager : IAsyncDisposable, IAlertSink
     }
 
     /// <summary>Register a notification channel.</summary>
-    public void AddChannel(IAlertNotificationChannel channel) => _channels.Add(channel);
+    public void AddChannel(IAlertNotificationChannel channel) => _channels.Add(channel ?? throw new ArgumentNullException(nameof(channel)));
+
+    /// <summary>Return registered notification channels.</summary>
+    public IReadOnlyList<IAlertNotificationChannel> GetChannels() => _channels.ToList().AsReadOnly();
 
     /// <summary>Silence a rule for a duration.</summary>
     public void SilenceRule(string ruleId, TimeSpan duration) =>
@@ -242,7 +187,10 @@ public sealed class AlertManager : IAsyncDisposable, IAlertSink
                 await EvaluateOnceAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { break; }
-            catch { /* swallow to keep loop alive */ }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Alert evaluation loop failed; continuing after transient error");
+            }
         }
     }
 
@@ -251,7 +199,13 @@ public sealed class AlertManager : IAsyncDisposable, IAlertSink
         foreach (var ch in _channels)
         {
             try { await ch.NotifyAsync(alert, ct).ConfigureAwait(false); }
-            catch { /* swallow individual channel failures */ }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Alert notification channel {ChannelName} failed for rule {RuleId}",
+                    ch.Name,
+                    alert.RuleId);
+            }
         }
     }
 
@@ -280,7 +234,14 @@ public sealed class AlertManager : IAsyncDisposable, IAlertSink
         {
             _cts.Cancel();
             if (_evalLoop is not null)
-                try { await _evalLoop.ConfigureAwait(false); } catch { /* swallow */ }
+            {
+                try { await _evalLoop.ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "Alert evaluation loop ended with an unexpected error during disposal");
+                }
+            }
             _cts.Dispose();
         }
         _lock.Dispose();

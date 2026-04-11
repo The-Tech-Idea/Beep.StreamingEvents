@@ -13,7 +13,14 @@ namespace TheTechIdea.Beep.StreamandEvents
         /// <summary>Creates the message storage provider (broker adapter backend).</summary>
         IStreamStorageProvider CreateStorageProvider(BeepStreamConfigFile config);
 
-        /// <summary>Creates the consumer checkpoint store.</summary>
+        /// <summary>
+        /// Creates the application-level consumer checkpoint store.
+        /// <para>
+        /// This store tracks application stream-processing positions with <c>string</c> partition keys.
+        /// It is distinct from <see cref="IConsumerOffsetStore"/>, which tracks broker group protocol
+        /// offsets with <c>int</c> partition indices. See <c>Docs/ConsumerPositionContracts.md</c>.
+        /// </para>
+        /// </summary>
         ICheckpointStore CreateCheckpointStore(BeepStreamConfigFile config);
 
         /// <summary>Creates the idempotency store.</summary>

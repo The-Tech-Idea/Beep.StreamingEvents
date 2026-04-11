@@ -4,6 +4,10 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin.Schemas;
 
+/// <summary>
+/// Admin service for schema registry operations — list, retrieve, register, delete,
+/// and validate schemas against the configured <see cref="ISchemaRegistry"/>.
+/// </summary>
 public interface IStreamingAdminSchemaService
 {
     Task<OperationResult<PagedResult<SchemaDto>>> GetSchemasAsync(PaginationRequest pagination, CancellationToken ct = default);

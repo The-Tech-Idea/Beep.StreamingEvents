@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -16,9 +17,16 @@ public sealed class NodeStatusCommand : AsyncCommand
     {
         var node     = PlatformHost.Services.GetRequiredService<IBeepStreamNode>();
         var cfg      = PlatformHost.Services.GetRequiredService<BeepStreamConfigFile>();
+        var hostConfiguration = PlatformHost.Services.GetRequiredService<IConfiguration>();
         var provider = cfg.GetString("storage.provider", "inmemory");
+        var diagnostics = ConsoleConfigDiagnostics.Describe(hostConfiguration, cfg.Properties);
 
-        AnsiConsole.Write(NodeStatusRenderer.BuildStatusTable(node, provider));
+        foreach (var warning in diagnostics.Warnings)
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(warning)}[/]");
+
+        AnsiConsole.Write(NodeStatusRenderer.BuildStatusTable(node, provider, diagnostics.ToDisplayMap()));
+        if (diagnostics.Layers.Count > 0)
+            AnsiConsole.Write(NodeStatusRenderer.BuildConfigSourceTable(diagnostics.Layers));
         AnsiConsole.Write(NodeStatusRenderer.BuildProcessTable());
 
         await Task.CompletedTask;

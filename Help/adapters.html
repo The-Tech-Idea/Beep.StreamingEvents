@@ -44,17 +44,20 @@
 {
     string BrokerType { get; }
 
+    Task ConnectAsync(CancellationToken ct = default);
+    Task DisconnectAsync(CancellationToken ct = default);
+
+    Task&lt;bool&gt; TopicExistsAsync(string topic, CancellationToken ct = default);
+    Task EnsureTopicAsync(TopicDescriptor descriptor, CancellationToken ct = default);
+    Task DeleteTopicAsync(string topic, CancellationToken ct = default);
+
     Task&lt;PublishResult&gt;                PublishAsync(BrokerPublishRequest request, CancellationToken ct = default);
     Task&lt;IReadOnlyList&lt;PublishResult&gt;&gt; PublishBatchAsync(IEnumerable&lt;BrokerPublishRequest&gt; requests, CancellationToken ct = default);
 
     IAsyncEnumerable&lt;BrokerMessage&gt;    SubscribeAsync(BrokerSubscribeRequest request, CancellationToken ct = default);
 
-    Task AckAsync(object ackHandle, CancellationToken ct = default);
-    Task NackAsync(object ackHandle, string reason, CancellationToken ct = default);
-
-    Task CreateTopicAsync(string topic, TopicConfig config, CancellationToken ct = default);
-    Task DeleteTopicAsync(string topic, CancellationToken ct = default);
-    Task&lt;TopicMetadata&gt; GetTopicMetadataAsync(string topic, CancellationToken ct = default);
+    Task AckAsync(BrokerAckRequest request, CancellationToken ct = default);
+    Task NackAsync(BrokerAckRequest request, bool requeue = true, CancellationToken ct = default);
 }</code></pre>
                     </div>
                 </section>
@@ -180,19 +183,25 @@ public Task UploadReadings(
 
                 <section class="section">
                     <h2>GrpcStreamAdapter</h2>
-                    <p>Bridges a gRPC bidirectional call to the broker:</p>
+                    <p>Connects a client process to a remote Beep Streaming gRPC endpoint:</p>
                     <div class="code-example">
-                        <pre><code class="language-csharp">public override async Task StreamEvents(
-    IAsyncStreamReader&lt;ProtoEnvelope&gt; requestStream,
-    IServerStreamWriter&lt;ProtoEnvelope&gt; responseStream,
-    ServerCallContext context)
+                        <pre><code class="language-csharp">var grpcConfig = new DefaultGrpcStreamConfig(
+    consumerGroup: "fulfillment-svc",
+    useTls: false);
+
+var channelPool = new DefaultGrpcChannelPool(grpcConfig);
+await using var adapter = new GrpcStreamAdapter(
+    new Uri("https://localhost:5001"),
+    channelPool);
+
+await adapter.ConnectAsync(ct);
+await adapter.EnsureTopicAsync(new TopicDescriptor
 {
-    await using var grpcAdapter = new GrpcStreamAdapter(
-        _coordinator, requestStream, responseStream);
-    await grpcAdapter.RunAsync(context.CancellationToken);
-}</code></pre>
+    TopicName = "orders.placed",
+    PartitionCount = 3
+}, ct);</code></pre>
                     </div>
-                    <p>The adapter translates <code>ProtoEnvelope</code> ↔ <code>EventEnvelope&lt;byte[]&gt;</code> and forwards to the coordinator's publish/consume methods.</p>
+                    <p>The adapter translates <code>ProtoEnvelope</code> into broker-facing publish / subscribe contracts such as <code>BrokerPublishRequest</code>, <code>BrokerSubscribeRequest</code>, and <code>BrokerMessage</code> before forwarding to the coordinator/runtime.</p>
                 </section>
 
                 <div class="nav-links">

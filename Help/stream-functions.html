@@ -73,13 +73,13 @@
                         <thead><tr><th>Method</th><th>Returns</th><th>Description</th></tr></thead>
                         <tbody>
                             <tr><td><code>DeployAsync(FunctionConfig)</code></td><td><code>FunctionDeployResult</code></td><td>Deploy a new function from configuration</td></tr>
-                            <tr><td><code>StartAsync(name)</code></td><td><code>void</code></td><td>Start a stopped function</td></tr>
-                            <tr><td><code>StopAsync(name)</code></td><td><code>void</code></td><td>Gracefully stop a running function</td></tr>
-                            <tr><td><code>PauseAsync(name)</code></td><td><code>void</code></td><td>Pause without losing state</td></tr>
-                            <tr><td><code>ResumeAsync(name)</code></td><td><code>void</code></td><td>Resume a paused function</td></tr>
-                            <tr><td><code>DeleteAsync(name)</code></td><td><code>void</code></td><td>Remove function and clean up resources</td></tr>
+                            <tr><td><code>StartAsync(name)</code></td><td><code>bool</code></td><td>Start a stopped function</td></tr>
+                            <tr><td><code>StopAsync(name)</code></td><td><code>bool</code></td><td>Gracefully stop a running function</td></tr>
+                            <tr><td><code>PauseAsync(name)</code></td><td><code>bool</code></td><td>Pause without losing state</td></tr>
+                            <tr><td><code>ResumeAsync(name)</code></td><td><code>bool</code></td><td>Resume a paused function</td></tr>
+                            <tr><td><code>DeleteAsync(name)</code></td><td><code>bool</code></td><td>Remove function and clean up resources</td></tr>
                             <tr><td><code>GetStatus(name)</code></td><td><code>FunctionStatusInfo?</code></td><td>Current status snapshot</td></tr>
-                            <tr><td><code>ListFunctions()</code></td><td><code>IReadOnlyList</code></td><td>All deployed functions</td></tr>
+                            <tr><td><code>ListAll()</code></td><td><code>IReadOnlyList&lt;FunctionStatusInfo&gt;</code></td><td>All deployed functions</td></tr>
                         </tbody>
                     </table>
                 </section>
@@ -91,22 +91,23 @@
                         <pre><code class="language-csharp">var config = new FunctionConfig
 {
     Name            = "enrich-orders",
-    Type            = FunctionType.Map,
+    Type            = FunctionType.Custom,
     InputTopic      = "orders.raw",
     OutputTopic     = "orders.enriched",
     DeadLetterTopic = "orders.enriched.__dlq",
-    Parallelism     = 4,
+    Parallelism     = 1,
     MaxRetries      = 3,
-    ClassName       = "MyApp.OrderEnricher",   // custom IBeepFunction class
-    Expression      = null,                     // or inline expression for simple transforms
+    ClassName       = typeof(MyApp.OrderEnricher).AssemblyQualifiedName,
+    Expression      = null,
     ConsumerGroup   = "fn-enrich-orders"
 };</code></pre>
                     </div>
+                    <p><strong>Important:</strong> <code>ClassName</code> is the active mechanism for loading custom functions. The string expression fields such as <code>Expression</code> and <code>KeyExpression</code> are persisted on the config object, but the current built-in runtime does not execute them directly.</p>
                 </section>
 
                 <section class="section">
                     <h2>Window Configuration</h2>
-                    <p>Window functions require a <code>WindowConfig</code>:</p>
+                    <p>Window functions require a <code>WindowConfig</code>. Keep in mind that window metadata is honored by the window manager, but aggregate/key expression strings still need custom function logic or preconfigured delegates in the current runtime.</p>
                     <table>
                         <thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead>
                         <tbody>
@@ -122,11 +123,10 @@
                         <pre><code class="language-csharp">var config = new FunctionConfig
 {
     Name       = "count-orders-5m",
-    Type       = FunctionType.Window,
+    Type       = FunctionType.Custom,
     InputTopic = "orders.created",
     OutputTopic = "orders.counts",
-    AggregateExpression = "COUNT",
-    KeyExpression = "$.customerId",
+    ClassName = typeof(MyWindowedOrderCounter).AssemblyQualifiedName,
     Window = new WindowConfig
     {
         Type        = WindowType.Tumbling,

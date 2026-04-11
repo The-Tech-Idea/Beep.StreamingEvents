@@ -1,5 +1,6 @@
 using Spectre.Console;
 using TheTechIdea.Beep.StreamandEvents.Config;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Wizard;
 
@@ -30,27 +31,54 @@ public static class WizardRunner
 
         AnsiConsole.WriteLine();
 
+        if (ShouldPromptForSetupMode(state))
+        {
+            state = PromptForSetupMode(state);
+            AnsiConsole.WriteLine();
+        }
+
+        if (state.GuidedMode)
+        {
+            AnsiConsole.MarkupLine("[bold underline aqua]Guided Setup[/]");
+            AnsiConsole.MarkupLine($"[green]{Markup.Escape(state.GuidedProfileName ?? state.GuidedProfileId ?? "Starter Profile")}[/]");
+            if (!string.IsNullOrWhiteSpace(state.GuidedProfileSummary))
+                AnsiConsole.MarkupLine($"[grey]{Markup.Escape(state.GuidedProfileSummary)}[/]");
+
+            state.ShowAdvancedOptions = AnsiConsole.Confirm(
+                "Show advanced provider and runtime settings?",
+                defaultValue: state.ShowAdvancedOptions);
+            AnsiConsole.WriteLine();
+        }
+
         // ── Step 2 — Node Identity ────────────────────────────────────────────
         AnsiConsole.MarkupLine("[bold underline aqua]Step 1 — Node Identity[/]");
         state.NodeId = AskString("Node ID", state.NodeId);
         state.DisplayName = AskString("Display Name", state.DisplayName);
-        state.Role = AskChoice("Node Role", _roles, state.Role);
+        if (!state.GuidedMode || state.ShowAdvancedOptions)
+            state.Role = AskChoice("Node Role", _roles, state.Role);
         AnsiConsole.WriteLine();
 
         // ── Step 3 — Storage ──────────────────────────────────────────────────
         AnsiConsole.MarkupLine("[bold underline aqua]Step 2 — Storage Provider[/]");
-        state.StorageProvider = AskChoice("Storage provider", _providers, state.StorageProvider,
-            descriptionMap: new()
-            {
-                { "sqlite",    "local file — great for dev" },
-                { "litedb",    "embedded document store" },
-                { "postgres",  "production-grade relational" },
-                { "sqlserver", "Microsoft SQL Server" },
-                { "redis",     "in-memory, fast" },
-                { "inmemory",  "no persistence, testing only" },
-            });
+        if (!state.GuidedMode || state.ShowAdvancedOptions)
+        {
+            state.StorageProvider = AskChoice("Storage provider", _providers, state.StorageProvider,
+                descriptionMap: new()
+                {
+                    { "sqlite",    "local file — great for dev" },
+                    { "litedb",    "embedded document store" },
+                    { "postgres",  "production-grade relational" },
+                    { "sqlserver", "Microsoft SQL Server" },
+                    { "redis",     "in-memory, fast" },
+                    { "inmemory",  "no persistence, testing only" },
+                });
 
-        state.StorageConnectionString = await AskConnectionStringAsync(state.StorageProvider, state.StorageConnectionString, ct);
+            state.StorageConnectionString = await AskConnectionStringAsync(state.StorageProvider, state.StorageConnectionString, ct);
+        }
+        else
+        {
+            AnsiConsole.MarkupLine($"[grey]Using starter storage: [white]{Markup.Escape(DescribeStorage(state))}[/][/] ");
+        }
         AnsiConsole.WriteLine();
 
         // ── Step 4 — Topics ───────────────────────────────────────────────────
@@ -74,34 +102,60 @@ public static class WizardRunner
 
         // ── Step 5 — Cluster ──────────────────────────────────────────────────
         AnsiConsole.MarkupLine("[bold underline aqua]Step 4 — Cluster Mode[/]");
-        if (!state.ClusterEnabled)
+        if (!state.GuidedMode && !state.ClusterEnabled)
             state.ClusterEnabled = AnsiConsole.Confirm("Enable cluster mode?", defaultValue: false);
 
         if (state.ClusterEnabled)
         {
-            var seedsRaw = AnsiConsole.Ask<string>(
-                "  Seed node addresses (comma-separated, e.g. node-02:9090,node-03:9090)");
-            state.ClusterSeeds = seedsRaw
-                .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => s.Trim())
-                .ToList();
-            state.ReplicationFactor = AnsiConsole.Ask<int>("  Replication factor", state.ReplicationFactor);
+            if (!state.GuidedMode || state.ShowAdvancedOptions)
+            {
+                var seedsRaw = AnsiConsole.Ask<string>(
+                    "  Seed node addresses (comma-separated, e.g. node-02:9090,node-03:9090)");
+                state.ClusterSeeds = seedsRaw
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .ToList();
+                state.ReplicationFactor = AnsiConsole.Ask<int>("  Replication factor", state.ReplicationFactor);
+            }
+            else
+            {
+                var currentSeeds = state.ClusterSeeds.Count == 0 ? string.Empty : string.Join(",", state.ClusterSeeds);
+                var seedsRaw = AnsiConsole.Ask<string>(
+                    "  Seed node addresses (comma-separated, blank for first node)",
+                    currentSeeds);
+                state.ClusterSeeds = seedsRaw
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(s => s.Trim())
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .ToList();
+            }
+        }
+        else if (state.GuidedMode)
+        {
+            AnsiConsole.MarkupLine("[grey]Local single-node defaults selected.[/]");
         }
         AnsiConsole.WriteLine();
 
         // ── Step 6 — HTTP ─────────────────────────────────────────────────────
         AnsiConsole.MarkupLine("[bold underline aqua]Step 5 — HTTP / Observability[/]");
-        state.HttpEnabled = AnsiConsole.Confirm("Enable HTTP metrics server?", state.HttpEnabled);
-        if (state.HttpEnabled)
+        if (!state.GuidedMode || state.ShowAdvancedOptions)
         {
-            state.HttpPort    = AnsiConsole.Ask<int> ("  Port", state.HttpPort);
-            state.HealthEnabled = AnsiConsole.Confirm("  Expose /health endpoint?", state.HealthEnabled);
+            state.HttpEnabled = AnsiConsole.Confirm("Enable HTTP metrics server?", state.HttpEnabled);
+            if (state.HttpEnabled)
+            {
+                state.HttpPort    = AnsiConsole.Ask<int> ("  Port", state.HttpPort);
+                state.HealthEnabled = AnsiConsole.Confirm("  Expose /health endpoint?", state.HealthEnabled);
+            }
+        }
+        else
+        {
+            AnsiConsole.MarkupLine($"[grey]Keeping HTTP defaults: [white]{Markup.Escape(state.HttpEnabled ? $"enabled on {state.HttpPort}" : "disabled")}[/][/] ");
         }
         AnsiConsole.WriteLine();
 
         // ── Step 7 — Docker Compose ───────────────────────────────────────────
         AnsiConsole.MarkupLine("[bold underline aqua]Step 6 — Docker Compose[/]");
-        state.GenerateDockerCompose = AnsiConsole.Confirm("Generate docker-compose.yml?", defaultValue: false);
+        state.GenerateDockerCompose = AnsiConsole.Confirm("Generate docker-compose.yml?", defaultValue: state.GenerateDockerCompose);
         if (state.GenerateDockerCompose)
             state.DockerComposeOutputPath = AnsiConsole.Ask<string>("  Output path", state.DockerComposeOutputPath);
         AnsiConsole.WriteLine();
@@ -127,6 +181,7 @@ public static class WizardRunner
     {
         var panel = new Panel(
             "[white]This wizard will guide you through configuring your streaming node.\n" +
+            "Choose a starter profile for the simplest path, or switch to advanced mode when you need provider-level control.\n" +
             "It will create: [bold]beep-node.json[/] (and optionally [bold]docker-compose.yml[/])[/]"
         )
         {
@@ -139,6 +194,33 @@ public static class WizardRunner
 
     private static void RenderReview(WizardState state)
     {
+        if (state.GuidedMode && !string.IsNullOrWhiteSpace(state.GuidedProfileName))
+        {
+            var explanationLines = new List<string>
+            {
+                $"[bold]{Markup.Escape(state.GuidedProfileName)}[/]",
+            };
+
+            if (!string.IsNullOrWhiteSpace(state.GuidedProfileSummary))
+                explanationLines.Add(Markup.Escape(state.GuidedProfileSummary));
+
+            foreach (var explanation in state.GuidedProfileExplanations)
+            {
+                explanationLines.Add(
+                    $"[grey]-[/] {Markup.Escape(explanation.Label)} = [white]{Markup.Escape(explanation.Value)}[/] — {Markup.Escape(explanation.Reason)}");
+            }
+
+            if (!state.ShowAdvancedOptions)
+                explanationLines.Add("[grey]Advanced provider and runtime fields stayed hidden for this run. You can reopen the wizard in advanced mode at any time.[/]");
+
+            AnsiConsole.Write(new Panel(new Markup(string.Join("\n", explanationLines)))
+            {
+                Border = BoxBorder.Rounded,
+                Header = new PanelHeader(" Guided Profile "),
+            });
+            AnsiConsole.WriteLine();
+        }
+
         var preview = NodeConfigWriter.GetPreview(state);
         var panel = new Panel(Markup.Escape(preview))
         {
@@ -238,5 +320,58 @@ public static class WizardRunner
             if (!retry)
                 return string.IsNullOrEmpty(current) ? connStr : current;
         }
+    }
+
+    private static WizardState PromptForSetupMode(WizardState current)
+    {
+        var options = WizardPresets.BeginnerProfiles.Select(profile => profile.Id)
+            .Concat(new[] { "advanced-custom" })
+            .ToArray();
+
+        var selected = AnsiConsole.Prompt(
+            new SelectionPrompt<string>()
+                .Title("[bold]Choose a setup type[/]")
+                .AddChoices(options)
+                .UseConverter(option => option == "advanced-custom"
+                    ? "Advanced Custom [grey](show every provider and runtime option)[/]"
+                    : FormatStarterProfile(option)));
+
+        if (selected == "advanced-custom")
+            return current;
+
+        return WizardPresets.FromStarterProfile(selected, current);
+    }
+
+    private static bool ShouldPromptForSetupMode(WizardState state)
+    {
+        return string.IsNullOrWhiteSpace(state.GuidedProfileId)
+            && string.Equals(state.NodeId, "node-01", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(state.DisplayName, "My Beep Node", StringComparison.Ordinal)
+            && string.Equals(state.Role, "ControllerBroker", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(state.StorageProvider, "sqlite", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(state.StorageConnectionString, "Data Source=./beep-data/node.db", StringComparison.Ordinal)
+            && state.Topics.Count == 0
+            && !state.ClusterEnabled
+            && !state.HttpEnabled
+            && string.Equals(state.ConfigOutputPath, BeepStreamConfigFile.GetUserNodeConfigPath(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string FormatStarterProfile(string profileId)
+    {
+        var profile = NodeRuntimeStarterProfiles.GetById(profileId)!;
+        var recommended = profile.Recommended ? " [green](recommended)[/]" : string.Empty;
+        return $"{profile.Name}{recommended} [grey]- {profile.Summary}[/]";
+    }
+
+    private static string DescribeStorage(WizardState state)
+    {
+        return state.StorageProvider switch
+        {
+            "file" => $"file data directory {state.StorageConnectionString}",
+            "inmemory" => "in-memory runtime state",
+            _ => string.IsNullOrWhiteSpace(state.StorageConnectionString)
+                ? state.StorageProvider
+                : $"{state.StorageProvider} ({state.StorageConnectionString})"
+        };
     }
 }

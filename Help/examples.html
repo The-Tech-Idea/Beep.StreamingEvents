@@ -441,20 +441,12 @@ await producer.ProduceAsync("reports.uploaded", new StreamMessage&lt;object&gt;
                 <section class="section">
                     <h2>Chaos Testing</h2>
                     <div class="code-example">
-                        <pre><code class="language-csharp">using var kit = new BeepTestKit();
-var chaos = new ChaosEngine(kit.Broker);
+                        <pre><code class="language-csharp">await using var kit = BeepTestKit.Create("chaos-example");
+await using var chaos = new ChaosEngine(kit.MockBroker);
 
-// Inject 20% produce failures
-chaos.AddFailureFault(new FailureFaultConfig
-{
-    Target = ChaosTarget.Produce,
-    ExceptionType = typeof(TimeoutException),
-    Probability = 0.2
-});
-chaos.Enable();
+chaos.InjectPublishFailure("chaos-test", new TimeoutException("Injected timeout"));
+chaos.InjectLatency(TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(50));
 
-// Run test scenario
-await kit.CreateTopicAsync("chaos-test", partitions: 3);
 int successes = 0, failures = 0;
 for (int i = 0; i &lt; 100; i++)
 {
@@ -466,9 +458,9 @@ for (int i = 0; i &lt; 100; i++)
     catch { failures++; }
 }
 
-chaos.Disable();
+chaos.Heal();
 Console.WriteLine($"Success: {successes}, Failures: {failures}");
-Console.WriteLine($"Report: {chaos.GetReport().TotalFaultsInjected} faults injected");</code></pre>
+Console.WriteLine($"Report: {chaos.GetReport().TotalEvents} chaos events observed");</code></pre>
                     </div>
                 </section>
 

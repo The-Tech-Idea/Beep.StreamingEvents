@@ -17,6 +17,12 @@ namespace TheTechIdea.Beep.StreamandEvents
         public string InstanceId { get; set; }
 
         /// <summary>
+        /// Optional cluster identifier for the runtime node.
+        /// This is populated from <c>cluster.id</c> when the runtime is created from canonical config.
+        /// </summary>
+        public string ClusterId { get; set; }
+
+        /// <summary>
         /// Node role for this instance. Default: <see cref="NodeRole.ControllerBroker"/>.
         /// Set to <see cref="NodeRole.Broker"/> for data-only nodes in a multi-node cluster.
         /// </summary>

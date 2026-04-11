@@ -58,7 +58,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             // Schema compatibility gate (optional — requires registry)
             if (_schemaRegistry != null && !string.IsNullOrWhiteSpace(envelope.SchemaId))
             {
-                var compatibility = await ValidateSchemaCompatibilityAsync(envelope.EventType, cancellationToken);
+                var compatibility = await ValidateSchemaCompatibilityAsync(envelope.EventType, cancellationToken).ConfigureAwait(false);
                 if (!compatibility.IsCompatible)
                     return PublishResult.Fail(envelope.EventId, $"Schema incompatible: {compatibility.Reason}");
             }
@@ -160,7 +160,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             try
             {
-                var entry = await _schemaRegistry.GetAsync(eventType, 1, cancellationToken);
+                var entry = await _schemaRegistry.GetAsync(eventType, 1, cancellationToken).ConfigureAwait(false);
                 if (entry == null)
                     return new SchemaCompatibilityResult { IsCompatible = true }; // unknown = permissive
             }
@@ -172,10 +172,5 @@ namespace TheTechIdea.Beep.StreamandEvents
             return new SchemaCompatibilityResult { IsCompatible = true };
         }
 
-        private void ThrowIfNotRunning()
-        {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_running) throw new InvalidOperationException("EventStreamingCoordinator is not started. Call StartAsync first.");
-        }
     }
 }

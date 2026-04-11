@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents.KeyValue;
 
 namespace TheTechIdea.Beep.StreamandEvents.ObjectStore;
@@ -27,6 +28,7 @@ public sealed class BeepObjectStore : IBeepObjectStore
     private readonly IPayloadStore     _payloadStore;
     private readonly ObjectBucketConfig _config;
     private readonly string            _topicName;
+    private readonly ILogger<BeepObjectStore>? _logger;
 
     // In-memory metadata index: name → latest ObjectInfo
     private readonly ConcurrentDictionary<string, ObjectInfo> _index = new(StringComparer.Ordinal);
@@ -39,12 +41,14 @@ public sealed class BeepObjectStore : IBeepObjectStore
         IBrokerAdapter      broker,
         IEventSerializer    serializer,
         IPayloadStore       payloadStore,
-        ObjectBucketConfig  config)
+        ObjectBucketConfig  config,
+        ILogger<BeepObjectStore>? logger = null)
     {
         _broker       = broker       ?? throw new ArgumentNullException(nameof(broker));
         _serializer   = serializer   ?? throw new ArgumentNullException(nameof(serializer));
         _payloadStore = payloadStore ?? throw new ArgumentNullException(nameof(payloadStore));
         _config       = config       ?? throw new ArgumentNullException(nameof(config));
+        _logger       = logger;
 
         if (string.IsNullOrWhiteSpace(config.BucketName))
             throw new ArgumentException("BucketName is required.", nameof(config));
@@ -253,7 +257,14 @@ public sealed class BeepObjectStore : IBeepObjectStore
                         };
                     }
                 }
-                catch { /* corrupted metadata — skip */ }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(
+                        ex,
+                        "Object store watch skipped corrupted metadata for bucket {BucketName} object {ObjectName}.",
+                        _config.BucketName,
+                        name);
+                }
 
                 if (evt is not null)
                     yield return evt;
@@ -321,7 +332,14 @@ public sealed class BeepObjectStore : IBeepObjectStore
                             var info = _serializer.Deserialize<ObjectInfo>(msg.PayloadBytes);
                             if (info is not null) _index[name] = info;
                         }
-                        catch { /* skip corrupted */ }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogWarning(
+                                ex,
+                                "Object store snapshot bootstrap skipped corrupted metadata for bucket {BucketName} object {ObjectName}.",
+                                _config.BucketName,
+                                name);
+                        }
                     }
                 }
             }

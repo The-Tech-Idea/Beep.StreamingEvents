@@ -15,9 +15,12 @@ internal static class GeoClusterTableRenderer
 
     internal static string StatusBadge(string status) => status?.ToLowerInvariant() switch
     {
-        "connected"    => "[green]Connected[/]",
-        "disconnected" => "[red]Disconnected[/]",
-        "syncing"      => "[yellow]Syncing[/]",
+        "healthy"      => "[green]Healthy[/]",
+        "degraded"     => "[yellow]Degraded[/]",
+        "unreachable"  => "[red]Unreachable[/]",
+        "running"      => "[green]Running[/]",
+        "configured"   => "[yellow]Configured[/]",
+        "paused"       => "[red]Paused[/]",
         _              => Markup.Escape(status ?? "—")
     };
 
@@ -44,7 +47,7 @@ internal static class GeoClusterTableRenderer
                 Markup.Escape(c.Endpoint),
                 Markup.Escape(c.Region),
                 RoleBadge(c.Role),
-                StatusBadge(c.Status));
+                StatusBadge(c.HealthState));
 
         AnsiConsole.Write(table);
         AnsiConsole.MarkupLine($"[grey]Total: {items.Count}[/]");
@@ -63,17 +66,19 @@ internal static class GeoClusterTableRenderer
             .Border(TableBorder.Rounded)
             .AddColumn("Policy")
             .AddColumn("Mode")
-            .AddColumn("Source Topics")
-            .AddColumn("Dest Clusters")
+            .AddColumn("Source Cluster")
+            .AddColumn("Target Cluster")
+            .AddColumn("Topics")
             .AddColumn("Status");
 
         foreach (var p in items)
             table.AddRow(
                 Markup.Escape(p.PolicyName),
                 Markup.Escape(p.Mode),
-                Markup.Escape(string.Join(", ", p.SourceTopics ?? [])),
-                Markup.Escape(string.Join(", ", p.DestinationClusters ?? [])),
-                StatusBadge(p.Status));
+                Markup.Escape(p.SourceClusterId),
+                Markup.Escape(p.TargetClusterId),
+                Markup.Escape(string.Join(", ", p.Topics ?? [])),
+                StatusBadge(p.IsRunning ? "running" : p.IsActive ? "configured" : "paused"));
 
         AnsiConsole.Write(table);
         AnsiConsole.MarkupLine($"[grey]Total: {items.Count}[/]");

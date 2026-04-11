@@ -638,7 +638,7 @@ static async Task ProducePaymentsAsync(
                     EventType = "payment.failed",
                     Source    = nodeId,
                     Payload   = payment
-                }, ct);
+                }, ct).ConfigureAwait(false);
                 Console.WriteLine($"[{nodeId}]   → DLQ  payments.dlq ← {payment.PaymentId} (declined)");
             }
         }

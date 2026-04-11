@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using TheTechIdea.Beep.StreamandEvents;
+using TheTechIdea.Beep.StreamandEvents.Admin;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Cluster;
 
@@ -34,25 +35,11 @@ internal sealed class ClusterNodesRemoveCommand : AsyncCommand<ClusterNodesRemov
             return 1;
         }
 
-        var cluster = PlatformHost.Services.GetService<IBeepStreamCluster>();
-        if (cluster is null)
+        var admin = PlatformHost.Services.GetService<IStreamingAdminService>();
+        if (admin is null)
         {
             AnsiConsole.MarkupLine(
-                "[red]Cluster not configured.[/] Use [bold]cluster init[/] first.");
-            return 1;
-        }
-
-        await cluster.StartAsync(cancellationToken);
-
-        // Check the node exists
-        var node = cluster.Nodes.FirstOrDefault(
-            n => string.Equals(n.NodeId, settings.NodeId, StringComparison.OrdinalIgnoreCase));
-
-        if (node is null)
-        {
-            AnsiConsole.MarkupLine(
-                $"[red]Node[/] [bold]{Markup.Escape(settings.NodeId)}[/] [red]not found in cluster.[/]");
-            await cluster.DisposeAsync();
+                "[red]Admin service is unavailable.[/]");
             return 1;
         }
 
@@ -63,34 +50,27 @@ internal sealed class ClusterNodesRemoveCommand : AsyncCommand<ClusterNodesRemov
             if (!confirm)
             {
                 AnsiConsole.MarkupLine("[dim]Cancelled.[/]");
-                await cluster.DisposeAsync();
                 return 0;
             }
         }
 
-        await AnsiConsole
-            .Progress()
-            .StartAsync(async ctx =>
+        OperationResult<NodeAdminResult>? result = null;
+
+        await AnsiConsole.Status()
+            .StartAsync($"Decommissioning node [bold]{Markup.Escape(settings.NodeId)}[/]...", async ctx =>
             {
-                var drainTask   = ctx.AddTask("[yellow]Draining partitions[/]",   maxValue: 100);
-                var removeTask  = ctx.AddTask("[yellow]Removing from registry[/]", maxValue: 100);
-
-                // Simulate partition drain progress
-                for (var i = 0; i <= 80; i += 20)
-                {
-                    drainTask.Value = i;
-                    await Task.Delay(150, cancellationToken);
-                }
-
-                await cluster.RemoveNodeAsync(settings.NodeId, cancellationToken);
-                drainTask.Value  = 100;
-                removeTask.Value = 100;
+                ctx.Spinner(Spinner.Known.Dots);
+                result = await admin.AdminDecommissionLiveNodeAsync(settings.NodeId, cancellationToken);
             });
+
+        if (result is null || !result.IsSuccess)
+        {
+            AnsiConsole.MarkupLine($"[red]✗[/] {Markup.Escape(result?.ErrorMessage ?? "Failed to decommission node.")}");
+            return 1;
+        }
 
         AnsiConsole.MarkupLine(
             $"[green]✓[/] Node [bold]{Markup.Escape(settings.NodeId)}[/] decommissioned successfully.");
-
-        await cluster.DisposeAsync();
         return 0;
     }
 }

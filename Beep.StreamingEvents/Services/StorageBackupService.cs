@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents;
 
 namespace TheTechIdea.Beep.StreamandEvents.Services;
@@ -17,6 +18,12 @@ namespace TheTechIdea.Beep.StreamandEvents.Services;
 public sealed class StorageBackupService
 {
     private const int ReadBatchSize = 500;
+    private readonly ILogger<StorageBackupService>? _logger;
+
+    public StorageBackupService(ILogger<StorageBackupService>? logger = null)
+    {
+        _logger = logger;
+    }
 
     public record BackupStats(
         int    TopicCount,
@@ -53,7 +60,7 @@ public sealed class StorageBackupService
                 timestamp     = DateTime.UtcNow.ToString("O"),
             }
         };
-        await WriteLineAsync(sw2, manifest, ct);
+        await WriteLineAsync(sw2, manifest, ct).ConfigureAwait(false);
 
         // ── Topics + Messages ────────────────────────────────────────────────
         var topics = await storage.ListTopicsAsync(ct);
@@ -74,7 +81,7 @@ public sealed class StorageBackupService
                     partitionCount = meta.PartitionCount,
                     retentionMs    = (long?)null   // not stored in metadata
                 }
-            }, ct);
+            }, ct).ConfigureAwait(false);
 
             for (int p = 0; p < meta.PartitionCount; p++)
             {
@@ -105,7 +112,7 @@ public sealed class StorageBackupService
                                 eventType  = msg.EventType,
                                 eventId    = msg.EventId
                             }
-                        }, ct);
+                        }, ct).ConfigureAwait(false);
                         messageCount++;
                     }
 
@@ -130,15 +137,20 @@ public sealed class StorageBackupService
                         partition       = o.Partition,
                         committedOffset = o.CommittedOffset
                     }
-                }, ct);
+                }, ct).ConfigureAwait(false);
                 offsetCount++;
             }
         }
-        catch { /* provider may not support wildcard group listing */ }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex,
+                "Storage backup skipped consumer offset export because {Provider} does not support wildcard consumer-group listing",
+                storage.ProviderName);
+        }
 
-        await sw2.FlushAsync(ct);
-        await gz.FlushAsync(ct);
-        await fs.FlushAsync(ct);
+        await sw2.FlushAsync(ct).ConfigureAwait(false);
+        await gz.FlushAsync(ct).ConfigureAwait(false);
+        await fs.FlushAsync(ct).ConfigureAwait(false);
 
         long sizeBytes = fs.Length;
         return new BackupStats(topics.Count, messageCount, offsetCount, sizeBytes, sw.Elapsed);
@@ -147,6 +159,6 @@ public sealed class StorageBackupService
     private static async Task WriteLineAsync(StreamWriter w, object obj, CancellationToken ct)
     {
         var line = JsonSerializer.Serialize(obj);
-        await w.WriteLineAsync(line.AsMemory(), ct);
+        await w.WriteLineAsync(line.AsMemory(), ct).ConfigureAwait(false);
     }
 }

@@ -27,6 +27,12 @@ public sealed partial class StreamingAdminHttpClient
     public Task<OperationResult<bool>> AdminRemoveNodeAsync(string nodeId, CancellationToken ct = default)
         => DeleteAsync($"{ClusterRoute}/nodes/{Uri.EscapeDataString(nodeId)}", ct);
 
+    public Task<OperationResult<NodeAdminResult>> AdminDecommissionLiveNodeAsync(string nodeId, CancellationToken ct = default)
+        => PostAsync<object, NodeAdminResult>($"{ClusterRoute}/nodes/{Uri.EscapeDataString(nodeId)}/live/decommission", new { }, ct);
+
+    public Task<OperationResult<NodeAdminResult>> AdminRestartLiveNodeAsync(string nodeId, CancellationToken ct = default)
+        => PostAsync<object, NodeAdminResult>($"{ClusterRoute}/nodes/{Uri.EscapeDataString(nodeId)}/live/restart", new { }, ct);
+
     public Task<OperationResult<NodeAdminResult>> AdminSetNodeRoleAsync(string nodeId, string role, CancellationToken ct = default)
         => PatchAsync<object, NodeAdminResult>($"{ClusterRoute}/nodes/{Uri.EscapeDataString(nodeId)}/role",
                                                new { Role = role }, ct);
@@ -44,6 +50,9 @@ public sealed partial class StreamingAdminHttpClient
 
     public Task<OperationResult<BeepStreamConfigFile?>> AdminGetNodeConfigAsync(string nodeId, CancellationToken ct = default)
         => GetAsync<BeepStreamConfigFile?>($"{ClusterRoute}/nodes/{Uri.EscapeDataString(nodeId)}/config", ct);
+
+    public Task<OperationResult<NodeAdminResult>> AdminSaveNodeConfigAsync(string nodeId, BeepStreamConfigFile config, CancellationToken ct = default)
+        => PutAsync<BeepStreamConfigFile, NodeAdminResult>($"{ClusterRoute}/nodes/{Uri.EscapeDataString(nodeId)}/config", config, ct);
 
     public Task<OperationResult<int>> SeedTopicsAsync(IReadOnlyList<string> topics, int partitionCount = 1, CancellationToken ct = default)
         => PostAsync<object, int>($"{ClusterRoute}/topics/seed",

@@ -140,14 +140,14 @@ namespace TheTechIdea.Beep.StreamandEvents
 
                     foreach (var node in nodes)
                     {
-                        if (node.Status == NodeStatus.Dead) continue;
+                        if (node.RuntimeStatus == NodeStatus.Dead) continue;
 
                         var elapsed = now - node.LastHeartbeat;
 
-                        if (elapsed > deadThreshold && node.Status == NodeStatus.Suspect)
+                        if (elapsed > deadThreshold && node.RuntimeStatus == NodeStatus.Suspect)
                         {
                             // ── Suspect → Dead ──
-                            _metadata.UpdateNodeStatus(node.NodeId, NodeStatus.Dead);
+                            _metadata.UpdateNodeRuntimeStatus(node.NodeId, NodeStatus.Dead);
 
                             var args = new NodeHealthEventArgs
                             {
@@ -174,10 +174,10 @@ namespace TheTechIdea.Beep.StreamandEvents
                                     node.NodeId);
                             }
                         }
-                        else if (elapsed > suspectThreshold && node.Status == NodeStatus.Running)
+                        else if (elapsed > suspectThreshold && node.RuntimeStatus == NodeStatus.Running)
                         {
                             // ── Alive → Suspect ──
-                            _metadata.UpdateNodeStatus(node.NodeId, NodeStatus.Suspect);
+                            _metadata.UpdateNodeRuntimeStatus(node.NodeId, NodeStatus.Suspect);
 
                             var args = new NodeHealthEventArgs
                             {
@@ -193,10 +193,10 @@ namespace TheTechIdea.Beep.StreamandEvents
                                 $"Node {node.NodeId} is SUSPECT (no heartbeat for {elapsed.TotalSeconds:F0}s).",
                                 node.NodeId);
                         }
-                        else if (elapsed <= suspectThreshold && node.Status == NodeStatus.Suspect)
+                        else if (elapsed <= suspectThreshold && node.RuntimeStatus == NodeStatus.Suspect)
                         {
                             // ── Suspect → Alive (recovered) ──
-                            _metadata.UpdateNodeStatus(node.NodeId, NodeStatus.Running);
+                            _metadata.UpdateNodeRuntimeStatus(node.NodeId, NodeStatus.Running);
 
                             var args = new NodeHealthEventArgs
                             {
@@ -217,7 +217,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                         _healthCache[node.NodeId] = new NodeHealthSnapshot
                         {
                             NodeId = node.NodeId,
-                            Status = node.Status,
+                            Status = node.RuntimeStatus,
                             Timestamp = now
                         };
                     }

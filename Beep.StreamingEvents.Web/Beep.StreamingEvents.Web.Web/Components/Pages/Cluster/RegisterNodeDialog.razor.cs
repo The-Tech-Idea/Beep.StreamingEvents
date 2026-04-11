@@ -21,6 +21,7 @@ public partial class RegisterNodeDialog
     private string            _clusterSeedsText = string.Empty;
     private string            _fileDataDir      = "./beep-data";
     private string            _storageConnectionString = string.Empty;
+    private BeepStreamConfigFile? _loadedConfig;
     private bool              _isBusy;
     private string?           _error;
 
@@ -53,7 +54,10 @@ public partial class RegisterNodeDialog
 
         var result = await AdminClient.AdminGetNodeConfigAsync(ExistingNode.NodeId);
         if (result.IsSuccess && result.Value is not null)
-            ApplyConfig(result.Value);
+        {
+            _loadedConfig = result.Value.Clone();
+            ApplyConfig(_loadedConfig);
+        }
     }
 
     private async Task Submit()
@@ -70,7 +74,7 @@ public partial class RegisterNodeDialog
         {
             var result = IsEditMode
                 ? await UpdateExistingNodeAsync()
-                : await AdminClient.AdminRegisterNodeAsync(_spec);
+                : await CreateNodeAsync();
 
             if (!result.IsSuccess)
             {
@@ -109,13 +113,17 @@ public partial class RegisterNodeDialog
         if (!updateResult.IsSuccess)
             return updateResult;
 
-        var storageResult = await AdminClient.AdminSetNodeStorageAsync(nodeId, SelectedStorageProvider, _spec.StorageConfig);
-        if (!storageResult.IsSuccess)
-            return storageResult;
+        return await AdminClient.AdminSaveNodeConfigAsync(nodeId, BuildConfigForPersistence(nodeId));
+    }
 
-        return _spec.ClusterSeeds is { Length: > 0 }
-            ? await AdminClient.AdminAssignNodeToClusterAsync(nodeId, _spec.ClusterSeeds, _spec.ReplicationFactor)
-            : await AdminClient.AdminRemoveNodeFromClusterAsync(nodeId);
+    private async Task<OperationResult<NodeAdminResult>> CreateNodeAsync()
+    {
+        var registerResult = await AdminClient.AdminRegisterNodeAsync(_spec);
+        if (!registerResult.IsSuccess)
+            return registerResult;
+
+        var nodeId = registerResult.Value?.NodeId ?? _spec.NodeId;
+        return await AdminClient.AdminSaveNodeConfigAsync(nodeId, BuildConfigForPersistence(nodeId));
     }
 
     private void ApplyNodeSummary(NodeSummaryDto node)
@@ -157,6 +165,49 @@ public partial class RegisterNodeDialog
         _spec.ClusterSeeds = string.IsNullOrWhiteSpace(_clusterSeedsText)
             ? Array.Empty<string>()
             : _clusterSeedsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    private BeepStreamConfigFile BuildConfigForPersistence(string nodeId)
+    {
+        var config = _loadedConfig?.Clone() ?? new BeepStreamConfigFile();
+
+        config.SetNormalized("nodeId", nodeId);
+        config.SetNormalized("role", _spec.Role);
+
+        if (_spec.Port > 0)
+        {
+            config.Set("node.metrics.port", _spec.Port);
+            config.Set("http.port", _spec.Port);
+            config.Set("http.enabled", true);
+        }
+        else
+        {
+            config.Remove("node.metrics.port");
+            config.Remove("http.port");
+            config.Remove("http.enabled");
+        }
+
+        var storageValue = UsesDataDirectory
+            ? _fileDataDir
+            : UsesConnectionString
+                ? _storageConnectionString
+                : null;
+        config.SetStorageProviderConfiguration(SelectedStorageProvider, storageValue);
+
+        if (_spec.ClusterSeeds is { Length: > 0 })
+        {
+            config.Set("cluster.enabled", true);
+            config.Set("cluster.seeds", string.Join(",", _spec.ClusterSeeds));
+            config.Set("cluster.replication.factor", Math.Max(1, _spec.ReplicationFactor));
+        }
+        else
+        {
+            config.Set("cluster.enabled", false);
+            config.Remove("cluster.seeds");
+            config.Remove("cluster.replication.factor");
+        }
+
+        return config;
     }
 
     private static Dictionary<string, string> BuildStorageConfig(BeepStreamConfigFile config, string provider)
@@ -222,6 +273,15 @@ public partial class RegisterNodeDialog
         if (!string.IsNullOrWhiteSpace(value))
             storage[key] = value;
     }
+
+    private bool HasAdvancedDialogSettings()
+        => RemoteNodeConfigEditScope.HasUnmanagedKeys(_loadedConfig, RemoteNodeConfigEditScope.DialogManagedKeys);
+
+    private string GetDialogEditWarning()
+        => RemoteNodeConfigEditScope.BuildWarningMessage(
+            _loadedConfig,
+            RemoteNodeConfigEditScope.DialogManagedKeys,
+            "This dialog only manages role, port, storage, and cluster basics for a registered node record.");
 
     private static string BuildUrl(string? host, int port)
     {

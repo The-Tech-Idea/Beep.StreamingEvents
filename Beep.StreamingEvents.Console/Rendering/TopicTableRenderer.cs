@@ -91,7 +91,7 @@ public static class TopicTableRenderer
         _ => $"{bytes / (1024.0 * 1024 * 1024):F2} GB"
     };
 
-    private static string FormatRetention(RetentionPolicyDto policy)
+    private static string FormatRetention(RetentionPolicyDto? policy)
     {
         if (policy is null) return "∞ (infinite)";
         var parts = new List<string>();

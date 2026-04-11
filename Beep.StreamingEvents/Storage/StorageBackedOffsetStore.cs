@@ -6,7 +6,18 @@ using System.Threading.Tasks;
 namespace TheTechIdea.Beep.StreamandEvents.Storage;
 
 /// <summary>
-/// Durable <see cref="IConsumerOffsetStore"/> backed by <see cref="IStreamStorageProvider"/>.
+/// Bridges cluster-level offset persistence to the underlying <see cref="IStreamStorageProvider"/>.
+/// <para>
+/// Implements <see cref="IConsumerOffsetStore"/> by delegating to
+/// <see cref="IStreamStorageProvider.CommitOffsetAsync"/> and
+/// <see cref="IStreamStorageProvider.GetCommittedOffsetAsync"/>.
+/// This is the canonical storage-backed implementation for cluster group protocol offsets.
+/// </para>
+/// <para>
+/// This class does <b>not</b> implement <c>ICheckpointStore</c> — the two interfaces operate at
+/// different abstraction layers with incompatible partition key schemas.
+/// See <c>Docs/ConsumerPositionContracts.md</c>.
+/// </para>
 /// </summary>
 public sealed class StorageBackedOffsetStore : IConsumerOffsetStore
 {

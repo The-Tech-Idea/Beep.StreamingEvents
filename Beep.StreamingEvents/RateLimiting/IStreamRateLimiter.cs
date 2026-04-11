@@ -6,6 +6,15 @@ namespace TheTechIdea.Beep.StreamandEvents.RateLimiting;
 
 // ── Rate Limiter Interface ────────────────────────────────────────────────────
 
+/// <summary>
+/// Token-bucket rate limiter for incoming publish and consume requests.
+/// Enforces per-client, per-topic limits on message count and byte throughput.
+/// <para>
+/// Implementations use a sliding-window token-bucket algorithm.
+/// Configure limits per client/topic pair via <see cref="SetConfig"/>,
+/// then call <see cref="TryAcquireAsync"/> before each publish or consume operation.
+/// </para>
+/// </summary>
 public interface IStreamRateLimiter
 {
     /// <summary>

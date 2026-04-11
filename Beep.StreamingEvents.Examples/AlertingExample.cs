@@ -12,8 +12,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using TheTechIdea.Beep.StreamandEvents;
 using TheTechIdea.Beep.StreamandEvents.Services;
 
@@ -34,8 +36,10 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             Console.WriteLine("--- Notification Channels ---");
 
             // Webhook channel (for production — PagerDuty, Slack, etc.)
+            using var alertHttpClient = new System.Net.Http.HttpClient();
             var webhookChannel = new WebhookAlertChannel(
-                "https://hooks.example.com/alerts");
+                "https://hooks.example.com/alerts",
+                alertHttpClient);
             alertMgr.AddChannel(webhookChannel);
             Console.WriteLine($"  Added channel: {webhookChannel.Name}");
 
@@ -57,37 +61,36 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             await alertMgr.AddRuleAsync(new AlertRuleDto
             {
                 RuleId = "high-error-rate",
-                RuleName = "High Error Rate",
-                MetricName = "messages.failed",
+                Name = "High Error Rate",
+                Metric = "messages.failed",
                 Threshold = 10.0,
-                Operator = ">",
-                Severity = "critical",
-                EvaluationWindow = TimeSpan.FromMinutes(5),
-                CooldownPeriod = TimeSpan.FromMinutes(15)
+                Operator = "gt",
+                Severity = "Critical",
+                Duration = "PT5M"
             });
             Console.WriteLine("  Rule 'high-error-rate': messages.failed > 10 (critical)");
 
             await alertMgr.AddRuleAsync(new AlertRuleDto
             {
                 RuleId = "lag-warning",
-                RuleName = "Consumer Lag Warning",
-                MetricName = "consumer.lag",
+                Name = "Consumer Lag Warning",
+                Metric = "consumer.lag",
                 Threshold = 1000.0,
-                Operator = ">",
-                Severity = "warning",
-                EvaluationWindow = TimeSpan.FromMinutes(10)
+                Operator = "gt",
+                Severity = "Warning",
+                Duration = "PT10M"
             });
             Console.WriteLine("  Rule 'lag-warning': consumer.lag > 1000 (warning)");
 
             await alertMgr.AddRuleAsync(new AlertRuleDto
             {
                 RuleId = "throughput-drop",
-                RuleName = "Throughput Drop",
-                MetricName = "messages.published.rate",
+                Name = "Throughput Drop",
+                Metric = "messages.published.rate",
                 Threshold = 100.0,
-                Operator = "<",
-                Severity = "warning",
-                EvaluationWindow = TimeSpan.FromMinutes(5)
+                Operator = "lt",
+                Severity = "Warning",
+                Duration = "PT5M"
             });
             Console.WriteLine("  Rule 'throughput-drop': messages.published.rate < 100 (warning)\n");
 
@@ -110,7 +113,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
 
             // Evaluate again — lag-warning should be suppressed
             var postSilence = await alertMgr.EvaluateOnceAsync();
-            var lagEval = postSilence.Find(e => e.RuleId == "lag-warning");
+            var lagEval = postSilence.FirstOrDefault(e => e.RuleId == "lag-warning");
             Console.WriteLine($"  lag-warning after silence: fired={lagEval?.Fired ?? false}\n");
 
             // ── 6. Start continuous evaluation ────────────────────────────────

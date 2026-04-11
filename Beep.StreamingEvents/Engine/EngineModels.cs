@@ -10,15 +10,49 @@ namespace TheTechIdea.Beep.StreamandEvents
 
     // ── ClusterMetadataStore DTOs ────────────────────────────────────────────
 
+    /// <summary>
+    /// Controller-owned membership state for a node.
+    /// Distinct from <see cref="NodeStatus"/>, which describes runtime health.
+    /// </summary>
+    public enum NodeMembershipState
+    {
+        Provisioned,
+        Joining,
+        Active,
+        Draining,
+        Stopped,
+        Faulted,
+        Removed
+    }
+
     /// <summary>Registration record for a node in the cluster.</summary>
     public sealed class NodeRegistration
     {
         public string NodeId { get; init; }
+        public string? ClusterId { get; init; }
         public NodeRole Role { get; init; }
-        public NodeStatus Status { get; set; }
-        public string Endpoint { get; init; }
+        public NodeStatus RuntimeStatus { get; set; } = NodeStatus.Created;
+        public NodeMembershipState MembershipState { get; set; } = NodeMembershipState.Provisioned;
+        public long Incarnation { get; set; }
+        public string Endpoint { get; init; } = string.Empty;
         public DateTime LastHeartbeat { get; set; }
         public DateTime RegisteredAt { get; init; } = DateTime.UtcNow;
+
+        /// <summary>
+        /// Backward-compatible alias over <see cref="RuntimeStatus"/>.
+        /// Keep runtime health and membership semantics separate in new code.
+        /// </summary>
+        public NodeStatus Status
+        {
+            get => RuntimeStatus;
+            set => RuntimeStatus = value;
+        }
+
+        /// <summary>
+        /// Whether this node can currently participate in assignments.
+        /// </summary>
+        public bool CanServeAssignments =>
+            MembershipState == NodeMembershipState.Active && RuntimeStatus == NodeStatus.Running;
     }
 
     /// <summary>Metadata for a topic managed by the cluster.</summary>

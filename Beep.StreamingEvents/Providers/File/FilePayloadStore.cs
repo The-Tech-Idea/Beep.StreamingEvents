@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -15,19 +16,23 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// </summary>
     public sealed class FilePayloadStore : IPayloadStore
     {
+        private const int PayloadBufferSize = 16 * 1024;
         private readonly string _dir;
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
+        private readonly ILogger<FilePayloadStore>? _logger;
 
-        public FilePayloadStore(BeepStreamConfigFile config)
+        public FilePayloadStore(BeepStreamConfigFile config, ILogger<FilePayloadStore>? logger = null)
         {
             var root = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _dir = Path.Combine(root, "payloads");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
-        public FilePayloadStore(string dataDir)
+        public FilePayloadStore(string dataDir, ILogger<FilePayloadStore>? logger = null)
         {
             _dir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "payloads");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
@@ -72,37 +77,39 @@ namespace TheTechIdea.Beep.StreamandEvents
             return Task.FromResult(entry);
         }
 
-        public Task<ReadOnlyMemory<byte>?> RetrieveAsync(string claimId, CancellationToken ct = default)
+        public async Task<ReadOnlyMemory<byte>?> RetrieveAsync(string claimId, CancellationToken ct = default)
         {
             var metaPath = GetMetaPath(claimId);
-            if (!File.Exists(metaPath)) return Task.FromResult<ReadOnlyMemory<byte>?>(null);
+            if (!File.Exists(metaPath)) return null;
 
-            var doc = LoadMeta(metaPath);
+            var doc = await TryLoadMetaAsync(metaPath, ct, "retrieve payload").ConfigureAwait(false);
+            if (doc is null) return null;
             if (IsExpired(doc))
             {
                 DeleteFiles(claimId);
-                return Task.FromResult<ReadOnlyMemory<byte>?>(null);
+                return null;
             }
 
             var binPath = GetBinPath(claimId);
-            if (!File.Exists(binPath)) return Task.FromResult<ReadOnlyMemory<byte>?>(null);
+            if (!File.Exists(binPath)) return null;
 
-            return Task.FromResult<ReadOnlyMemory<byte>?>(File.ReadAllBytes(binPath));
+            return await ReadBytesAsync(binPath, ct).ConfigureAwait(false);
         }
 
-        public Task<PayloadStoreEntry?> RetrieveMetadataAsync(string claimId, CancellationToken ct = default)
+        public async Task<PayloadStoreEntry?> RetrieveMetadataAsync(string claimId, CancellationToken ct = default)
         {
             var metaPath = GetMetaPath(claimId);
-            if (!File.Exists(metaPath)) return Task.FromResult<PayloadStoreEntry?>(null);
+            if (!File.Exists(metaPath)) return null;
 
-            var doc = LoadMeta(metaPath);
+            var doc = await TryLoadMetaAsync(metaPath, ct, "retrieve metadata").ConfigureAwait(false);
+            if (doc is null) return null;
             if (IsExpired(doc))
             {
                 DeleteFiles(claimId);
-                return Task.FromResult<PayloadStoreEntry?>(null);
+                return null;
             }
 
-            return Task.FromResult<PayloadStoreEntry?>(ToEntry(doc));
+            return ToEntry(doc);
         }
 
         public Task DeleteAsync(string claimId, CancellationToken ct = default)
@@ -111,19 +118,20 @@ namespace TheTechIdea.Beep.StreamandEvents
             return Task.CompletedTask;
         }
 
-        public Task<bool> ExistsAsync(string claimId, CancellationToken ct = default)
+        public async Task<bool> ExistsAsync(string claimId, CancellationToken ct = default)
         {
             var metaPath = GetMetaPath(claimId);
-            if (!File.Exists(metaPath)) return Task.FromResult(false);
+            if (!File.Exists(metaPath)) return false;
 
-            var doc = LoadMeta(metaPath);
+            var doc = await TryLoadMetaAsync(metaPath, ct, "check exists").ConfigureAwait(false);
+            if (doc is null) return false;
             if (IsExpired(doc))
             {
                 DeleteFiles(claimId);
-                return Task.FromResult(false);
+                return false;
             }
 
-            return Task.FromResult(true);
+            return true;
         }
 
         public async IAsyncEnumerable<PayloadStoreEntry> ListExpiredAsync(
@@ -132,26 +140,29 @@ namespace TheTechIdea.Beep.StreamandEvents
             foreach (var metaFile in Directory.GetFiles(_dir, "*.json"))
             {
                 ct.ThrowIfCancellationRequested();
-                var doc = LoadMeta(metaFile);
+                var doc = await TryLoadMetaAsync(metaFile, ct, "list expired").ConfigureAwait(false);
+                if (doc is null) continue;
                 if (IsExpired(doc))
                     yield return ToEntry(doc);
             }
             await Task.CompletedTask;
         }
 
-        public Task<int> PurgeExpiredAsync(CancellationToken ct = default)
+        public async Task<int> PurgeExpiredAsync(CancellationToken ct = default)
         {
             int count = 0;
             foreach (var metaFile in Directory.GetFiles(_dir, "*.json"))
             {
-                var doc = LoadMeta(metaFile);
+                ct.ThrowIfCancellationRequested();
+                var doc = await TryLoadMetaAsync(metaFile, ct, "purge expired").ConfigureAwait(false);
+                if (doc is null) continue;
                 if (IsExpired(doc))
                 {
                     DeleteFiles(doc.ClaimId ?? Path.GetFileNameWithoutExtension(metaFile));
                     count++;
                 }
             }
-            return Task.FromResult(count);
+            return count;
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -173,11 +184,25 @@ namespace TheTechIdea.Beep.StreamandEvents
         private static bool IsExpired(PayloadMetaDoc doc)
             => doc.ExpiresAt.HasValue && doc.ExpiresAt.Value <= DateTimeOffset.UtcNow;
 
-        private static PayloadMetaDoc LoadMeta(string path)
+        private async Task<PayloadMetaDoc?> TryLoadMetaAsync(string path, CancellationToken cancellationToken, string operation)
         {
-            var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<PayloadMetaDoc>(json)
-                   ?? throw new InvalidOperationException($"Failed to deserialize {path}");
+            try
+            {
+                return await FileJsonDocumentStore.ReadAsync<PayloadMetaDoc>(path, s_json, cancellationToken).ConfigureAwait(false)
+                       ?? throw new InvalidOperationException($"Failed to deserialize {path}");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Payload store {Operation} skipped corrupt metadata at {MetadataPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
         private static PayloadStoreEntry ToEntry(PayloadMetaDoc doc)
@@ -195,18 +220,88 @@ namespace TheTechIdea.Beep.StreamandEvents
         }
 
         private static void AtomicWrite<T>(string path, T doc)
-        {
-            var tmp = path + ".tmp";
-            var json = JsonSerializer.Serialize(doc, s_json);
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, path, overwrite: true);
-        }
+            => FileJsonDocumentStore.WriteAtomic(path, doc, s_json);
 
         private static void AtomicWriteBytes(string path, byte[] data)
         {
-            var tmp = path + ".tmp";
-            File.WriteAllBytes(tmp, data);
-            File.Move(tmp, path, overwrite: true);
+            EnsureDirectory(path);
+
+            var tempPath = GetTempPath(path);
+            try
+            {
+                using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, PayloadBufferSize, FileOptions.None))
+                {
+                    stream.Write(data);
+                    stream.Flush(flushToDisk: true);
+                }
+
+                File.Move(tempPath, path, overwrite: true);
+            }
+            finally
+            {
+                TryDeleteTempPath(tempPath);
+            }
+        }
+
+        private static async Task<byte[]> ReadBytesAsync(string path, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            await using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete,
+                PayloadBufferSize,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+            if (stream.Length == 0)
+                return Array.Empty<byte>();
+
+            if (stream.Length > int.MaxValue)
+                throw new IOException($"Payload file '{path}' exceeds the supported size.");
+
+            var buffer = new byte[checked((int)stream.Length)];
+            var offset = 0;
+            while (offset < buffer.Length)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(offset), cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                    throw new EndOfStreamException($"Unexpected end of payload file '{path}'.");
+
+                offset += read;
+            }
+
+            return buffer;
+        }
+
+        private static void EnsureDirectory(string path)
+        {
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory))
+                Directory.CreateDirectory(directory);
+        }
+
+        private static string GetTempPath(string path)
+        {
+            var directory = Path.GetDirectoryName(path) ?? string.Empty;
+            var fileName = Path.GetFileName(path);
+            return Path.Combine(directory, $".{fileName}.{Guid.NewGuid():N}.tmp");
+        }
+
+        private static void TryDeleteTempPath(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
 
         private static string ComputeChecksum(byte[] data)

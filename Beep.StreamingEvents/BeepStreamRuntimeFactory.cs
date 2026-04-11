@@ -7,6 +7,70 @@ using TheTechIdea.Beep.StreamandEvents.Storage;
 namespace TheTechIdea.Beep.StreamandEvents;
 
 /// <summary>
+/// Canonical bundle of provider-backed runtime services for a single node.
+/// This makes the active runtime composition explicit instead of leaving resolved services
+/// scattered across options and partially consumed constructors.
+/// </summary>
+public sealed class BeepStreamRuntimeServices
+{
+    public BeepStreamRuntimeServices(
+        IEventSerializer serializer,
+        IEventSchemaRegistry? schemaRegistry = null,
+        IIdempotencyStore? idempotencyStore = null,
+        IDeadLetterWriter? deadLetterWriter = null,
+        IOutboxStore? outboxStore = null,
+        ILeaderElection? leaderElection = null,
+        IPayloadStore? payloadStore = null,
+        ICheckpointStore? checkpointStore = null,
+        IEventStore? eventStore = null,
+        ISagaStateStore<object>? sagaStateStore = null,
+        IOffsetSeeker? offsetSeeker = null,
+        ISchemaRegistry? schemaRegistryStore = null,
+        IDistributedLock? distributedLock = null,
+        IDlqReprocessor? dlqReprocessor = null,
+        IConsumerLagMonitor? consumerLagMonitor = null,
+        ITenantStreamRegistry? tenantStreamRegistry = null,
+        ISnapshotStore<object>? snapshotStore = null)
+    {
+        Serializer = serializer ?? throw new ArgumentNullException(nameof(serializer));
+        SchemaRegistry = schemaRegistry;
+        IdempotencyStore = idempotencyStore;
+        DeadLetterWriter = deadLetterWriter;
+        OutboxStore = outboxStore;
+        LeaderElection = leaderElection;
+        PayloadStore = payloadStore;
+        CheckpointStore = checkpointStore;
+        EventStore = eventStore;
+        SagaStateStore = sagaStateStore;
+        OffsetSeeker = offsetSeeker;
+        SchemaRegistryStore = schemaRegistryStore;
+        DistributedLock = distributedLock;
+        DlqReprocessor = dlqReprocessor;
+        ConsumerLagMonitor = consumerLagMonitor;
+        TenantStreamRegistry = tenantStreamRegistry;
+        SnapshotStore = snapshotStore;
+    }
+
+    public IEventSerializer Serializer { get; }
+    public IEventSchemaRegistry? SchemaRegistry { get; }
+    public IIdempotencyStore? IdempotencyStore { get; }
+    public IDeadLetterWriter? DeadLetterWriter { get; }
+    public IOutboxStore? OutboxStore { get; }
+    public ILeaderElection? LeaderElection { get; }
+    public IPayloadStore? PayloadStore { get; }
+    public ICheckpointStore? CheckpointStore { get; }
+    public IEventStore? EventStore { get; }
+    public ISagaStateStore<object>? SagaStateStore { get; }
+    public IOffsetSeeker? OffsetSeeker { get; }
+    public ISchemaRegistry? SchemaRegistryStore { get; }
+    public IDistributedLock? DistributedLock { get; }
+    public IDlqReprocessor? DlqReprocessor { get; }
+    public IConsumerLagMonitor? ConsumerLagMonitor { get; }
+    public ITenantStreamRegistry? TenantStreamRegistry { get; }
+    public ISnapshotStore<object>? SnapshotStore { get; }
+}
+
+/// <summary>
 /// Fully constructed node runtime returned by <see cref="BeepStreamRuntimeFactory"/>.
 /// Hosts can register the pieces they need without duplicating node/bootstrap logic.
 /// </summary>
@@ -16,15 +80,14 @@ public sealed class BeepStreamRuntime
         BeepStreamingNode node,
         IStreamStorageProvider storageProvider,
         IBrokerAdapter brokerAdapter,
-        IEventSerializer serializer,
-        IPayloadStore payloadStore,
+        BeepStreamRuntimeServices services,
         ITierMigrationService? tierMigrationService)
     {
         Node = node ?? throw new ArgumentNullException(nameof(node));
         StorageProvider = storageProvider ?? throw new ArgumentNullException(nameof(storageProvider));
         BrokerAdapter = brokerAdapter ?? throw new ArgumentNullException(nameof(brokerAdapter));
-        Serializer = serializer ?? throw new ArgumentNullException(nameof(serializer));
-        PayloadStore = payloadStore ?? throw new ArgumentNullException(nameof(payloadStore));
+        Services = services ?? throw new ArgumentNullException(nameof(services));
+        PayloadStore = services.PayloadStore ?? throw new ArgumentNullException(nameof(services));
         TierMigrationService = tierMigrationService;
     }
 
@@ -32,13 +95,26 @@ public sealed class BeepStreamRuntime
     public EventStreamingCoordinator Coordinator => Node.Coordinator;
     public IStreamStorageProvider StorageProvider { get; }
     public IBrokerAdapter BrokerAdapter { get; }
-    public IEventSerializer Serializer { get; }
+    public BeepStreamRuntimeServices Services { get; }
+    public IEventSerializer Serializer => Services.Serializer;
     public IPayloadStore PayloadStore { get; }
     public ITierMigrationService? TierMigrationService { get; }
 }
 
 /// <summary>
-/// Shared host bootstrap for building a node runtime, including optional tiered storage.
+/// Canonical factory for fully configured <see cref="BeepStreamRuntime"/> bundles.
+/// <para>
+/// Preferred over <see cref="BeepStreaming"/> for host applications because it:
+/// <list type="bullet">
+///   <item><description>Always returns a <see cref="BeepStreamRuntime"/> with all runtime services wired</description></item>
+///   <item><description>Works identically for in-memory and storage-backed nodes</description></item>
+///   <item><description>Is DI-friendly (register as singleton, inject where needed)</description></item>
+/// </list>
+/// </para>
+/// <para>
+/// <see cref="BeepStreaming"/> is still valid for samples and tests but does not return
+/// a <see cref="BeepStreamRuntime"/> for in-memory paths.
+/// </para>
 /// </summary>
 public static class BeepStreamRuntimeFactory
 {
@@ -68,15 +144,11 @@ public static class BeepStreamRuntimeFactory
         ArgumentNullException.ThrowIfNull(options);
 
         options.InstanceId ??= $"beep-{Guid.NewGuid():N}"[..12];
+        BeepStreaming.ValidateTieredStorageConfiguration(options);
 
         var hotStorage = options.StorageProvider ?? new InMemoryStorageProvider();
-        var serializer = options.Serializer ?? new JsonEventSerializer();
-        var schemaRegistry = options.SchemaRegistry ?? new InMemorySchemaRegistry();
-        var idempotencyStore = options.IdempotencyStore ?? new InMemoryIdempotencyStore();
-        var deadLetterWriter = options.DeadLetterWriter ?? new InMemoryDeadLetterWriter();
-        var outboxStore = options.OutboxStore ?? new InMemoryOutboxStore();
-        var leaderElection = options.LeaderElection ?? new InMemoryLeaderElection(new InMemoryDistributedLock());
         var payloadStore = options.PayloadStore ?? new InMemoryPayloadStore();
+        var serializer = options.Serializer ?? new JsonEventSerializer();
 
         ITierMigrationService? tierMigrationService = null;
         IStreamStorageProvider storageProvider = hotStorage;
@@ -92,24 +164,51 @@ public static class BeepStreamRuntimeFactory
         }
 
         var broker = new StorageBackedBrokerAdapter(storageProvider);
-        var coordinator = new EventStreamingCoordinator(
-            broker,
-            serializer,
-            schemaRegistry,
-            idempotencyStore,
-            deadLetterWriter,
-            outboxStore,
-            leaderElection,
-            options.InstanceId,
-            payloadStore);
+        var services = CreateRuntimeServices(options, broker);
+        var coordinator = new EventStreamingCoordinator(broker, services, options.InstanceId);
 
         var node = new BeepStreamingNode(coordinator, new BeepStreamNodeConfig
         {
             NodeId = options.InstanceId,
             Role = options.Role
         });
+        node.ClusterId = options.ClusterId;
 
-        return new BeepStreamRuntime(node, storageProvider, broker, serializer, payloadStore, tierMigrationService);
+        return new BeepStreamRuntime(node, storageProvider, broker, services, tierMigrationService);
+    }
+
+    internal static BeepStreamRuntimeServices CreateRuntimeServices(BeepStreamingOptions options, IBrokerAdapter broker)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(broker);
+
+        BeepStreaming.ValidateRuntimeProviderConfiguration(options, broker);
+
+        var distributedLock = options.DistributedLock ?? new InMemoryDistributedLock();
+        var leaderElection = options.LeaderElection ?? new InMemoryLeaderElection(distributedLock);
+
+        IConsumerLagMonitor? consumerLagMonitor = options.ConsumerLagMonitor;
+        if (consumerLagMonitor is null && broker is InMemoryBrokerAdapter inMemoryBroker)
+            consumerLagMonitor = new InMemoryLagMonitor(inMemoryBroker);
+
+        return new BeepStreamRuntimeServices(
+            serializer: options.Serializer ?? new JsonEventSerializer(),
+            schemaRegistry: options.SchemaRegistry ?? new InMemorySchemaRegistry(),
+            idempotencyStore: options.IdempotencyStore ?? new InMemoryIdempotencyStore(),
+            deadLetterWriter: options.DeadLetterWriter ?? new InMemoryDeadLetterWriter(),
+            outboxStore: options.OutboxStore ?? new InMemoryOutboxStore(),
+            leaderElection: leaderElection,
+            payloadStore: options.PayloadStore ?? new InMemoryPayloadStore(),
+            checkpointStore: options.CheckpointStore ?? new InMemoryCheckpointStore(),
+            eventStore: options.EventStore ?? new InMemoryEventStore(),
+            sagaStateStore: options.SagaStateStore ?? new InMemorySagaStateStore<object>(),
+            offsetSeeker: options.OffsetSeeker ?? new InMemoryOffsetSeeker(),
+            schemaRegistryStore: options.SchemaRegistryStore ?? new InMemoryStreamSchemaRegistry(),
+            distributedLock: distributedLock,
+            dlqReprocessor: options.DlqReprocessor ?? new InMemoryDlqReprocessor(),
+            consumerLagMonitor: consumerLagMonitor,
+            tenantStreamRegistry: options.TenantStreamRegistry ?? new InMemoryTenantRegistry(),
+            snapshotStore: options.SnapshotStore ?? new InMemorySnapshotStore<object>());
     }
 
     private static TieredStorageConfig BuildTieredStorageConfig(TieredStorageOptions tier)

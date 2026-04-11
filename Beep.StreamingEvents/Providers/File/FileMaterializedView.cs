@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -22,19 +23,22 @@ namespace TheTechIdea.Beep.StreamandEvents
         }
 
         private readonly string _viewDir;
+        private readonly ILogger<FileMaterializedView<TKey, TValue>>? _logger;
 
         public event EventHandler<MaterializedViewUpdatedArgs<TKey, TValue>>? OnUpdated;
 
-        public FileMaterializedView(BeepStreamConfigFile config, string viewName = "default")
+        public FileMaterializedView(BeepStreamConfigFile config, string viewName = "default", ILogger<FileMaterializedView<TKey, TValue>>? logger = null)
         {
             var dataDir = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _viewDir = Path.Combine(dataDir, "materialized_view", CrossPlatformPath.SanitizeName(viewName ?? "default"));
+            _logger = logger;
             Directory.CreateDirectory(_viewDir);
         }
 
-        public FileMaterializedView(string dataDir, string viewName = "default")
+        public FileMaterializedView(string dataDir, string viewName = "default", ILogger<FileMaterializedView<TKey, TValue>>? logger = null)
         {
             _viewDir = Path.Combine(dataDir, "materialized_view", CrossPlatformPath.SanitizeName(viewName ?? "default"));
+            _logger = logger;
             Directory.CreateDirectory(_viewDir);
         }
 
@@ -44,9 +48,9 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             var path = KeyPath(key);
             if (!File.Exists(path)) return default;
-            var doc = await ReadDocAsync(path, cancellationToken).ConfigureAwait(false);
+            var doc = await ReadDocAsync(path, cancellationToken, "get").ConfigureAwait(false);
             if (doc is null) return default;
-            return JsonSerializer.Deserialize<TValue>(doc.ValueJson);
+            return TryDeserializeValue(doc.ValueJson, path, "get");
         }
 
         public async IAsyncEnumerable<KeyValuePair<TKey, TValue>> GetAllAsync(
@@ -55,11 +59,13 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (!Directory.Exists(_viewDir)) yield break;
             foreach (var file in Directory.GetFiles(_viewDir, "*.json"))
             {
-                var doc = await ReadDocAsync(file, cancellationToken).ConfigureAwait(false);
+                var doc = await ReadDocAsync(file, cancellationToken, "get all").ConfigureAwait(false);
                 if (doc is null) continue;
-                var k = JsonSerializer.Deserialize<TKey>(doc.KeyJson)!;
-                var v = JsonSerializer.Deserialize<TValue>(doc.ValueJson)!;
-                yield return new KeyValuePair<TKey, TValue>(k, v);
+
+                if (!TryDeserializeEntry(doc, file, "get all", out var entry))
+                    continue;
+
+                yield return entry;
             }
         }
 
@@ -82,11 +88,11 @@ namespace TheTechIdea.Beep.StreamandEvents
             bool hadOld = false;
             if (File.Exists(path))
             {
-                var existing = await ReadDocAsync(path, cancellationToken).ConfigureAwait(false);
+                var existing = await ReadDocAsync(path, cancellationToken, "put").ConfigureAwait(false);
                 if (existing is not null)
                 {
-                    oldValue = JsonSerializer.Deserialize<TValue>(existing.ValueJson);
-                    hadOld = true;
+                    oldValue = TryDeserializeValue(existing.ValueJson, path, "put");
+                    hadOld = oldValue is not null;
                 }
             }
 
@@ -102,9 +108,9 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (!File.Exists(path)) return;
 
             TValue? oldValue = default;
-            var doc = await ReadDocAsync(path, cancellationToken).ConfigureAwait(false);
+            var doc = await ReadDocAsync(path, cancellationToken, "delete").ConfigureAwait(false);
             if (doc is not null)
-                oldValue = JsonSerializer.Deserialize<TValue>(doc.ValueJson);
+                oldValue = TryDeserializeValue(doc.ValueJson, path, "delete");
 
             File.Delete(path);
 
@@ -121,24 +127,63 @@ namespace TheTechIdea.Beep.StreamandEvents
             return Path.Combine(_viewDir, $"{hash}.json");
         }
 
-        private static async Task<ViewDoc?> ReadDocAsync(string path, CancellationToken ct)
+        private TValue? TryDeserializeValue(string valueJson, string path, string operation)
         {
             try
             {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-                return await JsonSerializer.DeserializeAsync<ViewDoc>(stream, cancellationToken: ct).ConfigureAwait(false);
+                return JsonSerializer.Deserialize<TValue>(valueJson);
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Materialized view {Operation} skipped corrupt view record at {ViewPath}",
+                    operation,
+                    path);
+                return default;
+            }
+        }
+
+        private bool TryDeserializeEntry(ViewDoc doc, string path, string operation, out KeyValuePair<TKey, TValue> entry)
+        {
+            try
+            {
+                entry = new KeyValuePair<TKey, TValue>(
+                    JsonSerializer.Deserialize<TKey>(doc.KeyJson)!,
+                    JsonSerializer.Deserialize<TValue>(doc.ValueJson)!);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Materialized view {Operation} skipped corrupt view record at {ViewPath}",
+                    operation,
+                    path);
+                entry = default;
+                return false;
+            }
+        }
+
+        private async Task<ViewDoc?> ReadDocAsync(string path, CancellationToken ct, string operation)
+        {
+            try
+            {
+                return await FileJsonDocumentStore.ReadAsync<ViewDoc>(path, cancellationToken: ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Materialized view {Operation} skipped corrupt view document at {ViewPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
         private static async Task WriteDocAsync(string path, ViewDoc doc, CancellationToken ct)
-        {
-            var tmp = path + ".tmp";
-            using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
-            {
-                await JsonSerializer.SerializeAsync(stream, doc, cancellationToken: ct).ConfigureAwait(false);
-            }
-            File.Move(tmp, path, overwrite: true);
-        }
+            => await FileJsonDocumentStore.WriteAtomicAsync(path, doc, cancellationToken: ct).ConfigureAwait(false);
     }
 }

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents;
 
 namespace TheTechIdea.Beep.StreamandEvents.Services;
@@ -15,6 +16,12 @@ namespace TheTechIdea.Beep.StreamandEvents.Services;
 public sealed class StorageMigrationService
 {
     private const int DefaultBatchSize = 500;
+    private readonly ILogger<StorageMigrationService>? _logger;
+
+    public StorageMigrationService(ILogger<StorageMigrationService>? logger = null)
+    {
+        _logger = logger;
+    }
 
     public record MigrationStats(
         int  TopicsCopied,
@@ -49,7 +56,7 @@ public sealed class StorageMigrationService
         var sw = System.Diagnostics.Stopwatch.StartNew();
 
         // ── 1. Connect / initialise destination ─────────────────────────────
-        await dest.InitializeAsync(ct);
+        await dest.InitializeAsync(ct).ConfigureAwait(false);
 
         // ── 2. List topics to copy ───────────────────────────────────────────
         var allTopics = await source.ListTopicsAsync(ct);
@@ -58,7 +65,7 @@ public sealed class StorageMigrationService
             : allTopics.ToList();
 
         // Load checkpoint if resuming
-        var checkpoint = await LoadCheckpointAsync(checkpointPath, ct);
+        var checkpoint = await LoadCheckpointAsync(checkpointPath, ct).ConfigureAwait(false);
 
         long totalMessages = 0;
         int  topicIndex    = 0;
@@ -76,7 +83,7 @@ public sealed class StorageMigrationService
             // Create topic on dest (idempotent)
             if (!await dest.TopicExistsAsync(topic, ct))
             {
-                await dest.CreateTopicAsync(topic, partitions, new TopicStorageConfig(), ct);
+                await dest.CreateTopicAsync(topic, partitions, new TopicStorageConfig(), ct).ConfigureAwait(false);
             }
 
             // Determine resume offset from checkpoint
@@ -108,19 +115,19 @@ public sealed class StorageMigrationService
                     var batch = await source.ReadAsync(topic, p, offset, batchSize, ct);
                     if (batch.Count == 0) break;
 
-                    await dest.AppendBatchAsync(topic, p, batch, ct);
+                    await dest.AppendBatchAsync(topic, p, batch, ct).ConfigureAwait(false);
                     totalMessages += batch.Count;
                     offset         = batch[^1].Offset + 1;
 
                     // Save checkpoint every batch
                     await SaveCheckpointAsync(checkpointPath,
-                        new MigrationCheckpoint(topic, p, batch[^1].Offset), ct);
+                        new MigrationCheckpoint(topic, p, batch[^1].Offset), ct).ConfigureAwait(false);
                 }
             }
         }
 
         // ── 3. Copy consumer group offsets ───────────────────────────────────
-        long offsetsCopied = await CopyOffsetsAsync(source, dest, topicList, ct);
+        long offsetsCopied = await CopyOffsetsAsync(source, dest, topicList, ct).ConfigureAwait(false);
 
         // ── 4. Optional verification ─────────────────────────────────────────
         bool verificationPassed = false;
@@ -173,7 +180,7 @@ public sealed class StorageMigrationService
 
     // ─────────────────────────────────────────────────────────────────────────
 
-    private static async Task<long> CopyOffsetsAsync(
+    private async Task<long> CopyOffsetsAsync(
         IStreamStorageProvider source,
         IStreamStorageProvider dest,
         IReadOnlyList<string>  topics,
@@ -187,13 +194,15 @@ public sealed class StorageMigrationService
             foreach (var o in offsets)
             {
                 if (!topics.Contains(o.Topic, StringComparer.OrdinalIgnoreCase)) continue;
-                await dest.CommitOffsetAsync(o.ConsumerGroup, o.Topic, o.Partition, o.CommittedOffset, ct);
+                await dest.CommitOffsetAsync(o.ConsumerGroup, o.Topic, o.Partition, o.CommittedOffset, ct).ConfigureAwait(false);
                 count++;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Provider doesn't support wildcard group — silently skip offset copy.
+            _logger?.LogWarning(ex,
+                "Storage migration skipped consumer offset copy because provider {ProviderName} does not support wildcard group listing",
+                source.ProviderName);
         }
 
         return count;
@@ -204,7 +213,7 @@ public sealed class StorageMigrationService
 
     private record MigrationCheckpoint(string LastTopic, int LastPartition, long LastOffset);
 
-    private static async Task<MigrationCheckpoint?> LoadCheckpointAsync(string? path, CancellationToken ct)
+    private async Task<MigrationCheckpoint?> LoadCheckpointAsync(string? path, CancellationToken ct)
     {
         if (path == null || !File.Exists(path)) return null;
         try
@@ -212,17 +221,28 @@ public sealed class StorageMigrationService
             var json = await File.ReadAllTextAsync(path, ct);
             return JsonSerializer.Deserialize<MigrationCheckpoint>(json);
         }
-        catch { return null; }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex,
+                "Storage migration ignored unreadable checkpoint file at {CheckpointPath}",
+                path);
+            return null;
+        }
     }
 
-    private static async Task SaveCheckpointAsync(string? path, MigrationCheckpoint cp, CancellationToken ct)
+    private async Task SaveCheckpointAsync(string? path, MigrationCheckpoint cp, CancellationToken ct)
     {
         if (path == null) return;
         try
         {
             var json = JsonSerializer.Serialize(cp);
-            await File.WriteAllTextAsync(path, json, ct);
+            await File.WriteAllTextAsync(path, json, ct).ConfigureAwait(false);
         }
-        catch { /* best-effort */ }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex,
+                "Storage migration could not persist checkpoint to {CheckpointPath}; continuing without resumable checkpointing",
+                path);
+        }
     }
 }

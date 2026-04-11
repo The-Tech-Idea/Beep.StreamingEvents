@@ -11,12 +11,12 @@ namespace TheTechIdea.Beep.StreamandEvents.Tests.ExampleRegressions;
 //  Local test state types
 // ─────────────────────────────────────────────────────────────────────────────
 
-file sealed class TestSagaState : ISagaState
+sealed class TestSagaState : ISagaState
 {
     public string? OrderId { get; set; }
 }
 
-file sealed class PlaceOrderCommand
+sealed class PlaceOrderCommand
 {
     public string OrderId { get; init; } = Guid.NewGuid().ToString();
 }
@@ -39,7 +39,7 @@ public sealed class SagaRegressionTest : IAsyncLifetime
     {
         _kit   = BeepTestKit.Create("saga-regression");
         _store = new InMemorySagaStateStore<TestSagaState>();
-        await Task.CompletedTask;
+        await _kit.Node.StartAsync();
     }
 
     public async Task DisposeAsync()

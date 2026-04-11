@@ -162,13 +162,18 @@ All storage providers implement:
 ```csharp
 public interface IStreamStorageProvider : IDisposable
 {
-    Task AppendAsync(string topic, int partition, EventEnvelope<byte[]> envelope, CancellationToken ct);
-    IAsyncEnumerable<StoredMessage> ReadAsync(string topic, int partition, long fromOffset, CancellationToken ct);
+    Task InitializeAsync(CancellationToken ct = default);
+    Task<bool> TopicExistsAsync(string topic, CancellationToken ct = default);
+    Task CreateTopicAsync(string topic, int partitionCount, TopicStorageConfig config, CancellationToken ct = default);
+    Task DeleteTopicAsync(string topic, CancellationToken ct = default);
+
+    Task<long> AppendAsync(string topic, int partition, StoredMessage message, CancellationToken ct = default);
+    Task<IReadOnlyList<StoredMessage>> ReadAsync(string topic, int partition, long fromOffset, int maxCount, CancellationToken ct = default);
     Task<long> GetLatestOffsetAsync(string topic, int partition, CancellationToken ct);
-    Task CommitOffsetAsync(string topic, int partition, string consumerGroup, long offset, CancellationToken ct);
-    Task<long> GetCommittedOffsetAsync(string topic, int partition, string consumerGroup, CancellationToken ct);
-    Task CreateTopicAsync(string topic, int partitionCount, CancellationToken ct);
-    Task DeleteTopicAsync(string topic, CancellationToken ct);
+    Task CommitOffsetAsync(string consumerGroup, string topic, int partition, long offset, CancellationToken ct = default);
+    Task<long> GetCommittedOffsetAsync(string consumerGroup, string topic, int partition, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ListTopicsAsync(CancellationToken ct = default);
+    Task<TopicMetadata?> GetTopicMetadataAsync(string topic, CancellationToken ct = default);
 }
 ```
 
@@ -194,12 +199,12 @@ closed log segments, while providers without it continue to use the synthetic ho
 ```csharp
 public class MyCustomStorageProvider : IStreamStorageProvider
 {
-    public Task AppendAsync(string topic, int partition, EventEnvelope<byte[]> envelope, CancellationToken ct)
+    public Task<long> AppendAsync(string topic, int partition, StoredMessage message, CancellationToken ct)
     {
         // Write to your backing store
     }
 
-    public IAsyncEnumerable<StoredMessage> ReadAsync(string topic, int partition, long fromOffset, CancellationToken ct)
+    public Task<IReadOnlyList<StoredMessage>> ReadAsync(string topic, int partition, long fromOffset, int maxCount, CancellationToken ct)
     {
         // Read from your backing store
     }

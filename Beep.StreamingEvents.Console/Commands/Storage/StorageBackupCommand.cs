@@ -7,6 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using TheTechIdea.Beep.StreamandEvents.Services;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
+using TheTechIdea.Beep.StreamandEvents.Console.Rendering;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Storage;
 
@@ -23,7 +25,7 @@ internal sealed class StorageBackupCommand : AsyncCommand<StorageBackupCommand.S
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken ct)
     {
         var storage = PlatformHost.Services.GetRequiredService<TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider>();
-        var svc     = PlatformHost.Services.GetRequiredService<StorageBackupService>();
+        var facade  = PlatformHost.Services.GetRequiredService<IStorageOperationsFacade>();
 
         var outputPath = settings.Output
             ?? Path.Combine(Directory.GetCurrentDirectory(),
@@ -32,29 +34,32 @@ internal sealed class StorageBackupCommand : AsyncCommand<StorageBackupCommand.S
         AnsiConsole.MarkupLine($"Backing up to [cyan]{Markup.Escape(outputPath)}[/]…");
         AnsiConsole.WriteLine();
 
-        var progress = new Progress<string>(msg =>
-            AnsiConsole.MarkupLine($"  [dim]{Markup.Escape(msg)}[/]"));
+        var progress = new CallbackProgress<OperatorProgressUpdate>(update =>
+            AnsiConsole.MarkupLine($"  [dim]{Markup.Escape(update.Message)}[/]"));
 
-        try
-        {
-            var stats = await svc.BackupAsync(storage, outputPath, progress, ct);
+        var result = await facade.BackupAsync(
+            new StorageBackupRequest(storage, outputPath),
+            progress,
+            ct).ConfigureAwait(false);
 
-            AnsiConsole.WriteLine();
-            var rule = new Rule("[bold green]Backup Complete[/]");
-            AnsiConsole.Write(rule);
-            AnsiConsole.MarkupLine($"  Topics   : {stats.TopicCount}");
-            AnsiConsole.MarkupLine($"  Messages : {stats.MessageCount:N0}");
-            AnsiConsole.MarkupLine($"  Offsets  : {stats.OffsetCount}");
-            AnsiConsole.MarkupLine($"  Size     : {FormatBytes(stats.SizeBytes)}");
-            AnsiConsole.MarkupLine($"  Elapsed  : {stats.Elapsed:mm\\:ss\\.ff}");
-            AnsiConsole.WriteLine();
-            return 0;
-        }
-        catch (Exception ex)
+        if (!result.IsSuccess)
         {
-            AnsiConsole.MarkupLine($"[red]Backup failed: {Markup.Escape(ex.Message)}[/]");
+            OperatorActionRenderer.RenderFailure(result, "Backup failed.");
             return 1;
         }
+
+        var stats = result.Value!;
+        AnsiConsole.WriteLine();
+        var rule = new Rule("[bold green]Backup Complete[/]");
+        AnsiConsole.Write(rule);
+        AnsiConsole.MarkupLine($"  Topics   : {stats.TopicCount}");
+        AnsiConsole.MarkupLine($"  Messages : {stats.MessageCount:N0}");
+        AnsiConsole.MarkupLine($"  Offsets  : {stats.OffsetCount}");
+        AnsiConsole.MarkupLine($"  Size     : {FormatBytes(stats.SizeBytes)}");
+        AnsiConsole.MarkupLine($"  Elapsed  : {stats.Elapsed:mm\\:ss\\.ff}");
+        OperatorActionRenderer.RenderWarnings(result);
+        AnsiConsole.WriteLine();
+        return 0;
     }
 
     private static string FormatBytes(long bytes) =>

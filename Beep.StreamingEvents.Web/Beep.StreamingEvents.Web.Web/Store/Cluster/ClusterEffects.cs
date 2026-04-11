@@ -47,7 +47,7 @@ public sealed class ClusterEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleRemoveNode(RemoveNodeAction action, IDispatcher dispatcher)
     {
-        var result = await client.AdminRemoveNodeAsync(action.NodeId);
+        var result = await client.AdminDecommissionLiveNodeAsync(action.NodeId);
         if (result.IsSuccess)
             dispatcher.Dispatch(new RemoveNodeSuccessAction(action.NodeId));
         else

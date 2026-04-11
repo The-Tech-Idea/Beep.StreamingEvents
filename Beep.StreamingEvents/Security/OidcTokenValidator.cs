@@ -28,15 +28,27 @@ public sealed class OidcTokenValidator : ITokenValidator, IDisposable
     private readonly OidcConfig _config;
     private readonly ConfigurationManager<OpenIdConnectConfiguration> _configManager;
     private readonly JwtSecurityTokenHandler _handler = new();
-    private readonly HttpClient _http = new();
+    private readonly HttpClient _http;
 
     // Caches JTI → (isActive, expiresAt) to avoid a round-trip on every request.
     private readonly ConcurrentDictionary<string, (bool IsActive, DateTimeOffset ExpiresAt)>
         _revocationCache = new(StringComparer.Ordinal);
 
-    public OidcTokenValidator(OidcConfig config)
+    /// <summary>
+    /// Initialises the validator.
+    /// </summary>
+    /// <param name="config">OIDC provider configuration.</param>
+    /// <param name="http">
+    /// <see cref="HttpClient"/> used for token introspection calls.
+    /// Inject a shared instance via DI (e.g. registered with
+    /// <c>services.AddHttpClient&lt;OidcTokenValidator&gt;()</c> or
+    /// <c>services.AddSingleton&lt;HttpClient&gt;()</c>).
+    /// The caller owns the lifetime of the client.
+    /// </param>
+    public OidcTokenValidator(OidcConfig config, HttpClient http)
     {
         _config = config ?? throw new ArgumentNullException(nameof(config));
+        _http   = http   ?? throw new ArgumentNullException(nameof(http));
         if (string.IsNullOrEmpty(config.Authority))
             throw new ArgumentException("Authority is required for OIDC validation.", nameof(config));
 
@@ -181,7 +193,7 @@ public sealed class OidcTokenValidator : ITokenValidator, IDisposable
 
     public void Dispose()
     {
-        _http.Dispose();
+        // _http is injected by the caller; do not dispose it here.
         _configManager.RequestRefresh();
     }
 }

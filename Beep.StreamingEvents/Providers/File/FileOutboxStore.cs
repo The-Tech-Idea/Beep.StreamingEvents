@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -15,18 +16,21 @@ namespace TheTechIdea.Beep.StreamandEvents
     public sealed class FileOutboxStore : IOutboxStore
     {
         private readonly string _dir;
+        private readonly ILogger<FileOutboxStore>? _logger;
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
 
-        public FileOutboxStore(BeepStreamConfigFile config)
+        public FileOutboxStore(BeepStreamConfigFile config, ILogger<FileOutboxStore>? logger = null)
         {
             var root = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _dir = Path.Combine(root, "outbox");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
-        public FileOutboxStore(string dataDir)
+        public FileOutboxStore(string dataDir, ILogger<FileOutboxStore>? logger = null)
         {
             _dir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "outbox");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
@@ -34,17 +38,24 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             if (record is null) throw new ArgumentNullException(nameof(record));
             var path = FilePath(record.OutboxId);
-            await AtomicWriteAsync(path, ToDoc(record), cancellationToken).ConfigureAwait(false);
+            await FileJsonDocumentStore.WriteAtomicAsync(path, ToDoc(record), s_json, cancellationToken).ConfigureAwait(false);
         }
 
         public Task<IReadOnlyList<OutboxRecord>> FetchPendingAsync(int batchSize, CancellationToken cancellationToken = default)
         {
-            var pending = EnumerateAll(cancellationToken)
-                .Where(d => d.Status == "Pending")
-                .OrderBy(d => d.CreatedAt)
-                .Take(batchSize)
-                .Select(FromDoc)
-                .ToList();
+            var pending = new List<OutboxRecord>(batchSize);
+            foreach (var entry in EnumerateAll(cancellationToken, "fetch pending")
+                .Where(entry => string.Equals(entry.Doc.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(entry => entry.Doc.CreatedAt))
+            {
+                var record = TryToRecord(entry.Doc, entry.Path, "fetch pending");
+                if (record is null)
+                    continue;
+
+                pending.Add(record);
+                if (pending.Count >= batchSize)
+                    break;
+            }
 
             return Task.FromResult<IReadOnlyList<OutboxRecord>>(pending);
         }
@@ -52,36 +63,35 @@ namespace TheTechIdea.Beep.StreamandEvents
         public async Task MarkDispatchedAsync(string outboxId, CancellationToken cancellationToken = default)
         {
             var path = FilePath(outboxId);
-            var doc = await ReadDocAsync(path, cancellationToken).ConfigureAwait(false);
+            var doc = await ReadDocAsync(path, cancellationToken, "mark dispatched").ConfigureAwait(false);
             if (doc is null) return;
             doc.Status = "Dispatched";
             doc.DispatchedAt = DateTime.UtcNow;
-            await AtomicWriteAsync(path, doc, cancellationToken).ConfigureAwait(false);
+            await FileJsonDocumentStore.WriteAtomicAsync(path, doc, s_json, cancellationToken).ConfigureAwait(false);
         }
 
         public async Task MarkFailedAsync(string outboxId, string reason, CancellationToken cancellationToken = default)
         {
             var path = FilePath(outboxId);
-            var doc = await ReadDocAsync(path, cancellationToken).ConfigureAwait(false);
+            var doc = await ReadDocAsync(path, cancellationToken, "mark failed").ConfigureAwait(false);
             if (doc is null) return;
             doc.Status = "Failed";
             doc.FailedAt = DateTime.UtcNow;
             doc.FailureReason = reason;
             doc.AttemptCount++;
-            await AtomicWriteAsync(path, doc, cancellationToken).ConfigureAwait(false);
+            await FileJsonDocumentStore.WriteAtomicAsync(path, doc, s_json, cancellationToken).ConfigureAwait(false);
         }
 
         public Task AbandonStaleAsync(TimeSpan maxAge, CancellationToken cancellationToken = default)
         {
             var cutoff = DateTime.UtcNow - maxAge;
-            foreach (var doc in EnumerateAll(cancellationToken))
+            foreach (var entry in EnumerateAll(cancellationToken, "abandon stale"))
             {
+                var doc = entry.Doc;
                 if (doc.Status == "Pending" && doc.CreatedAt < cutoff)
                 {
                     doc.Status = "Abandoned";
-                    var path = FilePath(doc.OutboxId);
-                    var bytes = JsonSerializer.SerializeToUtf8Bytes(doc, s_json);
-                    File.WriteAllBytes(path, bytes);
+                    FileJsonDocumentStore.WriteAtomic(entry.Path, doc, s_json, cancellationToken);
                 }
             }
             return Task.CompletedTask;
@@ -92,35 +102,61 @@ namespace TheTechIdea.Beep.StreamandEvents
         private string FilePath(string outboxId) =>
             Path.Combine(_dir, $"{CrossPlatformPath.SanitizeName(outboxId)}.json");
 
-        private IEnumerable<OutboxDoc> EnumerateAll(CancellationToken ct)
+        private IEnumerable<(OutboxDoc Doc, string Path)> EnumerateAll(CancellationToken ct, string operation)
         {
             foreach (var file in Directory.EnumerateFiles(_dir, "*.json"))
             {
                 ct.ThrowIfCancellationRequested();
                 OutboxDoc doc = null;
-                try { doc = JsonSerializer.Deserialize<OutboxDoc>(File.ReadAllText(file), s_json); }
-                catch { /* corrupt file — skip */ }
-                if (doc is not null) yield return doc;
+                try { doc = FileJsonDocumentStore.Read<OutboxDoc>(file, s_json, ct); }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex,
+                        "Outbox store {Operation} skipped corrupt outbox document at {OutboxPath}",
+                        operation,
+                        file);
+                }
+
+                if (doc is not null)
+                    yield return (doc, file);
             }
         }
 
-        private static async Task<OutboxDoc> ReadDocAsync(string path, CancellationToken ct)
+        private async Task<OutboxDoc> ReadDocAsync(string path, CancellationToken ct, string operation)
         {
             if (!File.Exists(path)) return null;
             try
             {
-                var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-                return JsonSerializer.Deserialize<OutboxDoc>(bytes, s_json);
+                return await FileJsonDocumentStore.ReadAsync<OutboxDoc>(path, s_json, ct).ConfigureAwait(false);
             }
-            catch { return null; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Outbox store {Operation} skipped corrupt outbox document at {OutboxPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
-        private static async Task AtomicWriteAsync<T>(string path, T value, CancellationToken ct)
+        private OutboxRecord TryToRecord(OutboxDoc doc, string path, string operation)
         {
-            var tmp = path + ".tmp";
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(value, s_json);
-            await File.WriteAllBytesAsync(tmp, bytes, ct).ConfigureAwait(false);
-            File.Move(tmp, path, overwrite: true);
+            try
+            {
+                return FromDoc(doc);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Outbox store {Operation} skipped corrupt outbox record at {OutboxPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
         private static OutboxDoc ToDoc(OutboxRecord r) => new()

@@ -11,6 +11,7 @@
 // ============================================================================
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using TheTechIdea.Beep.StreamandEvents;
@@ -78,8 +79,8 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             var quotaService = new QuotaEnforcementService();
 
             // Subscribe to soft limit breaches
-            quotaService.OnSoftLimitBreached += (s, e) =>
-                Console.WriteLine($"  [Soft Breach] Tenant={e}");
+            quotaService.OnSoftLimitBreached += (tenantId, resource, message) =>
+                Console.WriteLine($"  [Soft Breach] Tenant={tenantId}, Resource={resource}, Message={message}");
 
             // Set tenant quotas
             quotaService.SetQuota(new TenantQuota
@@ -118,19 +119,29 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             var topicCheck = quotaService.CheckTopicCreation("tenant-acme");
             Console.WriteLine($"  tenant-acme create topic: Allowed={topicCheck.Allowed}");
 
-            var publishCheck = quotaService.CheckPublish("tenant-acme", messageCount: 100);
-            Console.WriteLine($"  tenant-acme publish 100 msgs: Allowed={publishCheck.Allowed}");
+            for (int i = 0; i < 25; i++)
+                quotaService.RecordMessagePublished("tenant-acme");
+
+            var publishCheck = quotaService.CheckPublish("tenant-acme", additionalBytes: 1024);
+            Console.WriteLine($"  tenant-acme publish capacity check: Allowed={publishCheck.Allowed}");
 
             var cgCheck = quotaService.CheckConsumerGroupCreation("tenant-acme");
             Console.WriteLine($"  tenant-acme create consumer group: Allowed={cgCheck.Allowed}\n");
 
-            // Check near-limit tenant
+            // Soft enforcement still allows the operation but raises a warning.
             quotaService.ReportTopicCount("tenant-startup", 10); // At limit
             var startupTopicCheck = quotaService.CheckTopicCreation("tenant-startup");
             Console.WriteLine($"  tenant-startup create topic (at limit): Allowed={startupTopicCheck.Allowed}, " +
                               $"Enforcement={startupTopicCheck.Enforcement}");
-            if (!startupTopicCheck.Allowed)
-                Console.WriteLine($"    Reason: {startupTopicCheck.Message}\n");
+            if (!string.IsNullOrWhiteSpace(startupTopicCheck.Message))
+                Console.WriteLine($"    Detail: {startupTopicCheck.Message}\n");
+
+            quotaService.ReportTopicCount("tenant-acme", 50); // Hard limit
+            var hardTopicCheck = quotaService.CheckTopicCreation("tenant-acme");
+            Console.WriteLine($"  tenant-acme create topic (hard limit): Allowed={hardTopicCheck.Allowed}, " +
+                              $"Enforcement={hardTopicCheck.Enforcement}");
+            if (!hardTopicCheck.Allowed)
+                Console.WriteLine($"    Detail: {hardTopicCheck.Message}\n");
 
             // ── 3. View usage ─────────────────────────────────────────────────
             Console.WriteLine("--- Tenant Usage ---");
@@ -140,7 +151,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             Console.WriteLine($"    Storage:     {acmeUsage.StorageBytes / (1024 * 1024)} MB");
             Console.WriteLine($"    ConsumerGrp: {acmeUsage.ConsumerGroupCount}");
             foreach (var pct in acmeUsage.UsagePercentages)
-                Console.WriteLine($"    {pct.Key}: {pct.Value:P0}");
+                Console.WriteLine($"    {pct.Key}: {pct.Value:F0}%");
 
             Console.WriteLine();
 

@@ -97,6 +97,8 @@ public sealed class TokenBucketRateLimiter : IStreamRateLimiter
         public Bucket(RateLimitConfig config)
         {
             _lastRefillTicks = Environment.TickCount64;
+            _messageTokens = -1;
+            _byteTokens = -1;
             ApplyConfig(config);
         }
 
@@ -115,8 +117,9 @@ public sealed class TokenBucketRateLimiter : IStreamRateLimiter
                 double rate     = config.MaxMessagesPerSecond.Value;
                 _maxMessageTokens  = rate * burst * window;
                 _messageRefillRate = rate / 1000.0; // per ms → per tick
-                _messageTokens     = Math.Min(_messageTokens, _maxMessageTokens);
-                if (_messageTokens <= 0) _messageTokens = _maxMessageTokens;
+                _messageTokens     = _messageTokens < 0
+                    ? _maxMessageTokens
+                    : Math.Min(_messageTokens, _maxMessageTokens);
             }
             else
             {
@@ -130,8 +133,9 @@ public sealed class TokenBucketRateLimiter : IStreamRateLimiter
                 double rate   = config.MaxBytesPerSecond.Value;
                 _maxByteTokens  = rate * burst * window;
                 _byteRefillRate = rate / 1000.0;
-                _byteTokens     = Math.Min(_byteTokens, _maxByteTokens);
-                if (_byteTokens <= 0) _byteTokens = _maxByteTokens;
+                _byteTokens     = _byteTokens < 0
+                    ? _maxByteTokens
+                    : Math.Min(_byteTokens, _maxByteTokens);
             }
             else
             {

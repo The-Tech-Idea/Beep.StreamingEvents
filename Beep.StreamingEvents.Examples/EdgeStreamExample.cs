@@ -39,7 +39,9 @@ namespace Beep.StreamingEvents.Examples
             // ── 1. Create the streaming coordinator ───────────────────────────
             var brokerAdapter = new InMemoryBrokerAdapter();
             var serializer = new JsonEventSerializer();
-            var coordinator = new EventStreamingCoordinator(brokerAdapter, serializer);
+            var coordinator = new EventStreamingCoordinator(
+                brokerAdapter,
+                new BeepStreamRuntimeServices(serializer));
 
             // ── 2. Start coordinator and ensure topic ─────────────────────────
             await coordinator.StartAsync(ct);
@@ -128,7 +130,9 @@ namespace Beep.StreamingEvents.Examples
 
             // Re-create coordinator for the upload demo
             var uploadBroker = new InMemoryBrokerAdapter();
-            var uploadCoordinator = new EventStreamingCoordinator(uploadBroker, serializer);
+            var uploadCoordinator = new EventStreamingCoordinator(
+                uploadBroker,
+                new BeepStreamRuntimeServices(serializer));
             await uploadCoordinator.StartAsync(ct);
 
             var uploadTopic = new TopicDescriptor

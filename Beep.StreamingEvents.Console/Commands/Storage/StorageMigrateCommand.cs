@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using TheTechIdea.Beep.StreamandEvents.Services;
 using TheTechIdea.Beep.StreamandEvents.Console.Rendering;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Storage;
 
@@ -59,12 +60,25 @@ internal sealed class StorageMigrateCommand : AsyncCommand<StorageMigrateCommand
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken ct)
     {
-        // Source = currently active storage provider (or create from connection string)
-        var sourceStorage = PlatformHost.Services.GetRequiredService<TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider>();
-        var svc           = PlatformHost.Services.GetRequiredService<StorageMigrationService>();
-        var cfg           = PlatformHost.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+        var activeStorage  = PlatformHost.Services.GetRequiredService<TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider>();
+        var facade         = PlatformHost.Services.GetRequiredService<IStorageOperationsFacade>();
+        var cfg            = PlatformHost.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+        var activeProvider = BeepStreamConfigFile.NormalizeProviderName(cfg["storage.provider"]) ?? "inmemory";
+        var sourceProvider = BeepStreamConfigFile.NormalizeProviderName(settings.Source) ?? settings.Source;
 
-        var currentProvider = cfg["storage.provider"] ?? "inmemory";
+        TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider sourceStorage;
+        try
+        {
+            sourceStorage = !string.IsNullOrWhiteSpace(settings.SourceConn)
+                || !string.Equals(sourceProvider, activeProvider, StringComparison.OrdinalIgnoreCase)
+                ? ResolveProvider(sourceProvider, settings.SourceConn)
+                : activeStorage;
+        }
+        catch (Exception ex)
+        {
+            AnsiConsole.MarkupLine($"[red]Cannot resolve source provider: {Markup.Escape(ex.Message)}[/]");
+            return 1;
+        }
 
         // Resolve destination provider
         TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider destStorage;
@@ -86,50 +100,49 @@ internal sealed class StorageMigrateCommand : AsyncCommand<StorageMigrateCommand
         if (!settings.Resume && System.IO.File.Exists(checkpointPath))
             System.IO.File.Delete(checkpointPath);
 
-        AnsiConsole.MarkupLine($"Migrating: [cyan]{currentProvider}[/] → [cyan]{settings.Dest}[/]");
+        AnsiConsole.MarkupLine($"Migrating: [cyan]{sourceProvider}[/] → [cyan]{settings.Dest}[/]");
         if (topicFilter != null)
             AnsiConsole.MarkupLine($"  Topics  : {string.Join(", ", topicFilter)}");
         if (settings.Verify)
             AnsiConsole.MarkupLine("  Verify  : [green]yes[/]");
         AnsiConsole.WriteLine();
 
-        var progress = new Progress<StorageMigrationService.MigrationProgress>(p =>
+        var progress = new CallbackProgress<OperatorProgressUpdate>(update =>
         {
+            var color = string.Equals(update.Stage, "verify", StringComparison.OrdinalIgnoreCase) ? "yellow" : "cyan";
             AnsiConsole.MarkupLine(
-                $"  [{(p.Phase == "copy" ? "cyan" : "yellow")}]{p.Phase,-8}[/]  " +
-                $"topic [blue]{Markup.Escape(p.CurrentTopic)}[/] " +
-                $"({p.TopicIndex}/{p.TotalTopics})  " +
-                $"{p.MessagesCopied:N0} msgs");
+                $"  [{color}]{Markup.Escape(update.Stage)}[/]  {Markup.Escape(update.Message)}");
         });
 
-        try
-        {
-            var stats = await svc.CopyAsync(
-                source:         sourceStorage,
-                dest:           destStorage,
-                topics:         topicFilter,
-                batchSize:      settings.BatchSize,
-                verify:         settings.Verify,
-                checkpointPath: checkpointPath,
-                progress:       progress,
-                ct:             ct);
+        var result = await facade.MigrateAsync(
+            new StorageMigrationRequest(
+                sourceStorage,
+                destStorage,
+                topicFilter,
+                settings.BatchSize,
+                settings.Verify,
+                checkpointPath),
+            progress,
+            ct).ConfigureAwait(false);
 
-            MigrationProgressRenderer.RenderMigrationSummary(
-                currentProvider,
-                settings.Dest,
-                stats.TopicsCopied,
-                stats.MessagesCopied,
-                stats.OffsetsCopied,
-                stats.Verified,
-                stats.Elapsed);
-
-            return 0;
-        }
-        catch (Exception ex)
+        if (!result.IsSuccess)
         {
-            AnsiConsole.MarkupLine($"[red]Migration failed: {Markup.Escape(ex.Message)}[/]");
+            OperatorActionRenderer.RenderFailure(result, "Migration failed.");
             return 1;
         }
+
+        var stats = result.Value!;
+        MigrationProgressRenderer.RenderMigrationSummary(
+            sourceProvider,
+            settings.Dest,
+            stats.TopicsCopied,
+            stats.MessagesCopied,
+            stats.OffsetsCopied,
+            stats.Verified,
+            stats.Elapsed);
+        OperatorActionRenderer.RenderWarnings(result);
+
+        return 0;
     }
 
     private static TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider ResolveProvider(string name, string? connStr)

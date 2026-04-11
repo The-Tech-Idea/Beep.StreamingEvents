@@ -66,7 +66,7 @@ internal sealed class ClusterNodeAddChildCommand : AsyncCommand<ClusterNodeAddCh
         var role      = string.IsNullOrWhiteSpace(settings.Role) ? "Broker" : settings.Role;
         var orphanUrl = settings.OrphanUrl ?? string.Empty;
 
-        bool accepted = false;
+        NodeJoinAcceptance? acceptance = null;
 
         await AnsiConsole.Status()
             .StartAsync(
@@ -74,19 +74,20 @@ internal sealed class ClusterNodeAddChildCommand : AsyncCommand<ClusterNodeAddCh
                 async ctx =>
                 {
                     ctx.Spinner(Spinner.Known.Dots);
-                    accepted = await client.RequestAddOrphanAsync(
+                    acceptance = await client.RequestAddOrphanWithAcceptanceAsync(
                         settings.LeaderUrl,
                         settings.NodeId,
                         role,
                         orphanUrl,
+                        null,
                         cancellationToken);
                 });
 
-        if (!accepted)
+        if (acceptance is null || !acceptance.Accepted)
         {
             AnsiConsole.MarkupLine(
                 $"[red]✗[/] Leader at [bold]{Markup.Escape(settings.LeaderUrl)}[/] rejected or could not be reached. " +
-                "Check that the leader is running and the URL is correct.");
+                $"Check that the leader is running and the URL is correct. {Markup.Escape(acceptance?.Error ?? string.Empty)}");
             return 1;
         }
 
@@ -103,12 +104,17 @@ internal sealed class ClusterNodeAddChildCommand : AsyncCommand<ClusterNodeAddCh
             // Register the orphan in local registry so remote-list reflects the new state
             registry.Register(new RemoteNodeInfo
             {
-                NodeId    = settings.NodeId,
-                Url       = orphanUrl,
-                Role      = role,
-                Status    = "Joining",
-                LeaderUrl = settings.LeaderUrl.TrimEnd('/'),
-                Label     = settings.NodeId,
+                NodeId = acceptance.NodeId,
+                ClusterId = acceptance.ClusterId,
+                Url = orphanUrl,
+                Role = acceptance.Role,
+                Status = string.Equals(acceptance.MembershipState, NodeMembershipState.Active.ToString(), System.StringComparison.OrdinalIgnoreCase)
+                    ? NodeStatus.Running.ToString()
+                    : NodeStatus.Starting.ToString(),
+                MembershipState = acceptance.MembershipState,
+                Incarnation = acceptance.Incarnation,
+                LeaderUrl = acceptance.LeaderUrl ?? settings.LeaderUrl.TrimEnd('/'),
+                Label = acceptance.NodeId,
             });
         }
 
@@ -119,8 +125,11 @@ internal sealed class ClusterNodeAddChildCommand : AsyncCommand<ClusterNodeAddCh
             .AddColumn("Value");
 
         table.AddRow("Orphan Node ID", Markup.Escape(settings.NodeId));
-        table.AddRow("Role",           Markup.Escape(role));
-        table.AddRow("Leader URL",     Markup.Escape(settings.LeaderUrl));
+        table.AddRow("Role",           Markup.Escape(acceptance.Role));
+        table.AddRow("Cluster",        Markup.Escape(acceptance.ClusterId ?? "(unknown)"));
+        table.AddRow("Membership",     Markup.Escape(acceptance.MembershipState));
+        table.AddRow("Incarnation",    Markup.Escape(acceptance.Incarnation.ToString()));
+        table.AddRow("Leader URL",     Markup.Escape(acceptance.LeaderUrl ?? settings.LeaderUrl));
         if (!string.IsNullOrWhiteSpace(orphanUrl))
             table.AddRow("Orphan URL", Markup.Escape(orphanUrl));
         table.AddRow("Result",         "[green]Accepted[/]");

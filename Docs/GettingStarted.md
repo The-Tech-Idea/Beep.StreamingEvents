@@ -83,6 +83,8 @@ node.channel.capacity=50000
 var node = BeepStreaming.CreateFromConfig("node.properties");
 ```
 
+If you are using the console `init` flow or the web Local Runtime page instead of hand-writing config, see [RuntimeConfigurationGuide.md](RuntimeConfigurationGuide.md) for the precedence rules, starter-profile intents, and the difference between local runtime config, registered nodes, and admin setup persistence.
+
 ---
 
 ## 2. Cluster Quick Start

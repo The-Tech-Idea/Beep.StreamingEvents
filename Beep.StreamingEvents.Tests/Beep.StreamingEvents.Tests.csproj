@@ -24,6 +24,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Beep.StreamingEvents\Beep.StreamingEvents.csproj" />
     <ProjectReference Include="..\Beep.StreamingEvents.Testing\Beep.StreamingEvents.Testing.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Mcp\Beep.StreamingEvents.Mcp.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Examples\Beep.StreamingEvents.Examples.csproj" />
   </ItemGroup>
 
 </Project>

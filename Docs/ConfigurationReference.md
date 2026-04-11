@@ -10,6 +10,8 @@ Beep Streaming currently exposes two configuration dialects plus one authoring l
 
 The shared runtime does not read `Config/` types directly at startup. Hosts first build `IConfiguration`, `BeepStreamHostConfiguration.Create(...)` normalizes host keys into engine keys, and the runtime then consumes the resulting `BeepStreamConfigFile`.
 
+For the operational guide that explains local-runtime ownership, source precedence, starter profiles, and troubleshooting, see [RuntimeConfigurationGuide.md](RuntimeConfigurationGuide.md).
+
 ```properties
 # This is a comment
 cluster.id=my-cluster
@@ -57,6 +59,48 @@ Configuration files can be loaded via the `BeepStreamConfigFile` class or passed
 For operational node management, the canonical source of truth is `NodeSpec` persisted by `NodeAdminManager` into `beep-node-{nodeId}.json`. Startup then consumes whatever is stored in that node JSON file. Node startup does not maintain a second admin-only schema in memory.
 
 Node JSON is for node identity, role, storage, HTTP, and cluster wiring. Topic lifecycle is intentionally separate: create, update, and delete topics through the admin topic APIs or the Topics page instead of embedding topic definitions into node config.
+
+### Construction Inventory
+
+These are the source-of-truth construction paths for runtime config in the current codebase.
+
+| Path | Entry points | Notes |
+|---|---|---|
+| Host bootstrap from `IConfiguration` | `BeepStreamHostConfiguration.Create(...)`, `BeepStreamHostConfiguration.CreateEffective(...)` | Console and web startup normalize host-facing JSON, env vars, and CLI values into `BeepStreamConfigFile`. |
+| Direct node-file load | `BeepStreamConfigFile.LoadJson(...)`, `LoadJsonAsync(...)`, `LoadJsonWithDiagnostics(...)` | Used for canonical node JSON persistence and migration-aware reads. |
+| Runtime-profile authoring | `NodeRuntimeProfileConfigMapper.BuildConfig(...)` | Guided and advanced Local Runtime flows produce canonical `BeepStreamConfigFile` output from typed profile definitions. |
+| Registered-node persistence rehydration | `BeepStreamConfigFile.FromNodeConfigRecord(...)` and `.ToNodeConfigRecord(...)` | JSON and SQLite node repositories round-trip remote-node config through the same canonical core model. |
+| Engine/bootstrap projection | `BeepStreamRuntimeFactory.Create(BeepStreamConfigFile, ...)` and `BeepStreaming.ResolveProviders(...)` | Canonical config is projected into runtime/provider options here. |
+
+### Write Path Inventory
+
+These are the source-of-truth persisted node-config writers.
+
+| Surface | Main write path | Persistence target |
+|---|---|---|
+| Console guided init | `InitCommand` → `WizardRunner` → `NodeConfigWriter` | User-level node config path by default, canonical JSON via `BeepStreamConfigFile.SaveJsonAsync(...)` |
+| Console direct edits | `node config set`, `storage switch` via `NodeRuntimeProfileFacade` | Same canonical node config path, with precedence-aware warnings |
+| Web Local Runtime | `NodeRuntimeProfileFacade` through `/api/v1/node-config` | Local ApiService runtime node file |
+| Web registered nodes, JSON mode | `NodeAdminManager` → `JsonFileNodeRepository.SaveNodeConfigAsync(...)` | `beep-node-{nodeId}.json` under configured node-config directory |
+| Web registered nodes, SQLite mode | `NodeAdminManager` → `SqliteNodeRepository` → `IAdminDbContext.SaveNodeConfigAsync(...)` | `node_configs` table in admin SQLite database |
+
+### Round-Trip Fidelity
+
+| Surface | Fidelity status | Notes |
+|---|---|---|
+| Local runtime node config | Full canonical round-trip | Structured JSON fields plus `properties` bag preserve extension keys through `BeepStreamConfigFile`. |
+| Registered-node persistence | Full structured-node round-trip plus `Extra` bag | Core mapping preserves structured node fields and extension/provider keys; older reduced file-provider rows now repair `StorageConnectionString` into canonical `storage.file.data.dir`. |
+| Admin setup persistence | Separate by design | Admin setup/auth persistence is intentionally not part of the streaming runtime config contract. |
+
+### Canonical Write Contract
+
+The canonical persisted node-runtime contract is:
+
+1. Authoritative in-memory representation: `BeepStreamConfigFile`
+2. Preferred persisted node-file format: host-facing JSON emitted by `ToJson()` / `SaveJsonAsync(...)`
+3. Compatibility inputs: legacy alias keys and reduced older persisted forms that are normalized on load
+4. Version marker: top-level `configVersion` in canonical JSON
+5. Extension preservation: any keys outside the structured host-facing JSON sections are preserved losslessly under the `properties` bag
 
 ---
 

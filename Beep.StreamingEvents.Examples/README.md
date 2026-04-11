@@ -2,6 +2,8 @@
 
 Working examples demonstrating the Beep Streaming platform configuration and usage.
 
+The maintained example surface is compiled as part of the solution build. The MCP and Testing & DX samples are also exercised by focused regression tests so the README snippets track the current callable contracts.
+
 ## Quick Start
 
 ```csharp
@@ -54,7 +56,8 @@ These examples use the Beep Streaming public API. To run them in your project:
 
 1. Reference `Beep.StreamingEvents` and `BeepDM` (DataManagementModelsStandard)
 2. Copy the `.properties` file(s) for the example you want to run
-3. Call the example's `RunAsync()` method
+3. Create any required runtime services such as an `EventStreamingCoordinator` or `IStreamingAdminService`
+4. Call the example's `RunAsync(...)` method
 
 ```csharp
 // ── Core ──
@@ -92,15 +95,15 @@ await CompactedTopicExample.RunAsync();
 // ── Reactive & Advanced ──
 await ReactiveStreamExample.RunAsync();
 await ReactiveConversionsExample.RunAsync();
-await SagaExample.RunAsync();
-await ReplayExample.RunAsync();
+await SagaExample.RunAsync(coordinator);
+await ReplayExample.RunAsync(coordinator);
 await TelemetryExample.RunAsync(coordinator);
-await SchemaLinterExample.RunAsync();
+await SchemaLinterExample.RunAsync(coordinator);
 await FullPlatformExample.RunAsync();
 
 // ── Stream Functions & Connectors ──
-await StreamFunctionExample.RunAsync();
-await ConnectorExample.RunAsync();
+await StreamFunctionExample.RunAsync(coordinator);
+await ConnectorExample.RunAsync(coordinator);
 
 // ── Encryption & Security ──
 await EncryptionSecurityExample.RunAsync();
@@ -109,27 +112,27 @@ await EncryptionSecurityExample.RunAsync();
 await GeoReplicationExample.RunAsync();
 
 // ── Key-Value & Object Store ──
-await KeyValueStoreExample.RunAsync();
-await ObjectStoreExample.RunAsync();
+await KeyValueStoreExample.RunAsync(coordinator);
+await ObjectStoreExample.RunAsync(coordinator);
 
 // ── Rate Limiting & Scheduling ──
 await RateLimitingExample.RunAsync();
-await SchedulingExample.RunAsync();
+await SchedulingExample.RunAsync(coordinator);
 
 // ── BeepQL Query Engine ──
 await BeepQLExample.RunAsync();
 
 // ── AI / MCP Integration ──
-await McpIntegrationExample.RunAsync();
+await McpIntegrationExample.RunAsync(adminService);
 
 // ── Alerting ──
-await AlertingExample.RunAsync();
+await AlertingExample.RunAsync(metricsCollector);
 
 // ── Testing & DX ──
 await TestingDxExample.RunAsync();
 await PlaygroundExample.RunAsync();
 await ConfigValidatorExample.RunAsync();
-await MigrationExample.RunAsync();
+await MigrationExample.RunAsync(coordinator);
 ```
 
 ## Broker Adapter Examples
@@ -211,7 +214,7 @@ await MigrationExample.RunAsync();
 
 | Example | Config Files | Description |
 |---------|-------------|-------------|
-| [StreamFunctionExample.cs](StreamFunctionExample.cs) | [stream-function.properties](stream-function.properties) | FunctionManager: filter, map, aggregate with tumbling windows; custom IStatelessFunction / IStatefulFunction |
+| [StreamFunctionExample.cs](StreamFunctionExample.cs) | [stream-function.properties](stream-function.properties) | FunctionManager: self-contained in-memory custom filter, map, and aggregate pipeline wired through `FunctionConfig.ClassName` |
 | [ConnectorExample.cs](ConnectorExample.cs) | [connector.properties](connector.properties) | ConnectorManager: custom ISourceConnector / ISinkConnector with full lifecycle (deploy, pause, resume, restart, delete) |
 
 ## Stream Functions & Connectors Config Files
@@ -289,7 +292,7 @@ await MigrationExample.RunAsync();
 
 | Example | Config Files | Description |
 |---------|-------------|-------------|
-| [McpIntegrationExample.cs](McpIntegrationExample.cs) | [mcp.properties](mcp.properties) | BeepMcpServer JSON-RPC 2.0 handshake, McpToolRegistry, McpResourceProvider, McpPromptProvider, NaturalLanguageQueryBridge |
+| [McpIntegrationExample.cs](McpIntegrationExample.cs) | [mcp.properties](mcp.properties) | DI-style `BeepMcpServer` composition, JSON-RPC 2.0 handshake, tool/resource/prompt providers, and `NaturalLanguageQueryBridge` query context generation |
 
 ## MCP Config Files
 
@@ -313,7 +316,7 @@ await MigrationExample.RunAsync();
 
 | Example | Config Files | Description |
 |---------|-------------|-------------|
-| [TestingDxExample.cs](TestingDxExample.cs) | — | BeepTestKit: MockBroker (delay/failure injection), ChaosEngine (latency/partition/failure), BenchmarkSuite (P50/P95/P99) |
+| [TestingDxExample.cs](TestingDxExample.cs) | — | BeepTestKit with async assertions, MockBroker inspection via offsets/payload bytes, ChaosEngine failure injection, and BenchmarkSuite latency/throughput runs |
 | [PlaygroundExample.cs](PlaygroundExample.cs) | [playground.properties](playground.properties) | PlaygroundMode: zero-config demo with auto-created topics, seed data, auto-shutdown |
 | [ConfigValidatorExample.cs](ConfigValidatorExample.cs) | — | ConfigValidator: built-in + custom IConfigRule, validate BeepStreamingOptions and config files |
 | [MigrationExample.cs](MigrationExample.cs) | [migration.properties](migration.properties) | KafkaMigrationAssistant: analyse → plan → execute with topic mapping and progress reporting |

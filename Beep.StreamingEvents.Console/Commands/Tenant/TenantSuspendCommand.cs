@@ -1,7 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using TheTechIdea.Beep.StreamandEvents.Admin;
+using TheTechIdea.Beep.StreamandEvents.Console.Rendering;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Tenant;
 
@@ -28,27 +29,7 @@ internal sealed class TenantSuspendCommand : AsyncCommand<TenantSuspendCommand.S
         Settings settings,
         CancellationToken cancellationToken)
     {
-        var admin = PlatformHost.Services.GetRequiredService<IStreamingAdminService>();
-
-        // Pre-check current state via detail query
-        var detail = await admin.GetTenantDetailAsync(settings.TenantId, cancellationToken);
-        if (!detail.IsSuccess)
-        {
-            AnsiConsole.MarkupLine($"[red]{Markup.Escape(detail.ErrorMessage ?? "Tenant not found.")}[/]");
-            return 1;
-        }
-
-        if (detail.Value!.Status == "Suspended")
-        {
-            AnsiConsole.MarkupLine($"[yellow]Tenant '{Markup.Escape(settings.TenantId)}' is already suspended.[/]");
-            return 0;
-        }
-
-        if (detail.Value.Status == "Retired")
-        {
-            AnsiConsole.MarkupLine($"[red]Tenant '{Markup.Escape(settings.TenantId)}' is retired and cannot be suspended.[/]");
-            return 1;
-        }
+        var facade = PlatformHost.Services.GetRequiredService<ITenantLifecycleFacade>();
 
         if (!settings.Confirm)
         {
@@ -62,11 +43,20 @@ internal sealed class TenantSuspendCommand : AsyncCommand<TenantSuspendCommand.S
             }
         }
 
-        var result = await admin.SuspendTenantAsync(settings.TenantId, settings.Reason, cancellationToken);
+        var result = await facade.SuspendAsync(
+            new TenantSuspensionRequest(settings.TenantId, settings.Reason),
+            cancellationToken).ConfigureAwait(false);
+
         if (!result.IsSuccess)
         {
-            AnsiConsole.MarkupLine($"[red]{Markup.Escape(result.ErrorMessage ?? "Suspend failed.")}[/]");
+            OperatorActionRenderer.RenderFailure(result, "Suspend failed.");
             return 1;
+        }
+
+        if (result.IsNoOp)
+        {
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(result.Summary)}[/]");
+            return 0;
         }
 
         AnsiConsole.MarkupLine($"[yellow]⏸ Tenant [[{Markup.Escape(settings.TenantId)}]] suspended[/]");
@@ -77,6 +67,7 @@ internal sealed class TenantSuspendCommand : AsyncCommand<TenantSuspendCommand.S
         grid.AddColumn();
         grid.AddRow("[grey]Reason[/]", Markup.Escape(settings.Reason));
         AnsiConsole.Write(grid);
+        OperatorActionRenderer.RenderWarnings(result);
 
         return 0;
     }

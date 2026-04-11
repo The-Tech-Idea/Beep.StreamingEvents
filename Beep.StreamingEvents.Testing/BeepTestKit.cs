@@ -309,8 +309,9 @@ public sealed class MockBroker : IBrokerAdapter
         foreach (var msg in snapshot.Where(m => m.Offset >= startOffset))
         {
             if (cancellationToken.IsCancellationRequested) yield break;
+            if (request.AutoCommit)
+                offsets["0"] = msg.Offset + 1;
             yield return msg;
-            offsets["0"] = msg.Offset + 1;
         }
     }
 

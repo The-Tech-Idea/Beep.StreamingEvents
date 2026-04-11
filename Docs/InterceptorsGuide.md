@@ -47,15 +47,25 @@ Use this ownership map to keep contributions aligned with the architecture split
 // Producer interceptor
 public interface IProducerInterceptor
 {
-    Task<EventEnvelope<byte[]>> OnBeforePublishAsync(
-        EventEnvelope<byte[]> envelope, CancellationToken ct);
+    int Order { get; }
+
+    Task OnBeforePublishAsync(
+        IStreamInterceptorContext context, CancellationToken ct);
+
+    Task OnAfterPublishAsync(
+        IStreamInterceptorContext context, PublishResult result, CancellationToken ct);
 }
 
 // Consumer interceptor
 public interface IConsumerInterceptor
 {
-    Task<EventEnvelope<byte[]>> OnAfterConsumeAsync(
-        EventEnvelope<byte[]> envelope, CancellationToken ct);
+    int Order { get; }
+
+    Task OnBeforeHandleAsync(
+        IStreamInterceptorContext context, CancellationToken ct);
+
+    Task OnAfterHandleAsync(
+        IStreamInterceptorContext context, EventProcessingResult result, CancellationToken ct);
 }
 ```
 
@@ -167,15 +177,24 @@ Implement `IProducerInterceptor` and/or `IConsumerInterceptor`:
 ```csharp
 public class AuditInterceptor : IProducerInterceptor
 {
-    public Task<EventEnvelope<byte[]>> OnBeforePublishAsync(
-        EventEnvelope<byte[]> envelope, CancellationToken ct)
+    public int Order => 40;
+
+    public Task OnBeforePublishAsync(
+        IStreamInterceptorContext context, CancellationToken ct)
     {
         // Add audit header
-        envelope.Headers["x-audit-user"] = Environment.UserName;
-        envelope.Headers["x-audit-time"] = DateTimeOffset.UtcNow.ToString("O");
-        return Task.FromResult(envelope);
+        context.Headers["x-audit-user"] = Environment.UserName;
+        context.Headers["x-audit-time"] = DateTimeOffset.UtcNow.ToString("O");
+        return Task.CompletedTask;
     }
+
+    public Task OnAfterPublishAsync(
+        IStreamInterceptorContext context, PublishResult result, CancellationToken ct)
+        => Task.CompletedTask;
 }
+
+var pipelineBuilder = new StreamPipelineBuilder(coordinator);
+pipelineBuilder.UseProducerInterceptor(new AuditInterceptor());
 ```
 
 ---

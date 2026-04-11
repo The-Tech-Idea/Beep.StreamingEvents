@@ -3,6 +3,11 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
 namespace TheTechIdea.Beep.StreamandEvents;
 
+/// <summary>
+/// Administrative operations for managing subscriptions on streaming topics.
+/// Allows listing, creating, and deleting subscriptions, and disconnecting individual consumers.
+/// Implemented by <c>EventStreamingCoordinator</c>.
+/// </summary>
 public interface ISubscriptionAdminService
 {
     IReadOnlyList<SubscriptionSummaryDto> ListSubscriptions(string? topicFilter);

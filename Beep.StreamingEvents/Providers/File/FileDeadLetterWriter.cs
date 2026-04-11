@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -15,18 +16,21 @@ namespace TheTechIdea.Beep.StreamandEvents
     public sealed class FileDeadLetterWriter : IDeadLetterWriter
     {
         private readonly string _dir;
+        private readonly ILogger<FileDeadLetterWriter>? _logger;
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
 
-        public FileDeadLetterWriter(BeepStreamConfigFile config)
+        public FileDeadLetterWriter(BeepStreamConfigFile config, ILogger<FileDeadLetterWriter>? logger = null)
         {
             var root = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _dir = Path.Combine(root, "dead_letters");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
-        public FileDeadLetterWriter(string dataDir)
+        public FileDeadLetterWriter(string dataDir, ILogger<FileDeadLetterWriter>? logger = null)
         {
             _dir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "dead_letters");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
@@ -34,35 +38,45 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             if (record is null) throw new ArgumentNullException(nameof(record));
             var path = FilePath(record.DeadLetterId);
-            await AtomicWriteAsync(path, ToDoc(record), cancellationToken).ConfigureAwait(false);
+            await FileJsonDocumentStore.WriteAtomicAsync(path, ToDoc(record), s_json, cancellationToken).ConfigureAwait(false);
         }
 
         public Task<IReadOnlyList<DeadLetterRecord>> QueryAsync(string topic, int maxRecords = 100, CancellationToken cancellationToken = default)
         {
-            var docs = EnumerateAll(cancellationToken);
-            if (!string.IsNullOrEmpty(topic))
-                docs = docs.Where(d => d.OriginalTopic == topic);
+            var result = new List<DeadLetterRecord>(maxRecords);
+            foreach (var entry in EnumerateAll(cancellationToken, "query"))
+            {
+                if (!string.IsNullOrEmpty(topic) && !string.Equals(entry.Doc.OriginalTopic, topic, StringComparison.Ordinal))
+                    continue;
 
-            IReadOnlyList<DeadLetterRecord> result = docs.Take(maxRecords).Select(FromDoc).ToList();
-            return Task.FromResult(result);
+                var record = TryToRecord(entry.Doc, entry.Path, "query");
+                if (record is null)
+                    continue;
+
+                result.Add(record);
+                if (result.Count >= maxRecords)
+                    break;
+            }
+
+            return Task.FromResult<IReadOnlyList<DeadLetterRecord>>(result);
         }
 
         public async Task ReplayAsync(string deadLetterId, CancellationToken cancellationToken = default)
         {
             var path = FilePath(deadLetterId);
-            var doc = await ReadDocAsync(path, cancellationToken).ConfigureAwait(false);
+            var doc = await ReadDocAsync(path, cancellationToken, "replay").ConfigureAwait(false);
             if (doc is null) return;
             doc.Status = "Replayed";
-            await AtomicWriteAsync(path, doc, cancellationToken).ConfigureAwait(false);
+            await FileJsonDocumentStore.WriteAtomicAsync(path, doc, s_json, cancellationToken).ConfigureAwait(false);
         }
 
         public async Task DiscardAsync(string deadLetterId, CancellationToken cancellationToken = default)
         {
             var path = FilePath(deadLetterId);
-            var doc = await ReadDocAsync(path, cancellationToken).ConfigureAwait(false);
+            var doc = await ReadDocAsync(path, cancellationToken, "discard").ConfigureAwait(false);
             if (doc is null) return;
             doc.Status = "Discarded";
-            await AtomicWriteAsync(path, doc, cancellationToken).ConfigureAwait(false);
+            await FileJsonDocumentStore.WriteAtomicAsync(path, doc, s_json, cancellationToken).ConfigureAwait(false);
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -70,35 +84,61 @@ namespace TheTechIdea.Beep.StreamandEvents
         private string FilePath(string id) =>
             Path.Combine(_dir, $"{CrossPlatformPath.SanitizeName(id)}.json");
 
-        private IEnumerable<DeadLetterDoc> EnumerateAll(CancellationToken ct)
+        private IEnumerable<(DeadLetterDoc Doc, string Path)> EnumerateAll(CancellationToken ct, string operation)
         {
             foreach (var file in Directory.EnumerateFiles(_dir, "*.json"))
             {
                 ct.ThrowIfCancellationRequested();
                 DeadLetterDoc doc = null;
-                try { doc = JsonSerializer.Deserialize<DeadLetterDoc>(File.ReadAllText(file), s_json); }
-                catch { /* corrupt file — skip */ }
-                if (doc is not null) yield return doc;
+                try { doc = FileJsonDocumentStore.Read<DeadLetterDoc>(file, s_json, ct); }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex,
+                        "Dead-letter store {Operation} skipped corrupt dead-letter document at {DeadLetterPath}",
+                        operation,
+                        file);
+                }
+
+                if (doc is not null)
+                    yield return (doc, file);
             }
         }
 
-        private static async Task<DeadLetterDoc> ReadDocAsync(string path, CancellationToken ct)
+        private async Task<DeadLetterDoc> ReadDocAsync(string path, CancellationToken ct, string operation)
         {
             if (!File.Exists(path)) return null;
             try
             {
-                var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-                return JsonSerializer.Deserialize<DeadLetterDoc>(bytes, s_json);
+                return await FileJsonDocumentStore.ReadAsync<DeadLetterDoc>(path, s_json, ct).ConfigureAwait(false);
             }
-            catch { return null; }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Dead-letter store {Operation} skipped corrupt dead-letter document at {DeadLetterPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
-        private static async Task AtomicWriteAsync<T>(string path, T value, CancellationToken ct)
+        private DeadLetterRecord TryToRecord(DeadLetterDoc doc, string path, string operation)
         {
-            var tmp = path + ".tmp";
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(value, s_json);
-            await File.WriteAllBytesAsync(tmp, bytes, ct).ConfigureAwait(false);
-            File.Move(tmp, path, overwrite: true);
+            try
+            {
+                return FromDoc(doc);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Dead-letter store {Operation} skipped corrupt dead-letter record at {DeadLetterPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
         private static DeadLetterDoc ToDoc(DeadLetterRecord r) => new()
@@ -139,21 +179,5 @@ namespace TheTechIdea.Beep.StreamandEvents
             Status = d.Status
         };
 
-        private sealed class DeadLetterDoc
-        {
-            public string DeadLetterId { get; set; }
-            public string OriginalEventId { get; set; }
-            public string OriginalTopic { get; set; }
-            public string DeadLetterTopic { get; set; }
-            public string ConsumerGroup { get; set; }
-            public string FailureReason { get; set; }
-            public string FailureCategory { get; set; }
-            public int AttemptCount { get; set; }
-            public DateTime FirstFailedAt { get; set; }
-            public DateTime DeadLetteredAt { get; set; }
-            public string OriginalPayloadBase64 { get; set; }
-            public string OriginalHeadersJson { get; set; }
-            public string Status { get; set; }
-        }
     }
 }

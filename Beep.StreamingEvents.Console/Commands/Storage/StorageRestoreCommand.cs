@@ -8,6 +8,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using TheTechIdea.Beep.StreamandEvents.Services;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
+using TheTechIdea.Beep.StreamandEvents.Console.Rendering;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Storage;
 
@@ -56,7 +58,7 @@ internal sealed class StorageRestoreCommand : AsyncCommand<StorageRestoreCommand
         }
 
         var storage = PlatformHost.Services.GetRequiredService<TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider>();
-        var svc     = PlatformHost.Services.GetRequiredService<StorageRestoreService>();
+        var facade  = PlatformHost.Services.GetRequiredService<IStorageOperationsFacade>();
 
         IReadOnlyList<string>? topicFilter = null;
         if (!string.IsNullOrEmpty(settings.Topics))
@@ -66,36 +68,37 @@ internal sealed class StorageRestoreCommand : AsyncCommand<StorageRestoreCommand
                                (settings.DryRun ? " [yellow](dry-run)[/]" : "") + "…");
         AnsiConsole.WriteLine();
 
-        var progress = new Progress<string>(msg =>
-            AnsiConsole.MarkupLine($"  [dim]{Markup.Escape(msg)}[/]"));
+        var progress = new CallbackProgress<OperatorProgressUpdate>(update =>
+            AnsiConsole.MarkupLine($"  [dim]{Markup.Escape(update.Message)}[/]"));
 
-        try
-        {
-            var stats = await svc.RestoreAsync(
+        var result = await facade.RestoreAsync(
+            new StorageRestoreRequest(
                 storage,
                 settings.Input,
-                dryRun:     settings.DryRun,
-                overwrite:  settings.Overwrite,
-                onlyTopics: topicFilter,
-                progress:   progress,
-                ct:         ct);
+                settings.DryRun,
+                settings.Overwrite,
+                topicFilter),
+            progress,
+            ct).ConfigureAwait(false);
 
-            AnsiConsole.WriteLine();
-            var rule = new Rule(stats.DryRun ? "[bold yellow]Dry Run Complete[/]" : "[bold green]Restore Complete[/]");
-            AnsiConsole.Write(rule);
-            AnsiConsole.MarkupLine($"  Topics   : {stats.TopicsRestored}");
-            AnsiConsole.MarkupLine($"  Messages : {stats.MessagesRestored:N0}");
-            AnsiConsole.MarkupLine($"  Offsets  : {stats.OffsetsRestored}");
-            AnsiConsole.MarkupLine($"  Elapsed  : {stats.Elapsed:mm\\:ss\\.ff}");
-            if (stats.DryRun)
-                AnsiConsole.MarkupLine("[yellow]No data was written (dry-run)[/]");
-            AnsiConsole.WriteLine();
-            return 0;
-        }
-        catch (Exception ex)
+        if (!result.IsSuccess)
         {
-            AnsiConsole.MarkupLine($"[red]Restore failed: {Markup.Escape(ex.Message)}[/]");
+            OperatorActionRenderer.RenderFailure(result, "Restore failed.");
             return 1;
         }
+
+        var stats = result.Value!;
+        AnsiConsole.WriteLine();
+        var rule = new Rule(stats.DryRun ? "[bold yellow]Dry Run Complete[/]" : "[bold green]Restore Complete[/]");
+        AnsiConsole.Write(rule);
+        AnsiConsole.MarkupLine($"  Topics   : {stats.TopicsRestored}");
+        AnsiConsole.MarkupLine($"  Messages : {stats.MessagesRestored:N0}");
+        AnsiConsole.MarkupLine($"  Offsets  : {stats.OffsetsRestored}");
+        AnsiConsole.MarkupLine($"  Elapsed  : {stats.Elapsed:mm\\:ss\\.ff}");
+        if (stats.DryRun)
+            AnsiConsole.MarkupLine("[yellow]No data was written (dry-run)[/]");
+        OperatorActionRenderer.RenderWarnings(result);
+        AnsiConsole.WriteLine();
+        return 0;
     }
 }

@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -16,21 +17,24 @@ namespace TheTechIdea.Beep.StreamandEvents
     {
         private readonly string _offsetDir;
         private readonly string _boundsDir;
+        private readonly ILogger<FileOffsetSeeker>? _logger;
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
 
-        public FileOffsetSeeker(BeepStreamConfigFile config)
+        public FileOffsetSeeker(BeepStreamConfigFile config, ILogger<FileOffsetSeeker>? logger = null)
         {
             var root = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _offsetDir = Path.Combine(root, "offsets");
             _boundsDir = Path.Combine(root, "offset_bounds");
+            _logger = logger;
             Directory.CreateDirectory(_offsetDir);
             Directory.CreateDirectory(_boundsDir);
         }
 
-        public FileOffsetSeeker(string dataDir)
+        public FileOffsetSeeker(string dataDir, ILogger<FileOffsetSeeker>? logger = null)
         {
             _offsetDir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "offsets");
             _boundsDir = Path.Combine(dataDir, "offset_bounds");
+            _logger = logger;
             Directory.CreateDirectory(_offsetDir);
             Directory.CreateDirectory(_boundsDir);
         }
@@ -43,10 +47,12 @@ namespace TheTechIdea.Beep.StreamandEvents
 
             foreach (var partition in request.Partitions)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 long targetOffset = request.Target switch
                 {
-                    OffsetResetTarget.Earliest => GetMinOffset(request.Topic, partition),
-                    OffsetResetTarget.Latest => GetMaxOffset(request.Topic, partition),
+                    OffsetResetTarget.Earliest => GetMinOffset(request.Topic, partition, cancellationToken),
+                    OffsetResetTarget.Latest => GetMaxOffset(request.Topic, partition, cancellationToken),
                     OffsetResetTarget.SpecificOffset => request.SpecificOffset ?? 0,
                     OffsetResetTarget.Timestamp => 0,
                     _ => 0
@@ -66,8 +72,10 @@ namespace TheTechIdea.Beep.StreamandEvents
             var results = new List<SeekResult>();
             foreach (var partition in request.Partitions)
             {
-                var previous = ReadOffset(request.Topic, request.ConsumerGroup, partition);
-                var target = GetMinOffset(request.Topic, partition);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var previous = ReadOffset(request.Topic, request.ConsumerGroup, partition, cancellationToken);
+                var target = GetMinOffset(request.Topic, partition, cancellationToken);
                 WriteOffset(request.Topic, request.ConsumerGroup, partition, target);
 
                 results.Add(new SeekResult(request.Topic, partition, target, previous, true));
@@ -81,7 +89,9 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             foreach (var partition in partitions)
             {
-                var min = GetMinOffset(topic, partition);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var min = GetMinOffset(topic, partition, cancellationToken);
                 WriteOffset(topic, string.Empty, partition, min);
             }
             return Task.CompletedTask;
@@ -93,8 +103,10 @@ namespace TheTechIdea.Beep.StreamandEvents
             var results = new List<SeekResult>();
             foreach (var partition in partitions)
             {
-                var previous = ReadOffset(topic, string.Empty, partition);
-                var max = GetMaxOffset(topic, partition);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var previous = ReadOffset(topic, string.Empty, partition, cancellationToken);
+                var max = GetMaxOffset(topic, partition, cancellationToken);
                 WriteOffset(topic, string.Empty, partition, max);
 
                 results.Add(new SeekResult(topic, partition, max, previous, true));
@@ -120,31 +132,54 @@ namespace TheTechIdea.Beep.StreamandEvents
             AtomicWrite(path, new OffsetDoc { CurrentOffset = offset });
         }
 
-        private long ReadOffset(string topic, string consumerGroup, int partition)
+        private long ReadOffset(string topic, string consumerGroup, int partition, CancellationToken cancellationToken)
         {
             var path = GetOffsetPath(topic, consumerGroup, partition);
             if (!File.Exists(path)) return 0;
-            var json = File.ReadAllText(path);
-            var doc = JsonSerializer.Deserialize<OffsetDoc>(json);
+
+            var doc = TryRead<OffsetDoc>(path, cancellationToken, "read committed offset");
             return doc?.CurrentOffset ?? 0;
         }
 
-        private long GetMinOffset(string topic, int partition)
+        private long GetMinOffset(string topic, int partition, CancellationToken cancellationToken)
         {
             var path = GetBoundsPath(topic, partition);
             if (!File.Exists(path)) return 0;
-            var json = File.ReadAllText(path);
-            var doc = JsonSerializer.Deserialize<BoundsDoc>(json);
+
+            var doc = TryRead<BoundsDoc>(path, cancellationToken, "read minimum offset bound");
             return doc?.MinOffset ?? 0;
         }
 
-        private long GetMaxOffset(string topic, int partition)
+        private long GetMaxOffset(string topic, int partition, CancellationToken cancellationToken)
         {
             var path = GetBoundsPath(topic, partition);
             if (!File.Exists(path)) return 0;
-            var json = File.ReadAllText(path);
-            var doc = JsonSerializer.Deserialize<BoundsDoc>(json);
+
+            var doc = TryRead<BoundsDoc>(path, cancellationToken, "read maximum offset bound");
             return doc?.MaxOffset ?? 0;
+        }
+
+        private TDoc? TryRead<TDoc>(
+            string path,
+            CancellationToken cancellationToken,
+            string operation)
+        {
+            try
+            {
+                return FileJsonDocumentStore.Read<TDoc>(path, s_json, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "File offset seeker {Operation} skipped corrupt persisted document at {Path}",
+                    operation,
+                    path);
+                return default;
+            }
         }
 
         private string GetOffsetPath(string topic, string consumerGroup, int partition)
@@ -160,12 +195,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         }
 
         private static void AtomicWrite<T>(string path, T doc)
-        {
-            var tmp = path + ".tmp";
-            var json = JsonSerializer.Serialize(doc, s_json);
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, path, overwrite: true);
-        }
+            => FileJsonDocumentStore.WriteAtomic(path, doc, s_json);
 
         // ── Inner documents ───────────────────────────────────────────────────
 

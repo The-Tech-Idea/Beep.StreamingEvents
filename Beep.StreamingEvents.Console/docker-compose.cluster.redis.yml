@@ -16,10 +16,10 @@ services:
       dockerfile: Beep.StreamingEvents.Console/Dockerfile
     container_name: beep-node-01-redis
     environment:
-      BEEP_nodeId: node-01
-      BEEP_role: ControllerBroker
-      BEEP_storageProvider: redis
-      BEEP_storage__redis__connectionString: "redis:6379"
+      BEEP_NODE__ID: "node-01"
+      BEEP_NODE__ROLE: "ControllerBroker"
+      BEEP_STORAGE__PROVIDER: "redis"
+      BEEP_STORAGE__REDIS__CONNECTION__STRING: "redis:6379"
     command: daemon
     ports:
       - "9091:9090"
@@ -34,11 +34,11 @@ services:
       dockerfile: Beep.StreamingEvents.Console/Dockerfile
     container_name: beep-node-02-redis
     environment:
-      BEEP_nodeId: node-02
-      BEEP_role: Broker
-      BEEP_CLUSTER_SEEDS: "node-01:9090"
-      BEEP_storageProvider: redis
-      BEEP_storage__redis__connectionString: "redis:6379"
+      BEEP_NODE__ID: "node-02"
+      BEEP_NODE__ROLE: "Broker"
+      BEEP_CLUSTER__SEEDS: "node-01:9090"
+      BEEP_STORAGE__PROVIDER: "redis"
+      BEEP_STORAGE__REDIS__CONNECTION__STRING: "redis:6379"
     command: daemon
     ports:
       - "9092:9090"
@@ -52,11 +52,11 @@ services:
       dockerfile: Beep.StreamingEvents.Console/Dockerfile
     container_name: beep-node-03-redis
     environment:
-      BEEP_nodeId: node-03
-      BEEP_role: Observer
-      BEEP_CLUSTER_SEEDS: "node-01:9090"
-      BEEP_storageProvider: redis
-      BEEP_storage__redis__connectionString: "redis:6379"
+      BEEP_NODE__ID: "node-03"
+      BEEP_NODE__ROLE: "Observer"
+      BEEP_CLUSTER__SEEDS: "node-01:9090"
+      BEEP_STORAGE__PROVIDER: "redis"
+      BEEP_STORAGE__REDIS__CONNECTION__STRING: "redis:6379"
     command: daemon
     ports:
       - "9093:9090"

@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -25,17 +26,20 @@ namespace TheTechIdea.Beep.StreamandEvents
         }
 
         private readonly string _storeDir;
+        private readonly ILogger<FileWindowedStore<TKey, TValue>>? _logger;
 
-        public FileWindowedStore(BeepStreamConfigFile config)
+        public FileWindowedStore(BeepStreamConfigFile config, ILogger<FileWindowedStore<TKey, TValue>>? logger = null)
         {
             var dataDir = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _storeDir = Path.Combine(dataDir, "windowed_store");
+            _logger = logger;
             Directory.CreateDirectory(_storeDir);
         }
 
-        public FileWindowedStore(string dataDir)
+        public FileWindowedStore(string dataDir, ILogger<FileWindowedStore<TKey, TValue>>? logger = null)
         {
             _storeDir = Path.Combine(dataDir, "windowed_store");
+            _logger = logger;
             Directory.CreateDirectory(_storeDir);
         }
 
@@ -48,7 +52,7 @@ namespace TheTechIdea.Beep.StreamandEvents
 
             if (File.Exists(path))
             {
-                doc = await ReadDocAsync(path, cancellationToken).ConfigureAwait(false) ?? NewDoc(key);
+                doc = await ReadDocAsync(path, cancellationToken, "put").ConfigureAwait(false) ?? NewDoc(key);
                 doc.ValueJson = JsonSerializer.Serialize(value);
                 doc.EventCount++;
                 doc.LastUpdated = DateTimeOffset.UtcNow.ToString("O");
@@ -66,9 +70,9 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             var path = EntryPath(key);
             if (!File.Exists(path)) return default;
-            var doc = await ReadDocAsync(path, cancellationToken).ConfigureAwait(false);
+            var doc = await ReadDocAsync(path, cancellationToken, "get").ConfigureAwait(false);
             if (doc is null) return default;
-            return JsonSerializer.Deserialize<TValue>(doc.ValueJson);
+            return TryDeserializeValue(doc, path, "get");
         }
 
         public async IAsyncEnumerable<WindowedEntry<TKey, TValue>> FetchRangeAsync(
@@ -82,19 +86,25 @@ namespace TheTechIdea.Beep.StreamandEvents
 
             foreach (var file in Directory.GetFiles(_storeDir, "*.json"))
             {
-                var doc = await ReadDocAsync(file, cancellationToken).ConfigureAwait(false);
+                var doc = await ReadDocAsync(file, cancellationToken, "fetch range").ConfigureAwait(false);
                 if (doc is null) continue;
                 if (doc.KeyJson != targetKeyJson) continue;
 
-                var windowStart = DateTimeOffset.Parse(doc.WindowStart);
-                var windowEnd   = DateTimeOffset.Parse(doc.WindowEnd);
+                if (!TryParseWindowRecord(doc, file, "fetch range",
+                    out var entryKey,
+                    out var entryValue,
+                    out var windowStart,
+                    out var windowEnd,
+                    out var lastUpdated))
+                {
+                    continue;
+                }
+
                 if (windowStart >= from && windowEnd <= to)
                 {
-                    var wk = new WindowedKey<TKey>(
-                        JsonSerializer.Deserialize<TKey>(doc.KeyJson)!, windowStart, windowEnd);
-                    var val = JsonSerializer.Deserialize<TValue>(doc.ValueJson)!;
+                    var wk = new WindowedKey<TKey>(entryKey, windowStart, windowEnd);
                     yield return new WindowedEntry<TKey, TValue>(
-                        wk, val, doc.EventCount, DateTimeOffset.Parse(doc.LastUpdated));
+                        wk, entryValue, doc.EventCount, lastUpdated);
                 }
             }
         }
@@ -105,9 +115,13 @@ namespace TheTechIdea.Beep.StreamandEvents
             int count = 0;
             foreach (var file in Directory.GetFiles(_storeDir, "*.json"))
             {
-                var doc = await ReadDocAsync(file, cancellationToken).ConfigureAwait(false);
+                var doc = await ReadDocAsync(file, cancellationToken, "expire old windows").ConfigureAwait(false);
                 if (doc is null) continue;
-                if (DateTimeOffset.Parse(doc.WindowStart) < before)
+
+                if (!TryParseWindowStart(doc, file, "expire old windows", out var windowStart))
+                    continue;
+
+                if (windowStart < before)
                 {
                     File.Delete(file);
                     count++;
@@ -141,24 +155,95 @@ namespace TheTechIdea.Beep.StreamandEvents
             LastUpdated = DateTimeOffset.UtcNow.ToString("O")
         };
 
-        private static async Task<WindowDoc?> ReadDocAsync(string path, CancellationToken ct)
+        private TValue? TryDeserializeValue(WindowDoc doc, string path, string operation)
         {
             try
             {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-                return await JsonSerializer.DeserializeAsync<WindowDoc>(stream, cancellationToken: ct).ConfigureAwait(false);
+                return JsonSerializer.Deserialize<TValue>(doc.ValueJson);
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Windowed store {Operation} skipped corrupt window record at {WindowPath}",
+                    operation,
+                    path);
+                return default;
+            }
+        }
+
+        private bool TryParseWindowStart(WindowDoc doc, string path, string operation, out DateTimeOffset windowStart)
+        {
+            try
+            {
+                windowStart = DateTimeOffset.Parse(doc.WindowStart);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Windowed store {Operation} skipped corrupt window record at {WindowPath}",
+                    operation,
+                    path);
+                windowStart = default;
+                return false;
+            }
+        }
+
+        private bool TryParseWindowRecord(
+            WindowDoc doc,
+            string path,
+            string operation,
+            out TKey key,
+            out TValue value,
+            out DateTimeOffset windowStart,
+            out DateTimeOffset windowEnd,
+            out DateTimeOffset lastUpdated)
+        {
+            try
+            {
+                key = JsonSerializer.Deserialize<TKey>(doc.KeyJson)!;
+                value = JsonSerializer.Deserialize<TValue>(doc.ValueJson)!;
+                windowStart = DateTimeOffset.Parse(doc.WindowStart);
+                windowEnd = DateTimeOffset.Parse(doc.WindowEnd);
+                lastUpdated = DateTimeOffset.Parse(doc.LastUpdated);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Windowed store {Operation} skipped corrupt window record at {WindowPath}",
+                    operation,
+                    path);
+                key = default!;
+                value = default!;
+                windowStart = default;
+                windowEnd = default;
+                lastUpdated = default;
+                return false;
+            }
+        }
+
+        private async Task<WindowDoc?> ReadDocAsync(string path, CancellationToken ct, string operation)
+        {
+            try
+            {
+                return await FileJsonDocumentStore.ReadAsync<WindowDoc>(path, cancellationToken: ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Windowed store {Operation} skipped corrupt window document at {WindowPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
         private static async Task WriteDocAsync(string path, WindowDoc doc, CancellationToken ct)
-        {
-            var tmp = path + ".tmp";
-            using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
-            {
-                await JsonSerializer.SerializeAsync(stream, doc, cancellationToken: ct).ConfigureAwait(false);
-            }
-            File.Move(tmp, path, overwrite: true);
-        }
+            => await FileJsonDocumentStore.WriteAtomicAsync(path, doc, cancellationToken: ct).ConfigureAwait(false);
     }
 }

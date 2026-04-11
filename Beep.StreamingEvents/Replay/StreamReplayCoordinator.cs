@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents;
 
 namespace TheTechIdea.Beep.StreamandEvents
@@ -25,15 +26,18 @@ namespace TheTechIdea.Beep.StreamandEvents
         private readonly IBrokerAdapter       _broker;
         private readonly IEventSerializer     _serializer;
         private readonly IBrokerAdminClient?  _adminClient;
+        private readonly ILogger<StreamReplayCoordinator>? _logger;
 
         public StreamReplayCoordinator(
             IBrokerAdapter      broker,
             IEventSerializer    serializer,
-            IBrokerAdminClient? adminClient = null)
+            IBrokerAdminClient? adminClient = null,
+            ILogger<StreamReplayCoordinator>? logger = null)
         {
             _broker      = broker      ?? throw new ArgumentNullException(nameof(broker));
             _serializer  = serializer  ?? throw new ArgumentNullException(nameof(serializer));
             _adminClient = adminClient;
+            _logger      = logger;
         }
 
         // ── IStreamReplayer ───────────────────────────────────────────────────
@@ -132,7 +136,17 @@ namespace TheTechIdea.Beep.StreamandEvents
                 if (msg.PayloadBytes is { Length: > 0 })
                 {
                     try   { payload = _serializer.Deserialize<T>(msg.PayloadBytes); }
-                    catch { skipped++; continue; }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning(
+                            ex,
+                            "Replay skipped malformed payload for topic {Topic} offset {Offset} event {EventId}.",
+                            msg.Topic,
+                            msg.Offset,
+                            msg.EventId);
+                        skipped++;
+                        continue;
+                    }
                 }
 
                 // ── Re-hydrate envelope from broker headers ────────────────
@@ -212,7 +226,15 @@ namespace TheTechIdea.Beep.StreamandEvents
                     if (tsResults.Count > 0)
                         startOff = tsResults[0].CommittedOffset;
                 }
-                catch { return -1; }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(
+                        ex,
+                        "Replay estimate failed while resolving start offset for topic {Topic} at timestamp {StartTimestamp}.",
+                        request.Topic,
+                        request.StartTimestamp);
+                    return -1;
+                }
             }
 
             long hwm = await GetHighWatermarkAsync(request.Topic, request.ReplayConsumerGroup, ct)
@@ -242,7 +264,15 @@ namespace TheTechIdea.Beep.StreamandEvents
                                                .ConfigureAwait(false);
                 return results.Count > 0 ? results.Max(r => r.HighWatermark) : -1;
             }
-            catch { return -1; }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(
+                    ex,
+                    "Replay high-watermark lookup failed for topic {Topic} consumer group {ConsumerGroupId}.",
+                    topicName,
+                    groupId);
+                return -1;
+            }
         }
     }
 }

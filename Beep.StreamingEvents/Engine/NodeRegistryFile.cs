@@ -40,6 +40,11 @@ namespace TheTechIdea.Beep.StreamandEvents
         public string NodeId { get; set; } = string.Empty;
 
         /// <summary>
+        /// Optional cluster identifier associated with this projected node entry.
+        /// </summary>
+        public string? ClusterId { get; set; }
+
+        /// <summary>
         /// Base URL of the node's admin HTTP server, e.g. <c>http://node-leader:9091</c>.
         /// </summary>
         public string Url { get; set; } = string.Empty;

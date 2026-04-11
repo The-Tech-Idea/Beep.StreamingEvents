@@ -4,6 +4,11 @@ using System.Threading.Tasks;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin.Security;
 
+/// <summary>
+/// Persistence contract for API key management.
+/// Stores, validates, lists, and revokes API keys used by the admin HTTP layer.
+/// <para>Keys are validated on every authenticated HTTP request via <see cref="ValidateAsync"/>.</para>
+/// </summary>
 public interface IApiKeyStore
 {
     /// <summary>Returns the record if the raw key is valid, not expired, and not revoked; otherwise null.</summary>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -17,7 +18,7 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// the active controller manages metadata, monitors heartbeats,
     /// triggers rebalances, and handles node failover.
     /// </summary>
-    public sealed class ClusterController : IAsyncDisposable
+    public sealed partial class ClusterController : IAsyncDisposable
     {
         private const string ControllerResourceName = "BeepClusterController";
         private static readonly TimeSpan LeadershipTtl = TimeSpan.FromSeconds(30);
@@ -28,6 +29,8 @@ namespace TheTechIdea.Beep.StreamandEvents
         private readonly ILeaderElection _leaderElection;
         private readonly PartitionAssigner _assigner;
         private readonly BeepStreamClusterConfig _config;
+        private readonly ILogger<ClusterController>? _logger;
+        private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
 
         // ── State ────────────────────────────────────────────────────────
 
@@ -52,13 +55,17 @@ namespace TheTechIdea.Beep.StreamandEvents
             ClusterMetadataStore metadata,
             PartitionAssigner assigner,
             BeepStreamClusterConfig config,
-            string instanceId)
+            string instanceId,
+            ILogger<ClusterController>? logger = null,
+            Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
         {
             _leaderElection = leaderElection ?? throw new ArgumentNullException(nameof(leaderElection));
             Metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
             _assigner = assigner ?? throw new ArgumentNullException(nameof(assigner));
             _config = config ?? throw new ArgumentNullException(nameof(config));
             InstanceId = instanceId ?? throw new ArgumentNullException(nameof(instanceId));
+            _logger = logger;
+            _delayAsync = delayAsync ?? Task.Delay;
         }
 
         // ── Lifecycle ────────────────────────────────────────────────────
@@ -122,23 +129,11 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         // ── Node Management ──────────────────────────────────────────────
 
-        public Task RegisterNodeAsync(NodeRegistration registration, CancellationToken cancellationToken = default)
-        {
-            Metadata.RegisterNode(registration);
-            return Task.CompletedTask;
-        }
-
         public Task DeregisterNodeAsync(string nodeId, CancellationToken cancellationToken = default)
         {
             Metadata.DeregisterNode(nodeId);
             Metadata.RemoveNodeFromAssignments(nodeId);
             Metadata.ReassignGroupsFromNode(nodeId);
-            return Task.CompletedTask;
-        }
-
-        public Task HeartbeatAsync(string nodeId, CancellationToken cancellationToken = default)
-        {
-            Metadata.UpdateNodeHeartbeat(nodeId, DateTime.UtcNow);
             return Task.CompletedTask;
         }
 
@@ -163,9 +158,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 }
             };
 
-            var brokers = Metadata.GetBrokerNodes()
-                .Where(n => n.Status == NodeStatus.Running)
-                .ToList();
+            var brokers = Metadata.GetAvailableBrokerNodes();
 
             if (brokers.Count > 0)
             {
@@ -186,9 +179,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         public Task TriggerRebalanceAsync(RebalanceReason reason, CancellationToken cancellationToken = default)
         {
             var topics = Metadata.GetAllTopics();
-            var brokers = Metadata.GetBrokerNodes()
-                .Where(n => n.Status == NodeStatus.Running)
-                .ToList();
+            var brokers = Metadata.GetAvailableBrokerNodes();
 
             if (brokers.Count == 0 || topics.Count == 0)
                 return Task.CompletedTask;
@@ -229,29 +220,33 @@ namespace TheTechIdea.Beep.StreamandEvents
             {
                 try
                 {
-                    await Task.Delay(_config.HealthCheckInterval, ct).ConfigureAwait(false);
+                    await _delayAsync(_config.HealthCheckInterval, ct).ConfigureAwait(false);
 
                     var allNodes = Metadata.GetAllNodes();
                     var now = DateTime.UtcNow;
 
                     foreach (var node in allNodes)
                     {
-                        if (node.Status == NodeStatus.Stopped) continue;
+                        if (node.MembershipState is NodeMembershipState.Stopped or NodeMembershipState.Removed)
+                            continue;
 
                         var silence = now - node.LastHeartbeat;
 
-                        if (silence > _config.NodeDeadThreshold && node.Status != NodeStatus.Faulted)
+                        if (silence > _config.NodeDeadThreshold && node.MembershipState != NodeMembershipState.Faulted)
                         {
                             // Node is dead → failover
-                            Metadata.UpdateNodeStatus(node.NodeId, NodeStatus.Faulted);
+                            Metadata.MarkNodeFaulted(node.NodeId, node.Incarnation);
                             await HandleNodeFailureAsync(node.NodeId, ct).ConfigureAwait(false);
                         }
                     }
                 }
                 catch (OperationCanceledException) { break; }
-                catch
+                catch (Exception ex)
                 {
-                    // Swallow transient monitoring errors — next iteration will retry
+                    _logger?.LogWarning(
+                        ex,
+                        "Cluster controller heartbeat monitor failed; retrying after {HealthCheckInterval}.",
+                        _config.HealthCheckInterval);
                 }
             }
         }
@@ -268,8 +263,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             foreach (var topic in Metadata.GetAllTopics())
                 allAssignments.AddRange(Metadata.GetTopicAssignments(topic.TopicName));
 
-            var remainingBrokers = Metadata.GetBrokerNodes()
-                .Where(n => n.NodeId != deadNodeId && n.Status == NodeStatus.Running)
+            var remainingBrokers = Metadata.GetAvailableBrokerNodes()
+                .Where(n => n.NodeId != deadNodeId)
                 .ToList();
 
             var newAssignments = _assigner.ReassignOnNodeFailure(
@@ -299,7 +294,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             {
                 try
                 {
-                    await Task.Delay(LeadershipRenewInterval, ct).ConfigureAwait(false);
+                    await _delayAsync(LeadershipRenewInterval, ct).ConfigureAwait(false);
 
                     var renewed = await _leaderElection
                         .RenewLeadershipAsync(ControllerResourceName, InstanceId, LeadershipTtl, ct)
@@ -313,9 +308,12 @@ namespace TheTechIdea.Beep.StreamandEvents
                     }
                 }
                 catch (OperationCanceledException) { break; }
-                catch
+                catch (Exception ex)
                 {
-                    // Best-effort renewal — next iteration retries
+                    _logger?.LogWarning(
+                        ex,
+                        "Cluster controller leadership renewal failed; retrying after {LeadershipRenewInterval}.",
+                        LeadershipRenewInterval);
                 }
             }
         }

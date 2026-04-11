@@ -19,6 +19,7 @@ public static class EndpointRegistration
         app.MapTenantEndpoints();
         app.MapMetricsEndpoints();
         app.MapStorageEndpoints();
+        app.MapNodeRuntimeProfileEndpoints();
         app.MapAlertEndpoints();
         app.MapSecurityEndpoints();
         app.MapEncryptionEndpoints();

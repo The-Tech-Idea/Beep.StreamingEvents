@@ -1,8 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console;
 using Spectre.Console.Cli;
-using TheTechIdea.Beep.StreamandEvents.Admin;
 using TheTechIdea.Beep.StreamandEvents.Console.Rendering;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Tenant;
 
@@ -26,21 +26,7 @@ internal sealed class TenantRetireCommand : AsyncCommand<TenantRetireCommand.Set
         Settings settings,
         CancellationToken cancellationToken)
     {
-        var admin = PlatformHost.Services.GetRequiredService<IStreamingAdminService>();
-
-        // Pre-check current state
-        var detail = await admin.GetTenantDetailAsync(settings.TenantId, cancellationToken);
-        if (!detail.IsSuccess)
-        {
-            AnsiConsole.MarkupLine($"[red]{Markup.Escape(detail.ErrorMessage ?? "Tenant not found.")}[/]");
-            return 1;
-        }
-
-        if (detail.Value!.Status == "Retired")
-        {
-            AnsiConsole.MarkupLine($"[yellow]Tenant '{Markup.Escape(settings.TenantId)}' is already retired.[/]");
-            return 0;
-        }
+        var facade = PlatformHost.Services.GetRequiredService<ITenantLifecycleFacade>();
 
         if (!settings.Confirm)
         {
@@ -51,18 +37,31 @@ internal sealed class TenantRetireCommand : AsyncCommand<TenantRetireCommand.Set
 
         TenantRetireProgressRenderer.RenderPlan(settings.TenantId);
 
-        var result = await admin.RetireTenantAsync(
-            settings.TenantId,
-            stepCallback: (step, note) => TenantRetireProgressRenderer.RenderStep(step, note),
-            ct: cancellationToken);
+        var progress = new CallbackProgress<OperatorProgressUpdate>(update =>
+        {
+            var stepIndex = update.StepIndex.GetValueOrDefault();
+            TenantRetireProgressRenderer.RenderStep(Math.Max(stepIndex - 1, 0), update.Note);
+        });
+
+        var result = await facade.RetireAsync(
+            new TenantRetirementRequest(settings.TenantId),
+            progress,
+            cancellationToken).ConfigureAwait(false);
 
         if (!result.IsSuccess)
         {
-            AnsiConsole.MarkupLine($"[red]{Markup.Escape(result.ErrorMessage ?? "Retire failed.")}[/]");
+            OperatorActionRenderer.RenderFailure(result, "Retire failed.");
             return 1;
         }
 
+        if (result.IsNoOp)
+        {
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(result.Summary)}[/]");
+            return 0;
+        }
+
         TenantRetireProgressRenderer.RenderSuccess(settings.TenantId);
+        OperatorActionRenderer.RenderWarnings(result);
         return 0;
     }
 }

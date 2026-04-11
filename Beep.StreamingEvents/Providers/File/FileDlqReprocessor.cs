@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -16,18 +17,21 @@ namespace TheTechIdea.Beep.StreamandEvents
     public sealed class FileDlqReprocessor : IDlqReprocessor
     {
         private readonly string _dir;
+        private readonly ILogger<FileDlqReprocessor>? _logger;
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
 
-        public FileDlqReprocessor(BeepStreamConfigFile config)
+        public FileDlqReprocessor(BeepStreamConfigFile config, ILogger<FileDlqReprocessor>? logger = null)
         {
             var root = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _dir = Path.Combine(root, "dead_letters");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
-        public FileDlqReprocessor(string dataDir)
+        public FileDlqReprocessor(string dataDir, ILogger<FileDlqReprocessor>? logger = null)
         {
             _dir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "dead_letters");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
@@ -117,8 +121,14 @@ namespace TheTechIdea.Beep.StreamandEvents
             {
                 ct.ThrowIfCancellationRequested();
                 DeadLetterDoc doc = null;
-                try { doc = JsonSerializer.Deserialize<DeadLetterDoc>(File.ReadAllText(file), s_json); }
-                catch { continue; }
+                try { doc = FileJsonDocumentStore.Read<DeadLetterDoc>(file, s_json, ct); }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex,
+                        "File DLQ reprocessor skipped corrupt dead-letter file {FilePath}.",
+                        file);
+                    continue;
+                }
 
                 if (doc is null || doc.Status != "Quarantined") continue;
                 if (!string.Equals(doc.DeadLetterTopic, dlqTopic, StringComparison.Ordinal)) continue;
@@ -127,21 +137,39 @@ namespace TheTechIdea.Beep.StreamandEvents
             }
         }
 
-        private static DlqEnvelope<object> BuildEnvelope(DeadLetterDoc doc)
+        private DlqEnvelope<object> BuildEnvelope(DeadLetterDoc doc)
         {
             object payload = null;
             if (!string.IsNullOrEmpty(doc.OriginalPayloadBase64))
             {
-                var bytes = Convert.FromBase64String(doc.OriginalPayloadBase64);
-                try { payload = JsonSerializer.Deserialize<object>(bytes); }
-                catch { payload = bytes; }
+                try
+                {
+                    var bytes = Convert.FromBase64String(doc.OriginalPayloadBase64);
+                    try { payload = JsonSerializer.Deserialize<object>(bytes); }
+                    catch { payload = bytes; }
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex,
+                        "File DLQ reprocessor found invalid payload encoding for dead-letter event {OriginalEventId} on topic {DeadLetterTopic}; preserving raw payload text.",
+                        doc.OriginalEventId,
+                        doc.DeadLetterTopic);
+                    payload = doc.OriginalPayloadBase64;
+                }
             }
 
             Dictionary<string, string> headers = null;
             if (!string.IsNullOrEmpty(doc.OriginalHeadersJson))
             {
                 try { headers = JsonSerializer.Deserialize<Dictionary<string, string>>(doc.OriginalHeadersJson); }
-                catch { headers = new Dictionary<string, string>(); }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex,
+                        "File DLQ reprocessor found invalid headers for dead-letter event {OriginalEventId} on topic {DeadLetterTopic}; continuing with empty headers.",
+                        doc.OriginalEventId,
+                        doc.DeadLetterTopic);
+                    headers = new Dictionary<string, string>();
+                }
             }
 
             return new DlqEnvelope<object>
@@ -158,31 +186,11 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         private static async Task UpdateStatusAsync(string path, string status, CancellationToken ct)
         {
-            var bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
-            var doc = JsonSerializer.Deserialize<DeadLetterDoc>(bytes, s_json);
+            var doc = await FileJsonDocumentStore.ReadAsync<DeadLetterDoc>(path, s_json, ct).ConfigureAwait(false);
             if (doc is null) return;
             doc.Status = status;
-            var tmp = path + ".tmp";
-            var outBytes = JsonSerializer.SerializeToUtf8Bytes(doc, s_json);
-            await File.WriteAllBytesAsync(tmp, outBytes, ct).ConfigureAwait(false);
-            File.Move(tmp, path, overwrite: true);
+            await FileJsonDocumentStore.WriteAtomicAsync(path, doc, s_json, ct).ConfigureAwait(false);
         }
 
-        private sealed class DeadLetterDoc
-        {
-            public string DeadLetterId { get; set; }
-            public string OriginalEventId { get; set; }
-            public string OriginalTopic { get; set; }
-            public string DeadLetterTopic { get; set; }
-            public string ConsumerGroup { get; set; }
-            public string FailureReason { get; set; }
-            public string FailureCategory { get; set; }
-            public int AttemptCount { get; set; }
-            public DateTime FirstFailedAt { get; set; }
-            public DateTime DeadLetteredAt { get; set; }
-            public string OriginalPayloadBase64 { get; set; }
-            public string OriginalHeadersJson { get; set; }
-            public string Status { get; set; }
-        }
     }
 }

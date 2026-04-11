@@ -175,4 +175,22 @@ public sealed partial class StreamingAdminService
         var config = await _nodeAdminManager.LoadNodeConfigAsync(nodeId, ct).ConfigureAwait(false);
         return OperationResult<BeepStreamConfigFile?>.Ok(config);
     }
+
+    public async Task<OperationResult<NodeAdminResult>> AdminSaveNodeConfigAsync(string nodeId, BeepStreamConfigFile config, CancellationToken ct = default)
+    {
+        if (_nodeAdminManager is null)
+            return OperationResult<NodeAdminResult>.Fail("NodeAdminManager not configured.", 503);
+
+        if (string.IsNullOrWhiteSpace(nodeId))
+            return OperationResult<NodeAdminResult>.Fail("nodeId is required.", 400);
+
+        var node = _nodeAdminManager.GetNode(nodeId);
+        if (node is null)
+            return OperationResult<NodeAdminResult>.NotFound($"Node '{nodeId}' not found.");
+
+        var result = await _nodeAdminManager.SaveNodeConfigAsync(nodeId, config, ct).ConfigureAwait(false);
+        return result.Success
+            ? OperationResult<NodeAdminResult>.Ok(result)
+            : OperationResult<NodeAdminResult>.Fail(result.Error ?? "SaveNodeConfig failed.", 400);
+    }
 }

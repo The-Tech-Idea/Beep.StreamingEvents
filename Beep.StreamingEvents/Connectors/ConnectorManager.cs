@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using TheTechIdea.Beep.StreamandEvents.Engine;
 
 namespace TheTechIdea.Beep.StreamandEvents.Connectors;
 
@@ -18,8 +19,9 @@ namespace TheTechIdea.Beep.StreamandEvents.Connectors;
 /// error count exceeds <c>max.retries</c>, the background pump sets its status to
 /// <see cref="ConnectorStatus.Failed"/> and exits.  <see cref="ResumeAsync"/> requires
 /// <c>Paused</c> state; callers must use <see cref="RestartAsync"/> to recover a failed connector.</para>
-/// <para><b>P7-01 G-3 – Partition routing:</b> Both the source flush and sink read paths
-/// hardcode <c>partition = 0</c>.  Key-based partition routing is not yet implemented.</para>
+/// <para><b>P7-01 G-3 – Partition routing:</b> Source ingestion hashes record keys across
+/// the configured topic partitions. Sink connectors still read partition <c>0</c> only until
+/// multi-partition sink fan-out is implemented.</para>
 /// <para><b>P7-01 G-4 – TasksMax ignored:</b> <c>ConnectorConfig.TasksMax</c> is persisted
 /// in config but the source and sink pumps always run a single background task.</para>
 /// <para><b>P7-01 G-5 – No OTel bridge:</b> Connector throughput and error counters are tracked
@@ -107,6 +109,8 @@ public sealed class ConnectorManager : IConnectorManager
             throw new ArgumentException("ConnectorName is required", nameof(config));
         if (string.IsNullOrWhiteSpace(config.ConnectorClass))
             throw new ArgumentException("ConnectorClass is required", nameof(config));
+        if (string.IsNullOrWhiteSpace(config.Topic))
+            throw new ArgumentException("Topic is required", nameof(config));
         if (_instances.ContainsKey(config.ConnectorName))
             throw new InvalidOperationException($"Connector '{config.ConnectorName}' already exists");
 
@@ -226,7 +230,13 @@ public sealed class ConnectorManager : IConnectorManager
             Interlocked.Read(ref i._recordsFailed),
             i.ConsecutiveErrors,
             i.LastActivity,
-            i.ErrorMessage
+            i.ErrorMessage,
+            i.IsDegraded,
+            i.LastDiagnosticCode,
+            i.LastDiagnosticMessage,
+            i.LastDiagnosticAt,
+            i.OffsetResumeFallbackCount,
+            i.LastAssignedPartition
         )).ToList();
 
         var report = new ConnectorHealthReport(
@@ -234,6 +244,7 @@ public sealed class ConnectorManager : IConnectorManager
             entries.Count(e => e.Status == ConnectorStatus.Running),
             entries.Count(e => e.Status == ConnectorStatus.Failed),
             entries.Count(e => e.Status == ConnectorStatus.Paused),
+            entries.Count(e => e.IsDegraded),
             entries);
 
         return Task.FromResult(report);
@@ -298,6 +309,8 @@ public sealed class ConnectorManager : IConnectorManager
                     {
                         Interlocked.Increment(ref instance._recordsFailed);
                         instance.ErrorMessage = ex.Message;
+                        MarkDegraded(instance, "source-poll-retry",
+                            $"Source connector '{instance.Name}' poll failed and will retry: {ex.Message}");
                         _logger?.LogWarning(ex, "Source connector {Name} poll error, retrying", instance.Name);
 
                         // Exponential backoff
@@ -320,12 +333,31 @@ public sealed class ConnectorManager : IConnectorManager
     private async Task FlushSourceBatchAsync(ConnectorInstance instance, List<StoredMessage> batch, CancellationToken ct)
     {
         var topic = instance.Config.Topic;
-        var partition = 0; // TODO: partition routing based on key
+        var partitionCount = await GetPartitionCountAsync(instance, ct).ConfigureAwait(false);
+        var partitionBatches = new Dictionary<int, List<StoredMessage>>();
 
-        await _storageProvider.AppendBatchAsync(topic, partition, batch, ct).ConfigureAwait(false);
+        foreach (var message in batch)
+        {
+            var partition = ClusterRouter.ResolvePartition(message.Key, partitionCount);
+            instance.LastAssignedPartition = partition;
+
+            if (!partitionBatches.TryGetValue(partition, out var bucket))
+            {
+                bucket = new List<StoredMessage>();
+                partitionBatches[partition] = bucket;
+            }
+
+            bucket.Add(message);
+        }
+
+        foreach (var partitionBatch in partitionBatches.OrderBy(p => p.Key))
+            await _storageProvider.AppendBatchAsync(topic, partitionBatch.Key, partitionBatch.Value, ct).ConfigureAwait(false);
+
         Interlocked.Add(ref instance._recordsProcessed, batch.Count);
         instance.LastActivity = DateTimeOffset.UtcNow;
         instance.ConsecutiveErrors = 0;
+        instance.ErrorMessage = null;
+        ClearDegraded(instance);
     }
 
     // ── Sink pump ─────────────────────────────────────────────────────────
@@ -346,6 +378,7 @@ public sealed class ConnectorManager : IConnectorManager
             var token = instance.Cts.Token;
             long currentOffset = 0;
             var partition = 0;
+            instance.LastAssignedPartition = partition;
 
             // Try to resume from last committed offset
             try
@@ -355,7 +388,16 @@ public sealed class ConnectorManager : IConnectorManager
                     consumerGroup, instance.Config.Topic, partition, ct).ConfigureAwait(false);
                 if (currentOffset < 0) currentOffset = 0;
             }
-            catch { currentOffset = 0; }
+            catch (Exception ex)
+            {
+                currentOffset = 0;
+                instance.OffsetResumeFallbackCount++;
+                MarkDegraded(instance, "offset-resume-fallback",
+                    $"Sink connector '{instance.Name}' could not load committed offset and resumed from offset 0.");
+                _logger?.LogWarning(ex,
+                    "Sink connector {Name} could not resume committed offset for topic {Topic} partition {Partition}; starting from offset 0",
+                    instance.Name, instance.Config.Topic, partition);
+            }
 
             try
             {
@@ -400,9 +442,13 @@ public sealed class ConnectorManager : IConnectorManager
                                 await _storageProvider.CommitOffsetAsync(
                                     consumerGroup, instance.Config.Topic, partition, currentOffset, token)
                                     .ConfigureAwait(false);
+                                instance.ErrorMessage = null;
+                                ClearDegraded(instance);
                             }
                             catch (Exception ex)
                             {
+                                MarkDegraded(instance, "offset-commit-failure",
+                                    $"Sink connector '{instance.Name}' processed records but failed to commit offset {currentOffset}.");
                                 _logger?.LogWarning(ex, "Sink connector {Name} failed to commit offset", instance.Name);
                             }
                         }
@@ -416,6 +462,8 @@ public sealed class ConnectorManager : IConnectorManager
                     {
                         Interlocked.Increment(ref instance._recordsFailed);
                         instance.ErrorMessage = ex.Message;
+                        MarkDegraded(instance, "sink-pump-retry",
+                            $"Sink connector '{instance.Name}' processing failed and will retry: {ex.Message}");
                         _logger?.LogWarning(ex, "Sink connector {Name} error, retrying", instance.Name);
 
                         var delay = retryBaseMs * (int)Math.Pow(2, Math.Min(instance.ConsecutiveErrors, maxRetries));
@@ -441,6 +489,33 @@ public sealed class ConnectorManager : IConnectorManager
         if (!_instances.TryGetValue(name, out var instance))
             throw new KeyNotFoundException($"Connector '{name}' not found");
         return instance;
+    }
+
+    private async Task<int> GetPartitionCountAsync(ConnectorInstance instance, CancellationToken ct)
+    {
+        if (instance.TopicPartitionCount > 0)
+            return instance.TopicPartitionCount;
+
+        var metadata = await _storageProvider.GetTopicMetadataAsync(instance.Config.Topic, ct).ConfigureAwait(false);
+        if (metadata is null)
+            throw new InvalidOperationException(
+                $"Topic '{instance.Config.Topic}' does not exist for connector '{instance.Name}'.");
+
+        instance.TopicPartitionCount = Math.Max(metadata.PartitionCount, 1);
+        return instance.TopicPartitionCount;
+    }
+
+    private void MarkDegraded(ConnectorInstance instance, string code, string message)
+    {
+        instance.IsDegraded = true;
+        instance.LastDiagnosticCode = code;
+        instance.LastDiagnosticMessage = message;
+        instance.LastDiagnosticAt = DateTimeOffset.UtcNow;
+    }
+
+    private static void ClearDegraded(ConnectorInstance instance)
+    {
+        instance.IsDegraded = false;
     }
 
     private async Task StopInstanceAsync(ConnectorInstance instance)
@@ -499,6 +574,13 @@ public sealed class ConnectorManager : IConnectorManager
         public DateTimeOffset?      LastActivity;
         public string               ErrorMessage;
         public int                  ConsecutiveErrors;
+        public bool                 IsDegraded;
+        public string               LastDiagnosticCode;
+        public string               LastDiagnosticMessage;
+        public DateTimeOffset?      LastDiagnosticAt;
+        public int                  OffsetResumeFallbackCount;
+        public int?                 LastAssignedPartition;
+        public int                  TopicPartitionCount;
         internal long               _recordsProcessed;
         internal long               _recordsFailed;
 
@@ -515,6 +597,12 @@ public sealed class ConnectorManager : IConnectorManager
             RecordsProcessed = Interlocked.Read(ref _recordsProcessed),
             RecordsFailed    = Interlocked.Read(ref _recordsFailed),
             StartedAt        = StartedAt,
+            IsDegraded       = IsDegraded,
+            LastDiagnosticCode = LastDiagnosticCode,
+            LastDiagnosticMessage = LastDiagnosticMessage,
+            LastDiagnosticAt = LastDiagnosticAt,
+            OffsetResumeFallbackCount = OffsetResumeFallbackCount,
+            LastAssignedPartition = LastAssignedPartition,
         };
     }
 }

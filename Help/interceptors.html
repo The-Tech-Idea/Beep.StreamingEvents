@@ -59,15 +59,25 @@
                         <pre><code class="language-csharp">// Producer interceptor
 public interface IProducerInterceptor
 {
-    Task&lt;EventEnvelope&lt;byte[]&gt;&gt; OnBeforePublishAsync(
-        EventEnvelope&lt;byte[]&gt; envelope, CancellationToken ct);
+    int Order { get; }
+
+    Task OnBeforePublishAsync(
+        IStreamInterceptorContext context, CancellationToken ct);
+
+    Task OnAfterPublishAsync(
+        IStreamInterceptorContext context, PublishResult result, CancellationToken ct);
 }
 
 // Consumer interceptor
 public interface IConsumerInterceptor
 {
-    Task&lt;EventEnvelope&lt;byte[]&gt;&gt; OnAfterConsumeAsync(
-        EventEnvelope&lt;byte[]&gt; envelope, CancellationToken ct);
+    int Order { get; }
+
+    Task OnBeforeHandleAsync(
+        IStreamInterceptorContext context, CancellationToken ct);
+
+    Task OnAfterHandleAsync(
+        IStreamInterceptorContext context, EventProcessingResult result, CancellationToken ct);
 }</code></pre>
                     </div>
                 </section>
@@ -155,15 +165,22 @@ coordinator.UseTenantIsolation("acme");
                     <div class="code-example">
                         <pre><code class="language-csharp">public class AuditInterceptor : IProducerInterceptor
 {
-    public Task&lt;EventEnvelope&lt;byte[]&gt;&gt; OnBeforePublishAsync(
-        EventEnvelope&lt;byte[]&gt; envelope, CancellationToken ct)
+    public int Order => 40;
+
+    public Task OnBeforePublishAsync(
+        IStreamInterceptorContext context, CancellationToken ct)
     {
-        envelope.Headers["x-audit-timestamp"] = DateTimeOffset.UtcNow.ToString("O");
-        return Task.FromResult(envelope);
+        context.Headers["x-audit-timestamp"] = DateTimeOffset.UtcNow.ToString("O");
+        return Task.CompletedTask;
     }
+
+    public Task OnAfterPublishAsync(
+        IStreamInterceptorContext context, PublishResult result, CancellationToken ct)
+        => Task.CompletedTask;
 }
 
-coordinator.AddProducerInterceptor(new AuditInterceptor(), order: 40);</code></pre>
+var pipelineBuilder = new StreamPipelineBuilder(coordinator);
+pipelineBuilder.UseProducerInterceptor(new AuditInterceptor());</code></pre>
                     </div>
                 </section>
 

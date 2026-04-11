@@ -109,7 +109,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
         private readonly Action<Exception> _onError;
         private readonly Action _onCompleted;
 
-        public ActionObserver(Action<T> onNext, Action<Exception> onError = null, Action onCompleted = null)
+        public ActionObserver(Action<T> onNext, Action<Exception>? onError = null, Action? onCompleted = null)
         {
             _onNext = onNext ?? throw new ArgumentNullException(nameof(onNext));
             _onError = onError ?? (_ => { });

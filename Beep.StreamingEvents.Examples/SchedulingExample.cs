@@ -33,7 +33,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             await using var scheduler = new MessageSchedulerService(
                 coordinator.Broker,
                 coordinator.Serializer,
-                checkInterval: TimeSpan.FromSeconds(1));
+                tickInterval: TimeSpan.FromSeconds(1));
 
             await scheduler.StartAsync();
             Console.WriteLine("  Scheduler started (1s check interval)\n");
@@ -99,7 +99,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
 
             // ── 5. List pending messages ──────────────────────────────────────
             Console.WriteLine("--- List Pending ---");
-            var pending = await scheduler.ListPendingAsync();
+            var pending = await scheduler.ListPendingAsync("notifications");
             foreach (var p in pending)
             {
                 Console.WriteLine($"  {p.ScheduleId}: topic={p.Topic}, " +
@@ -116,7 +116,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             Console.WriteLine($"  Status after cancel: {cancelledMsg?.Status}\n");
 
             // ── 7. Final pending count ────────────────────────────────────────
-            var remainingPending = await scheduler.ListPendingAsync();
+            var remainingPending = await scheduler.ListPendingAsync("notifications");
             Console.WriteLine($"  Remaining pending: {remainingPending.Count}");
 
             // ── 8. Stop scheduler ─────────────────────────────────────────────

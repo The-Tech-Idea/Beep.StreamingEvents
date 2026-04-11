@@ -12,6 +12,7 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Storage;
 using TheTechIdea.Beep.StreamandEvents.Admin.Tenants;
 using TheTechIdea.Beep.StreamandEvents.Health;
 using TheTechIdea.Beep.StreamandEvents.Services;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 using TheTechIdea.Beep.StreamandEvents.Infrastructure.Audit;
 using Beep.StreamingEvents.Web.ApiService.Services;
 using Beep.StreamingEvents.Web.ApiService.Endpoints;
@@ -34,11 +35,20 @@ builder.Services.AddOpenApi();
 
 // Real-time communication hub.
 builder.Services.AddSignalR();
+builder.Services.Configure<AdminPersistenceOptions>(
+    builder.Configuration.GetSection("AdminPersistence"));
 
-var streamConfig = BeepStreamHostConfiguration.Create(key => builder.Configuration[key]);
+var adminPersistence = builder.Configuration
+    .GetSection("AdminPersistence")
+    .Get<AdminPersistenceOptions>() ?? new AdminPersistenceOptions();
+var adminProvider = adminPersistence.GetNormalizedProvider();
+
+var streamConfig = BeepStreamHostConfiguration.CreateEffective(
+    key => builder.Configuration[key],
+    BeepStreamConfigFile.GetDefaultNodeConfigSearchPaths());
 var streamRuntime = BeepStreamRuntimeFactory.Create(
     streamConfig,
-    builder.Configuration["nodeId"] ?? "api-node");
+    streamConfig.GetString("node.id") ?? builder.Configuration["nodeId"] ?? "api-node");
 
 // ── Streaming engine ──────────────────────────────────────────────────────────
 builder.Services.AddSingleton(streamConfig);
@@ -56,8 +66,7 @@ builder.Services.AddSingleton<IBrokerAdminClient>(sp => sp.GetRequiredService<Ev
 builder.Services.AddSingleton<ISubscriptionAdminService>(sp => sp.GetRequiredService<EventStreamingCoordinator>());
 builder.Services.AddSingleton<IStreamRuntimeReadModel>(sp => sp.GetRequiredService<EventStreamingCoordinator>());
 // ── Node persistence — backend selected via AdminPersistence:Provider ("sqlite"|"json") ──
-var nodeProvider = builder.Configuration["AdminPersistence:Provider"] ?? "sqlite";
-if (nodeProvider.Equals("json", StringComparison.OrdinalIgnoreCase))
+if (adminProvider == "json")
 {
     builder.Services.Configure<NodeRepositoryOptions>(
         builder.Configuration.GetSection("NodeRepository"));
@@ -75,6 +84,12 @@ else
     builder.Services.AddSingleton<INodeRegistry>(
         sp => sp.GetRequiredService<SqliteNodeRepository>());
 }
+// Single shared HttpClient used by RemoteNodeClient and NodeAdminManager.
+// Registered as a singleton so the socket pool is shared and not exhausted.
+// Owned by the DI container — individual services must NOT dispose it.
+builder.Services.AddSingleton<System.Net.Http.HttpClient>(_ =>
+    new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) });
+
 builder.Services.AddSingleton<INodeAdminManager, NodeAdminManager>();
 builder.Services.AddSingleton<RemoteNodeClient>();
 builder.Services.AddHostedService<NodeRegistrySyncService>();
@@ -91,9 +106,14 @@ if (streamRuntime.BrokerAdapter is InMemoryBrokerAdapter inMemoryBroker)
     builder.Services.AddSingleton<IConsumerLagMonitor>(_ => new InMemoryLagMonitor(inMemoryBroker));
 }
 // ── Admin persistence ────────────────────────────────────────────────────────
-// IAdminDbContext resolves to SQLite by default; change the config key
-// "AdminPersistence:Provider" to "json" to use flat-file JSON fallback.
-builder.Services.AddSingleton<IAdminDbContext, SqliteAdminDbContext>();
+if (adminProvider == "json")
+{
+    builder.Services.AddSingleton<IAdminDbContext, JsonAdminDbContext>();
+}
+else
+{
+    builder.Services.AddSingleton<IAdminDbContext, SqliteAdminDbContext>();
+}
 builder.Services.AddSingleton<IAdminSetupStore, AdminSetupStore>();
 builder.Services.AddSingleton<IPasswordHasher<AdminUser>, PasswordHasher<AdminUser>>();
 builder.Services.AddSingleton<AdminPasswordHasher>();
@@ -127,8 +147,17 @@ builder.Services.AddSingleton<IStreamingAdminConsumerService>(sp =>
     new StreamingAdminConsumerService(
         sp.GetRequiredService<IBrokerAdminClient>(),
         sp.GetRequiredService<ILogger<StreamingAdminService>>()));
+builder.Services.AddSingleton<StorageMigrationService>();
+builder.Services.AddSingleton<StorageBackupService>();
+builder.Services.AddSingleton<StorageRestoreService>();
+builder.Services.AddSingleton<IStorageOperationsFacade, StorageOperationsFacade>();
+builder.Services.AddSingleton<INodeRuntimeProfileFacade, NodeRuntimeProfileFacade>();
 builder.Services.AddSingleton<RetentionEnforcementService>();
 builder.Services.AddSingleton<LagCalculatorService>();
+builder.Services.AddSingleton<IMetricsCollector, MetricsCollector>();
+builder.Services.AddSingleton<AlertManager>();
+builder.Services.AddSingleton<IAlertSink>(sp => sp.GetRequiredService<AlertManager>());
+builder.Services.AddSingleton<IAlertAdministrationFacade, AlertAdministrationFacade>();
 
 // ── Operational health contributors ─────────────────────────────────────────
 builder.Services.AddSingleton<IHealthContributor, StorageHealthContributor>();
@@ -140,7 +169,17 @@ builder.Services.AddSingleton<IHealthContributor, SystemHealthContributor>();
 // All optional services (INodeAdminManager, IBrokerAdapter, IEventSerializer,
 // IPayloadStore, RetentionEnforcementService, LagCalculatorService,
 // IStreamWatchdog?, ITierMigrationService?) are injected via the constructor.
-builder.Services.AddSingleton<IStreamingAdminService, StreamingAdminService>();
+builder.Services.AddSingleton<IStreamingAdminService>(sp =>
+{
+    var admin = Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<StreamingAdminService>(sp);
+    admin.SetAlertManager(sp.GetRequiredService<AlertManager>());
+    admin.SetAlertAdministrationFacade(sp.GetRequiredService<IAlertAdministrationFacade>());
+
+    if (sp.GetService<IBeepStreamCluster>() is BeepStreamingCluster cluster)
+        admin.SetNodeLifecycleService(new StreamingAdminNodeLifecycleService(cluster));
+
+    return admin;
+});
 // ── Event tail tracker (manages per-topic-partition consumer loops for SignalR) ─
 builder.Services.AddSingleton<IEventTailTracker, EventTailTracker>();
 // ── Demo data — pumps live traffic through the coordinator so the UI has data ─

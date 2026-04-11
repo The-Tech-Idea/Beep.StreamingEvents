@@ -1,0 +1,6 @@
+root = true
+
+[*.cs]
+# Library code must always use ConfigureAwait(false) to avoid deadlocks
+# in sync-over-async hosts (WPF, WinForms, legacy ASP.NET).
+dotnet_diagnostic.CA2007.severity = warning

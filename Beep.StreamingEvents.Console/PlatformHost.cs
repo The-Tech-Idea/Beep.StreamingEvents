@@ -2,6 +2,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Text.Json;
 using TheTechIdea.Beep.StreamandEvents;
 using TheTechIdea.Beep.StreamandEvents.Admin;
@@ -15,6 +22,7 @@ using TheTechIdea.Beep.StreamandEvents.Console.Services;
 using TheTechIdea.Beep.StreamandEvents.Health;
 using TheTechIdea.Beep.StreamandEvents.Infrastructure.Audit;
 using TheTechIdea.Beep.StreamandEvents.Services;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 using TheTechIdea.Beep.StreamandEvents.Storage;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console;
@@ -36,6 +44,7 @@ public static class PlatformHost
     private static IEventSerializer? _capturedSerializer;
     private static IPayloadStore? _capturedPayloadStore;
     private static ITierMigrationService? _capturedTierMigrationService;
+    private static IConsumerLagMonitor? _capturedConsumerLagMonitor;
 
     // Captured cluster instance for optional cluster-command usage.
     private static IBeepStreamCluster? _capturedCluster;
@@ -61,17 +70,8 @@ public static class PlatformHost
             })
             .ConfigureAppConfiguration((_, cfg) =>
             {
-                // 1. Current directory
-                cfg.AddJsonFile("beep-node.json", optional: true, reloadOnChange: false);
-
-                // 2. User home (~/.beep/)
-                var homeBeep = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    ".beep", "beep-node.json");
-                cfg.AddJsonFile(homeBeep, optional: true, reloadOnChange: false);
-
-                // 3. System-wide (/etc/beep/) — only relevant on Linux
-                cfg.AddJsonFile("/etc/beep/beep-node.json", optional: true, reloadOnChange: false);
+                foreach (var path in BeepStreamConfigFile.GetDefaultNodeConfigSearchPaths())
+                    cfg.AddJsonFile(path, optional: true, reloadOnChange: false);
 
                 // 4. BEEP_* environment variables (: separator for nested keys)
                 cfg.AddEnvironmentVariables("BEEP_");
@@ -143,8 +143,7 @@ public static class PlatformHost
                 services.AddSingleton<IStreamWatchdog>(sp =>
                 {
                     var cluster = sp.GetRequiredService<IBeepStreamCluster>() as BeepStreamingCluster;
-                    return cluster?.Watchdog
-                        ?? throw new InvalidOperationException("Cluster watchdog is not available.");
+                    return cluster?.Watchdog ?? NoopStreamWatchdog.Instance;
                 });
 
                 // Register DLQ services — in-memory implementations for dev/test.
@@ -168,6 +167,7 @@ public static class PlatformHost
                 // Register Tenant services — in-memory for dev/test.
                 services.AddSingleton<ITenantStreamRegistry, InMemoryTenantRegistry>();
                 services.AddSingleton<TenantLifecycleService>();
+                services.AddSingleton<ITenantLifecycleFacade, TenantLifecycleFacade>();
 
                 // ── Phase 10: Health contributors ────────────────────────────────────────
                 services.AddSingleton<IHealthContributor, StorageHealthContributor>();
@@ -184,31 +184,65 @@ public static class PlatformHost
                 // ── Alert pipeline ────────────────────────────────────────────────────────
                 services.AddSingleton<AlertManager>();
                 services.AddSingleton<IAlertSink>(sp => sp.GetRequiredService<AlertManager>());
+                services.AddSingleton<IAlertAdministrationFacade, AlertAdministrationFacade>();
 
-                // Watchdog → AlertManager bridge (wired only if cluster is available).
+                // Watchdog → AlertManager bridge.
                 services.AddSingleton(sp =>
                 {
                     var cluster = sp.GetRequiredService<IBeepStreamCluster>() as BeepStreamingCluster;
-                    var watchdog = cluster?.Watchdog;
+                    var watchdog = cluster?.Watchdog
+                        ?? throw new InvalidOperationException("Cluster watchdog is not available.");
                     var sink = sp.GetRequiredService<IAlertSink>();
-                    return watchdog is not null
-                        ? new WatchdogAlertBridge(watchdog, sink)
-                        : null;
+                    return new WatchdogAlertBridge(watchdog, sink);
                 });
 
                 // ── Phase 11: Storage management services ─────────────────────────────────
                 services.AddSingleton<StorageMigrationService>();
                 services.AddSingleton<StorageBackupService>();
-                services.AddSingleton<StorageRestoreService>();                services.AddSingleton<RetentionEnforcementService>();
+                services.AddSingleton<StorageRestoreService>();
+                services.AddSingleton<IStorageOperationsFacade, StorageOperationsFacade>();
+                services.AddSingleton<INodeRuntimeProfileFacade, NodeRuntimeProfileFacade>();
+                services.AddSingleton<RetentionEnforcementService>();
                 services.AddSingleton<LagCalculatorService>();
                 // ── Phase 12: Remote-node registry and admin client ───────────────────────
-                // FileBackedNodeRegistry loads beep-nodes.json on startup and hot-reloads on change.
+                // JsonFileNodeRepository persists both the beep-nodes registry and per-node config files.
                 // NodeRegistrySyncService probes every registered node on the configured interval.
-                services.AddSingleton<INodeRegistry, FileBackedNodeRegistry>();
+                var nodeRepositoryOptions = new NodeRepositoryOptions();
+                cfg.GetSection("NodeRepository").Bind(nodeRepositoryOptions);
+                services.AddSingleton(Options.Create(nodeRepositoryOptions));
+                services.AddSingleton<INodeRepository, JsonFileNodeRepository>();
+                services.AddSingleton<INodeRegistry>(sp => sp.GetRequiredService<INodeRepository>());
+
+                // Single shared HttpClient used by RemoteNodeClient, NodeAdminManager,
+                // and any other component that needs outbound HTTP.
+                // Callers must NOT dispose this instance — it is owned by the DI container.
+                services.AddSingleton<HttpClient>(_ => new HttpClient
+                {
+                    Timeout = TimeSpan.FromSeconds(10)
+                });
+
+                // RemoteNodeClient receives the shared HttpClient via constructor injection.
                 services.AddSingleton<RemoteNodeClient>();
                 services.AddSingleton(sp => new NodeInfoServer(
                     (BeepStreamingNode)sp.GetRequiredService<IBeepStreamNode>(),
-                    sp.GetRequiredService<INodeRegistry>()));
+                    sp.GetRequiredService<INodeRegistry>(),
+                    async (spec, ct) =>
+                    {
+                        var cluster = sp.GetRequiredService<IBeepStreamCluster>() as BeepStreamingCluster;
+                        if (cluster is null)
+                        {
+                            return new NodeJoinAcceptance
+                            {
+                                Accepted = false,
+                                NodeId = spec.NodeId,
+                                ClusterId = spec.ClusterId,
+                                Role = spec.Role,
+                                Error = "Cluster join handler is unavailable.",
+                            };
+                        }
+
+                        return await cluster.AcceptOrphanJoinAsync(spec, ct).ConfigureAwait(false);
+                    }));
                 services.AddHostedService<NodeRegistrySyncService>();
 
                 // ── Phase 18: Admin service + dependencies ────────────────────────────────
@@ -229,8 +263,11 @@ public static class PlatformHost
                 services.AddSingleton<IStreamEndpoint>(sp =>
                     sp.GetRequiredService<EventStreamingCoordinator>());
 
-                // Consumer-lag monitor — in-memory for dev/test.
-                services.AddSingleton<IConsumerLagMonitor, InMemoryLagMonitor>();
+                services.AddSingleton<IConsumerLagMonitor>(sp =>
+                {
+                    _ = sp.GetRequiredService<IBeepStreamNode>();
+                    return _capturedConsumerLagMonitor ?? NoopConsumerLagMonitor.Instance;
+                });
 
                 // Security / audit stores — in-memory for dev/test.
                 services.AddSingleton<IAuditLogStore, InMemoryAuditLogStore>();
@@ -264,6 +301,8 @@ public static class PlatformHost
                 {
                     var admin = ActivatorUtilities.CreateInstance<StreamingAdminService>(sp);
                     admin.SetTenantLifecycleService(sp.GetRequiredService<TenantLifecycleService>());
+                    admin.SetAlertManager(sp.GetRequiredService<AlertManager>());
+                    admin.SetAlertAdministrationFacade(sp.GetRequiredService<IAlertAdministrationFacade>());
 
                     admin.SetKvObjectStoreServices(
                         sp.GetRequiredService<IBrokerAdapter>(),
@@ -274,8 +313,9 @@ public static class PlatformHost
                         admin.SetTierMigrationService(tierMigrationService);
 
                     // Wire optional node admin manager.
-                    var registry = sp.GetRequiredService<INodeRegistry>();
-                    var nodeAdmin = new NodeAdminManager(registry);
+                    var repository  = sp.GetRequiredService<INodeRepository>();
+                    var http        = sp.GetRequiredService<HttpClient>();
+                    var nodeAdmin   = new NodeAdminManager(repository, http);
                     admin.SetNodeAdminManager(nodeAdmin);
 
                     // Phase C: Wire retention, watchdog, and lag calculator.
@@ -285,6 +325,9 @@ public static class PlatformHost
                     var cluster = sp.GetRequiredService<IBeepStreamCluster>() as BeepStreamingCluster;
                     if (cluster?.Watchdog is { } watchdog)
                         admin.SetWatchdog(watchdog);
+
+                    if (cluster is not null)
+                        admin.SetNodeLifecycleService(new StreamingAdminNodeLifecycleService(cluster));
 
                     // Note: ReplicationManager is per-node and not publicly exposed by the cluster.
                     // ISR admin methods will return 501 until a public accessor is added.
@@ -307,12 +350,17 @@ public static class PlatformHost
     /// <see cref="BeepStreamConfigFile"/> understood by the streaming engine.
     /// </summary>
     private static BeepStreamConfigFile BuildStreamConfig(IConfiguration cfg)
-        => BeepStreamHostConfiguration.Create(key => cfg[key], defaultStorageProvider: "memory");
+        => BeepStreamHostConfiguration.CreateEffective(
+            key => cfg[key],
+            BeepStreamConfigFile.GetDefaultNodeConfigSearchPaths(),
+            defaultStorageProvider: "memory");
 
     /// <summary>Builds the <see cref="IBeepStreamNode"/> from config.</summary>
     private static IBeepStreamNode BuildNode(IConfiguration cfg, BeepStreamConfigFile streamCfg)
     {
-        var instanceId = cfg["nodeId"] ?? $"node-{Environment.MachineName.ToLowerInvariant()}";
+        var instanceId = streamCfg.GetString("node.id")
+            ?? cfg["nodeId"]
+            ?? $"node-{Environment.MachineName.ToLowerInvariant()}";
 
         var runtime = BeepStreamRuntimeFactory.Create(streamCfg, instanceId);
         _capturedStorageProvider = runtime.StorageProvider;
@@ -320,7 +368,93 @@ public static class PlatformHost
         _capturedSerializer = runtime.Serializer;
         _capturedPayloadStore = runtime.PayloadStore;
         _capturedTierMigrationService = runtime.TierMigrationService;
+        _capturedConsumerLagMonitor = runtime.Services.ConsumerLagMonitor;
 
         return runtime.Node;
+    }
+
+    private sealed class NoopConsumerLagMonitor : IConsumerLagMonitor
+    {
+        public static NoopConsumerLagMonitor Instance { get; } = new();
+
+        public void RegisterGroup(string topic, string consumerGroup)
+        {
+        }
+
+        public void UnregisterGroup(string topic, string consumerGroup)
+        {
+        }
+
+        public Task<ConsumerGroupLagReport> GetLagAsync(
+            string topic,
+            string consumerGroup,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(new ConsumerGroupLagReport
+            {
+                ConsumerGroup = consumerGroup,
+                SampledAt = DateTimeOffset.UtcNow,
+                Snapshots = []
+            });
+        }
+
+        public Task<IReadOnlyList<ConsumerGroupLagReport>> GetAllLagsAsync(
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult<IReadOnlyList<ConsumerGroupLagReport>>([]);
+        }
+
+        public async IAsyncEnumerable<ConsumerGroupLagReport> PollAsync(
+            TimeSpan interval,
+            [EnumeratorCancellation]
+            CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+    }
+
+    private sealed class NoopStreamWatchdog : IStreamWatchdog
+    {
+        public static NoopStreamWatchdog Instance { get; } = new();
+
+        public bool IsRunning { get; private set; }
+
+#pragma warning disable CS0067
+        public event EventHandler<NodeHealthChangedEventArgs>? NodeHealthChanged;
+        public event EventHandler<WatchdogAlertEventArgs>? AlertRaised;
+        public event EventHandler<NodeHealthEventArgs>? NodeBecameSuspect;
+        public event EventHandler<NodeHealthEventArgs>? NodeDeclaredDead;
+        public event EventHandler<NodeHealthEventArgs>? NodeRecovered;
+#pragma warning restore CS0067
+
+        public Task StartAsync(IBeepStreamCluster cluster, CancellationToken cancellationToken = default)
+        {
+            IsRunning = true;
+            return Task.CompletedTask;
+        }
+
+        public Task StartAsync(CancellationToken cancellationToken = default)
+        {
+            IsRunning = true;
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken = default)
+        {
+            IsRunning = false;
+            return Task.CompletedTask;
+        }
+
+        public IReadOnlyDictionary<string, NodeHealthSnapshot> GetAllHealth()
+        {
+            return new Dictionary<string, NodeHealthSnapshot>();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            IsRunning = false;
+            return ValueTask.CompletedTask;
+        }
     }
 }

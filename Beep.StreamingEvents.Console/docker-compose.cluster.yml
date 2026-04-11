@@ -16,10 +16,10 @@ services:
       dockerfile: Beep.StreamingEvents.Console/Dockerfile
     container_name: beep-node-01
     environment:
-      BEEP_nodeId: node-01
-      BEEP_role: ControllerBroker
-      BEEP_storageProvider: postgres
-      BEEP_storage__postgres__connectionString: "Host=db;Port=5432;Database=beep;Username=beep;Password=secret"
+      BEEP_NODE__ID: "node-01"
+      BEEP_NODE__ROLE: "ControllerBroker"
+      BEEP_STORAGE__PROVIDER: "postgres"
+      BEEP_STORAGE__POSTGRES__CONNECTION__STRING: "Host=db;Port=5432;Database=beep;Username=beep;Password=secret"
     command: daemon
     ports:
       - "9091:9090"
@@ -34,11 +34,11 @@ services:
       dockerfile: Beep.StreamingEvents.Console/Dockerfile
     container_name: beep-node-02
     environment:
-      BEEP_nodeId: node-02
-      BEEP_role: Broker
-      BEEP_CLUSTER_SEEDS: "node-01:9090"
-      BEEP_storageProvider: postgres
-      BEEP_storage__postgres__connectionString: "Host=db;Port=5432;Database=beep;Username=beep;Password=secret"
+      BEEP_NODE__ID: "node-02"
+      BEEP_NODE__ROLE: "Broker"
+      BEEP_CLUSTER__SEEDS: "node-01:9090"
+      BEEP_STORAGE__PROVIDER: "postgres"
+      BEEP_STORAGE__POSTGRES__CONNECTION__STRING: "Host=db;Port=5432;Database=beep;Username=beep;Password=secret"
     command: daemon
     ports:
       - "9092:9090"
@@ -52,11 +52,11 @@ services:
       dockerfile: Beep.StreamingEvents.Console/Dockerfile
     container_name: beep-node-03
     environment:
-      BEEP_nodeId: node-03
-      BEEP_role: Observer
-      BEEP_CLUSTER_SEEDS: "node-01:9090"
-      BEEP_storageProvider: postgres
-      BEEP_storage__postgres__connectionString: "Host=db;Port=5432;Database=beep;Username=beep;Password=secret"
+      BEEP_NODE__ID: "node-03"
+      BEEP_NODE__ROLE: "Observer"
+      BEEP_CLUSTER__SEEDS: "node-01:9090"
+      BEEP_STORAGE__PROVIDER: "postgres"
+      BEEP_STORAGE__POSTGRES__CONNECTION__STRING: "Host=db;Port=5432;Database=beep;Username=beep;Password=secret"
     command: daemon
     ports:
       - "9093:9090"

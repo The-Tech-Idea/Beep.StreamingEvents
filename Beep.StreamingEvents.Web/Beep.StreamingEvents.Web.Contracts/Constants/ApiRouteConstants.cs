@@ -19,6 +19,7 @@ public static class ApiRouteConstants
     public const string Tenants   = $"{V1}/tenants";
     public const string Metrics   = $"{V1}/metrics";
     public const string Storage   = $"{V1}/storage";
+    public const string NodeConfig = $"{V1}/node-config";
     public const string Alerts    = $"{V1}/alerts";
     public const string Security  = $"{V1}/security";
     public const string Connectors = $"{V1}/connectors";

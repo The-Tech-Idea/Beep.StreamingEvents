@@ -158,43 +158,6 @@ namespace TheTechIdea.Beep.StreamandEvents
             try { await tx.AbortAsync(ct).ConfigureAwait(false); }
             catch { /* swallow — we already have the primary exception */ }
         }
-
-        // ── In-process transaction ─────────────────────────────────────────────
-
-        /// <summary>
-        /// Minimal in-process <see cref="IStreamTransaction"/> used when the underlying
-        /// broker adapter enforces transactional semantics independently.
-        /// Real Kafka adapters would implement this against librdkafka's transactional API.
-        /// </summary>
-        private sealed class InProcessStreamTransaction : IStreamTransaction
-        {
-            public string           TransactionId { get; } = Guid.NewGuid().ToString("N");
-            public TransactionState State         { get; private set; } = TransactionState.Inactive;
-
-            public Task BeginAsync(CancellationToken ct = default)
-            {
-                State = TransactionState.Active;
-                return Task.CompletedTask;
-            }
-
-            public Task CommitAsync(CancellationToken ct = default)
-            {
-                State = TransactionState.Committed;
-                return Task.CompletedTask;
-            }
-
-            public Task AbortAsync(CancellationToken ct = default)
-            {
-                State = TransactionState.Aborted;
-                return Task.CompletedTask;
-            }
-
-            public ValueTask DisposeAsync()
-            {
-                if (State == TransactionState.Active)
-                    State = TransactionState.Aborted;   // Safety net — caller should have aborted explicitly
-                return ValueTask.CompletedTask;
-            }
-        }
+        // InProcessStreamTransaction is in Coordinator/InProcessStreamTransaction.cs
     }
 }

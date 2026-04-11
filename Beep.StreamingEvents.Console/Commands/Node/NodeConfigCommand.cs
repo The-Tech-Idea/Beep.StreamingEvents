@@ -3,6 +3,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using TheTechIdea.Beep.StreamandEvents.Console.Rendering;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console;
 
@@ -25,15 +27,34 @@ public sealed class NodeConfigShowCommand : AsyncCommand<NodeConfigShowCommand.S
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var config = PlatformHost.Services.GetRequiredService<IConfiguration>();
+        var config = PlatformHost.Services.GetRequiredService<BeepStreamConfigFile>();
+        var hostConfiguration = PlatformHost.Services.GetRequiredService<IConfiguration>();
+        var diagnostics = ConsoleConfigDiagnostics.Describe(hostConfiguration, config.Properties);
+        var effectiveSources = diagnostics.ToDisplayMap();
+
+        foreach (var warning in diagnostics.Warnings)
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(warning)}[/]");
 
         if (settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase))
         {
-            var dict = config.AsEnumerable()
+            var dict = config.Properties
                 .Where(kv => kv.Value is not null)
                 .ToDictionary(
                     kv => kv.Key,
-                    kv => settings.RevealSecrets ? kv.Value : MaskIfSecret(kv.Key, kv.Value));
+                    kv => (object?)(settings.RevealSecrets ? kv.Value : MaskIfSecret(kv.Key, kv.Value)),
+                    StringComparer.OrdinalIgnoreCase);
+
+            dict["_meta"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["effectiveSources"] = effectiveSources,
+                ["warnings"] = diagnostics.Warnings,
+                ["sourceLayers"] = diagnostics.Layers.Select(layer => new
+                {
+                    source = layer.Label,
+                    status = layer.State.ToString().ToLowerInvariant(),
+                    winningKeys = layer.WinningKeys,
+                }).ToArray(),
+            };
 
             var json = System.Text.Json.JsonSerializer.Serialize(dict,
                 new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
@@ -41,7 +62,13 @@ public sealed class NodeConfigShowCommand : AsyncCommand<NodeConfigShowCommand.S
         }
         else
         {
-            AnsiConsole.Write(NodeStatusRenderer.BuildConfigTable(config, maskSecrets: !settings.RevealSecrets));
+            AnsiConsole.Write(NodeStatusRenderer.BuildConfigTable(
+                config.Properties,
+                maskSecrets: !settings.RevealSecrets,
+                effectiveSources: effectiveSources));
+
+            if (diagnostics.Layers.Count > 0)
+                AnsiConsole.Write(NodeStatusRenderer.BuildConfigSourceTable(diagnostics.Layers));
         }
 
         await Task.CompletedTask;
@@ -74,36 +101,19 @@ public sealed class NodeConfigSetCommand : AsyncCommand<NodeConfigSetCommand.Set
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var homeBeepDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".beep");
-        Directory.CreateDirectory(homeBeepDir);
+        var facade = PlatformHost.Services.GetRequiredService<INodeRuntimeProfileFacade>();
+        var result = await facade.SetValueAsync(
+            new SetNodeRuntimeConfigValueRequest(settings.Key, settings.Value),
+            cancellationToken).ConfigureAwait(false);
 
-        var path = Path.Combine(homeBeepDir, "beep-node.json");
-
-        // Load existing JSON or start fresh
-        Dictionary<string, object?> doc;
-        if (File.Exists(path))
+        if (!result.IsSuccess)
         {
-            var raw = await File.ReadAllTextAsync(path);
-            doc = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(raw)
-                  ?? new Dictionary<string, object?>();
-        }
-        else
-        {
-            doc = new Dictionary<string, object?>();
+            OperatorActionRenderer.RenderFailure(result, "Config update failed.");
+            return 1;
         }
 
-        doc[settings.Key] = settings.Value;
-
-        var json = System.Text.Json.JsonSerializer.Serialize(doc,
-            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(path, json);
-
-        AnsiConsole.MarkupLine(
-            $"[green]✓[/] Set [bold]{Markup.Escape(settings.Key)}[/] = [aqua]{Markup.Escape(settings.Value)}[/]");
-        AnsiConsole.MarkupLine($"[grey]Saved to {Markup.Escape(path)}[/]");
-        AnsiConsole.MarkupLine("[grey]Note: some changes require a node restart.[/]");
+        OperatorActionRenderer.RenderWarnings(result);
+        AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(result.Summary)}");
         return 0;
     }
 }

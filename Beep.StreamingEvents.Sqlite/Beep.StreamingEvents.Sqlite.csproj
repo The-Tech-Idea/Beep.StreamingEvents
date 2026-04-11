@@ -1,14 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-  	  <TargetFrameworks>net9.0;net10.0;net10.0</TargetFrameworks>
+	  	  <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <PackageId>TheTechIdea.Beep.StreamingEvents.Sqlite</PackageId>
     <Authors>The Tech Idea</Authors>
-    <Version>1.0.0</Version>
     <Product>TheTechIdea.Beep.StreamingEvents.Sqlite</Product>
     <Description>SQLite provider for Beep Streaming Events</Description>
     <Copyright>2026</Copyright>

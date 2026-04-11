@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents.KeyValue;
 
@@ -23,6 +24,7 @@ public sealed class BeepKeyValueStore<TValue> : IBeepKeyValueStore<TValue>
     private readonly IEventSerializer  _serializer;
     private readonly KvBucketConfig    _config;
     private readonly string            _topicName;
+    private readonly ILogger<BeepKeyValueStore<TValue>>? _logger;
 
     // In-memory materialized snapshot: key → list of revisions (newest first)
     private readonly ConcurrentDictionary<string, List<KvEntry<TValue>>> _state = new(StringComparer.Ordinal);
@@ -40,11 +42,13 @@ public sealed class BeepKeyValueStore<TValue> : IBeepKeyValueStore<TValue>
     public BeepKeyValueStore(
         IBrokerAdapter   broker,
         IEventSerializer serializer,
-        KvBucketConfig   config)
+        KvBucketConfig   config,
+        ILogger<BeepKeyValueStore<TValue>>? logger = null)
     {
         _broker     = broker     ?? throw new ArgumentNullException(nameof(broker));
         _serializer = serializer ?? throw new ArgumentNullException(nameof(serializer));
         _config     = config     ?? throw new ArgumentNullException(nameof(config));
+        _logger     = logger;
 
         if (string.IsNullOrWhiteSpace(config.BucketName))
             throw new ArgumentException("BucketName is required.", nameof(config));
@@ -181,7 +185,7 @@ public sealed class BeepKeyValueStore<TValue> : IBeepKeyValueStore<TValue>
 
         await foreach (var msg in _broker.SubscribeAsync(subscribeReq, ct).ConfigureAwait(false))
         {
-            var entry = MessageToEntry(msg);
+            var entry = MessageToEntry(msg, "watch");
             if (entry is null) continue;
             if (key is not null && !string.Equals(entry.Key, key, StringComparison.Ordinal)) continue;
 
@@ -281,7 +285,7 @@ public sealed class BeepKeyValueStore<TValue> : IBeepKeyValueStore<TValue>
             {
                 await foreach (var msg in _broker.SubscribeAsync(subscribeReq, timeoutCts.Token).ConfigureAwait(false))
                 {
-                    var entry = MessageToEntry(msg);
+                    var entry = MessageToEntry(msg, "snapshot bootstrap");
                     if (entry is not null) ApplyEntry(entry);
                 }
             }
@@ -300,7 +304,7 @@ public sealed class BeepKeyValueStore<TValue> : IBeepKeyValueStore<TValue>
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private KvEntry<TValue> MessageToEntry(BrokerMessage msg)
+    private KvEntry<TValue>? MessageToEntry(BrokerMessage msg, string source)
     {
         if (msg.Headers is null) return null;
         if (!msg.Headers.TryGetValue(StreamHeaderNames.KvKey, out var key)) return null;
@@ -316,7 +320,16 @@ public sealed class BeepKeyValueStore<TValue> : IBeepKeyValueStore<TValue>
         if (operation == KvOperation.Put && msg.PayloadBytes is { Length: > 0 })
         {
             try { value = _serializer.Deserialize<TValue>(msg.PayloadBytes); }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(
+                    ex,
+                    "KV store {Source} skipped corrupted metadata for bucket {BucketName} key {Key}.",
+                    source,
+                    _config.BucketName,
+                    key);
+                return null;
+            }
         }
 
         return new KvEntry<TValue>

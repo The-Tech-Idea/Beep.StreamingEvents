@@ -10,6 +10,12 @@
     <MudText Typo="Typo.h4">Cluster Nodes</MudText>
     <div class="d-flex gap-2">
         <MudButton Variant="Variant.Outlined"
+                   Color="Color.Info"
+                   StartIcon="@Icons.Material.Filled.SettingsEthernet"
+                   Href="@NavConstants.LocalRuntime">
+            Local Runtime
+        </MudButton>
+        <MudButton Variant="Variant.Outlined"
                    Color="Color.Primary"
                    StartIcon="@Icons.Material.Filled.Search"
                    OnClick="OpenDiscoverNodesDialog">
@@ -31,7 +37,7 @@
 </div>
 
 <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
-    ControllerBroker is the control-plane leader and may also host partitions. Broker nodes handle normal data-plane work. Observer nodes stay attached for passive or monitoring workloads. Node JSON is persisted from admin configuration, while topics are created and changed on the Topics page.
+    This page manages registered node records for remote or external cluster members. The local ApiService runtime config lives on the Local Runtime page, while admin setup persistence and sign-in state stay under the setup flow. ControllerBroker is the control-plane leader and may also host partitions. Broker nodes handle normal data-plane work. Observer nodes stay attached for passive or monitoring workloads.
 </MudAlert>
 
 @if (_loadError is not null)
@@ -116,7 +122,7 @@
         </MudTd>
     </RowTemplate>
     <NoRecordsContent>
-        <MudText>No nodes registered. Use <strong>Discover Nodes</strong> for localhost/network scans or <strong>Register Node</strong> for a manual entry.</MudText>
+        <MudText>No registered nodes found. Use <strong>Discover Nodes</strong> for localhost/network scans or <strong>Register Node</strong> for a manual entry. The local ApiService runtime is configured separately on the Local Runtime page.</MudText>
     </NoRecordsContent>
     <LoadingContent>
         <MudText>Loading nodes…</MudText>
@@ -155,6 +161,13 @@
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
             @GetRoleGuidance(_selectedNode.Role)
         </MudAlert>
+
+        @if (HasAdvancedInlineSettings(_selectedNodeConfig))
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">
+                @GetInlineEditWarning(_selectedNodeConfig)
+            </MudAlert>
+        }
 
         @if (_saveError is not null)
         {
@@ -265,7 +278,11 @@
             }
             <MudItem xs="12">
                 <MudDivider Class="my-2" />
-                <MudText Typo="Typo.subtitle2" Class="mb-2">Persisted Node Config</MudText>
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Registered Node Config Record</MudText>
+
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
+                    This is the persisted config record for the selected registered node. It is separate from the local ApiService runtime profile.
+                </MudAlert>
 
                 @if (_isLoadingNodeConfig)
                 {

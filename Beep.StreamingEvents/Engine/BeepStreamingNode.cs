@@ -12,7 +12,7 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// The coordinator owns all pub/sub, interceptor pipeline, health, and admin logic.
     /// The node adds: identity, lifecycle status, role, and partition assignment tracking.
     /// </summary>
-    public sealed class BeepStreamingNode : IBeepStreamNode
+    public sealed partial class BeepStreamingNode : IBeepStreamNode
     {
         // ── State ─────────────────────────────────────────────────────────────
 

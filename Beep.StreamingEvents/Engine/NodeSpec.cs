@@ -3,10 +3,6 @@ using System.Collections.Generic;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
-    // ══════════════════════════════════════════════════════════════════════════
-    // Request / result types for INodeAdminManager
-    // ══════════════════════════════════════════════════════════════════════════
-
     /// <summary>
     /// Describes a streaming node that the admin wants to register or update.
     /// Used as the input type for <see cref="INodeAdminManager"/> operations.
@@ -20,16 +16,43 @@ namespace TheTechIdea.Beep.StreamandEvents
         public string NodeId { get; set; } = string.Empty;
 
         /// <summary>
+        /// Optional cluster identifier for the cluster this node is intended to join.
+        /// Persisted as <c>cluster.id</c> in the generated config file.
+        /// </summary>
+        public string? ClusterId { get; set; }
+
+        /// <summary>
         /// Role of this node: <c>ControllerBroker</c>, <c>Broker</c>, or <c>Observer</c>.
         /// Defaults to <c>Broker</c>.
         /// </summary>
-        public string Role { get; set; } = "Broker";
+        public string Role { get; set; } = NodeRole.Broker.ToString();
+
+        /// <summary>
+        /// Typed view of <see cref="Role"/> for new code paths.
+        /// The string property remains for backward-compatible admin and JSON callers.
+        /// </summary>
+        public NodeRole RoleKind
+        {
+            get => NodeRoleText.ParseOrDefault(Role, NodeRole.Broker);
+            set => Role = value.ToString();
+        }
 
         /// <summary>
         /// Base URL for the node's admin HTTP server, e.g. <c>http://localhost:9091</c>.
         /// Used to probe liveness and register in the <see cref="INodeRegistry"/>.
+        /// This remains as the backward-compatible alias for <see cref="AdvertisedEndpoint"/>.
         /// </summary>
         public string Url { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Preferred name for the node's advertised admin endpoint.
+        /// This aliases <see cref="Url"/> for backward compatibility.
+        /// </summary>
+        public string AdvertisedEndpoint
+        {
+            get => Url;
+            set => Url = value;
+        }
 
         /// <summary>
         /// HTTP port the node binds to for its health/admin endpoint.
@@ -81,63 +104,5 @@ namespace TheTechIdea.Beep.StreamandEvents
         /// Only relevant when <see cref="ClusterSeeds"/> is set.
         /// </summary>
         public int ReplicationFactor { get; set; } = 1;
-    }
-
-    // ── Cluster spec ──────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Describes a new cluster to create via <see cref="INodeAdminManager.CreateClusterAsync"/>.
-    /// All listed nodes will have their config files written/updated with the
-    /// cluster seed list so they can find each other on startup.
-    /// </summary>
-    public sealed class ClusterSpec
-    {
-        /// <summary>
-        /// Stable identifier for this cluster, e.g. <c>prod-cluster-01</c>.
-        /// Written to each node's config as <c>cluster.id</c>.
-        /// </summary>
-        public string ClusterId { get; set; } = $"cluster-{Guid.NewGuid().ToString("N")[..8]}";
-
-        /// <summary>Minimum number of in-sync replicas required for writes to succeed.</summary>
-        public int ReplicationFactor { get; set; } = 1;
-
-        /// <summary>
-        /// All nodes that should form this cluster.
-        /// The admin manager will write a config file for each and link them via
-        /// cluster seeds (<see cref="NodeSpec.ClusterSeeds"/>).
-        /// </summary>
-        public List<NodeSpec> Nodes { get; set; } = new();
-    }
-
-    // ── Result ────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Outcome of an <see cref="INodeAdminManager"/> operation.
-    /// Never throws — errors are captured in <see cref="Error"/>.
-    /// </summary>
-    public sealed class NodeAdminResult
-    {
-        /// <summary><see langword="true"/> when the operation completed without error.</summary>
-        public bool Success { get; init; }
-
-        /// <summary>Human-readable error message when <see cref="Success"/> is false.</summary>
-        public string? Error { get; init; }
-
-        /// <summary>Node identifier affected by the operation.</summary>
-        public string? NodeId { get; init; }
-
-        /// <summary>
-        /// Absolute path to the config file written or updated by the operation.
-        /// Null when no file was produced (e.g. query operations or remove without file-delete).
-        /// </summary>
-        public string? ConfigFilePath { get; init; }
-
-        // ── Factories ─────────────────────────────────────────────────────────
-
-        public static NodeAdminResult Ok(string? nodeId = null, string? configFilePath = null)
-            => new() { Success = true, NodeId = nodeId, ConfigFilePath = configFilePath };
-
-        public static NodeAdminResult Fail(string error, string? nodeId = null)
-            => new() { Success = false, Error = error, NodeId = nodeId };
     }
 }

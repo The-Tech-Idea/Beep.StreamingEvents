@@ -19,6 +19,7 @@ namespace TheTechIdea.Beep.StreamandEvents
     public partial class EventStreamingCoordinator : IStreamEndpoint, IBrokerAdminClient, ISubscriptionAdminService, IStreamRuntimeReadModel, IStreamNodeCoordinator, IStreamTopicBootstrapRuntime, IDisposable
     {
         private readonly IBrokerAdapter _broker;
+        private readonly BeepStreamRuntimeServices _runtimeServices;
         private readonly IEventSerializer _serializer;
         private readonly IEventSchemaRegistry _schemaRegistry;
         private readonly IIdempotencyStore _idempotencyStore;
@@ -69,6 +70,12 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         /// <summary>Exposes the serializer used by the coordinator.</summary>
         public IEventSerializer Serializer => _serializer;
+
+        /// <summary>
+        /// Exposes the composed runtime services that were attached to this coordinator.
+        /// This is the canonical runtime contract for provider-backed concerns beyond the hot broker path.
+        /// </summary>
+        public BeepStreamRuntimeServices RuntimeServices => _runtimeServices;
 
         /// <summary>
         /// Exposes the broker-admin surface without requiring callers to depend on
@@ -127,27 +134,23 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         public EventStreamingCoordinator(
             IBrokerAdapter broker,
-            IEventSerializer serializer,
-            IEventSchemaRegistry schemaRegistry = null,
-            IIdempotencyStore idempotencyStore = null,
-            IDeadLetterWriter deadLetterWriter = null,
-            IOutboxStore outboxStore = null,
-            ILeaderElection leaderElection = null,
+            BeepStreamRuntimeServices runtimeServices,
             string instanceId = null,
-            IPayloadStore payloadStore = null,
             IBrokerAdminClient adminClient = null)
         {
             _broker = broker ?? throw new ArgumentNullException(nameof(broker));
-            _serializer = serializer ?? throw new ArgumentNullException(nameof(serializer));
-            _schemaRegistry = schemaRegistry;
-            _idempotencyStore = idempotencyStore;
-            _deadLetterWriter = deadLetterWriter;
-            _outboxStore = outboxStore;
-            _payloadStore = payloadStore;
-            _leaderElection = leaderElection;
+            _runtimeServices = runtimeServices ?? throw new ArgumentNullException(nameof(runtimeServices));
+            _serializer = runtimeServices.Serializer;
+            _schemaRegistry = runtimeServices.SchemaRegistry;
+            _idempotencyStore = runtimeServices.IdempotencyStore;
+            _deadLetterWriter = runtimeServices.DeadLetterWriter;
+            _outboxStore = runtimeServices.OutboxStore;
+            _payloadStore = runtimeServices.PayloadStore;
+            _leaderElection = runtimeServices.LeaderElection;
             _adminClient = adminClient;
             InstanceId = instanceId ?? Guid.NewGuid().ToString("N");
         }
+
 
         // ── Topic Registration ──────────────────────────────────────────────────
 

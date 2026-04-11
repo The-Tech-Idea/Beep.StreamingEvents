@@ -26,13 +26,15 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             Console.WriteLine("=== Geo-Replication Example ===\n");
 
             using var loggerFactory = LoggerFactory.Create(b => b.AddConsole().SetMinimumLevel(LogLevel.Warning));
-            var logger = loggerFactory.CreateLogger("GeoReplication");
+            var registryLogger = loggerFactory.CreateLogger<ClusterRegistry>();
+            var geoLogger = loggerFactory.CreateLogger<GeoReplicationManager>();
+            var failoverLogger = loggerFactory.CreateLogger<ClusterFailoverManager>();
 
             // ── 1. Set up cluster registry ────────────────────────────────────
             Console.WriteLine("--- Cluster Registry ---");
             var localClusterId = "us-east-1";
             await using var registry = new ClusterRegistry(
-                localClusterId, logger,
+                localClusterId, registryLogger,
                 heartbeatInterval: TimeSpan.FromSeconds(10),
                 unhealthyThreshold: 3);
 
@@ -69,7 +71,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
 
             // Subscribe to health events
             registry.HealthChanged += (s, e) =>
-                Console.WriteLine($"  [Health] {e.ClusterId}: {e.OldState} → {e.NewState}");
+                Console.WriteLine($"  [Health] {e.ClusterId}: {e.PreviousState} → {e.NewState}");
 
             registry.ClusterUnreachable += (s, e) =>
                 Console.WriteLine($"  [Unreachable] {e.ClusterId} after {e.ConsecutiveFailures} failures");
@@ -79,10 +81,12 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             var monitor = new ReplicationMonitor();
 
             // Simulate some replication metrics
-            monitor.RecordBatch("orders-to-eu", messageCount: 100, byteCount: 25600);
-            monitor.RecordBatch("orders-to-eu", messageCount: 50, byteCount: 12800);
+            monitor.RecordBatch("orders-to-eu", successCount: 100, failCount: 0, bytesReplicated: 25600);
+            monitor.RecordBatch("orders-to-eu", successCount: 50, failCount: 0, bytesReplicated: 12800);
             monitor.RecordError("orders-to-ap");
-            monitor.RecordSkipped("orders-to-ap", count: 3);
+            monitor.RecordSkipped("orders-to-ap");
+            monitor.RecordSkipped("orders-to-ap");
+            monitor.RecordSkipped("orders-to-ap");
 
             var snapshot = monitor.GetSnapshot("orders-to-eu");
             if (snapshot != null)
@@ -102,8 +106,8 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             // ── 3. Create GeoReplicationManager ──────────────────────────────
             Console.WriteLine("--- Geo-Replication Manager ---");
             await using var geoManager = new GeoReplicationManager(
-                registry, monitor, logger, localClusterId,
-                brokerLookup: clusterId => null /* no live brokers in demo */);
+                registry, monitor, geoLogger, localClusterId,
+                brokerFactory: clusterId => null /* no live brokers in demo */);
 
             // Define active-active replication policy
             var activeActivePolicy = new ReplicationPolicyConfig
@@ -157,17 +161,17 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             // ── 5. Automatic failover ─────────────────────────────────────────
             Console.WriteLine("--- Cluster Failover Manager ---");
             await using var failoverManager = new ClusterFailoverManager(
-                registry, geoManager, logger);
+                registry, geoManager, failoverLogger);
 
             failoverManager.FailoverOccurred += (s, e) =>
-                Console.WriteLine($"  [Failover] {e.SourceClusterId} → {e.TargetClusterId}");
+                Console.WriteLine($"  [Failover] {e.OldPrimaryClusterId} → {e.NewPrimaryClusterId}");
 
             failoverManager.EnableAutoFailover();
             Console.WriteLine("  Auto-failover enabled (timeout: 30s)");
 
             // Manually trigger failover (demo)
-            Console.WriteLine("  Triggering manual failover for eu-west-1...");
-            var failoverOk = await failoverManager.TriggerFailoverAsync("eu-west-1");
+            Console.WriteLine("  Triggering manual failover for orders-to-eu...");
+            var failoverOk = await failoverManager.TriggerFailoverAsync("orders-to-eu", CancellationToken.None);
             Console.WriteLine($"  Failover result: {failoverOk}");
 
             failoverManager.DisableAutoFailover();

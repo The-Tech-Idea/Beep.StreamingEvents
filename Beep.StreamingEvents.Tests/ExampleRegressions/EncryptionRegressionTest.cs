@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,7 +14,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Tests.ExampleRegressions;
 //  In-memory IKeyStore for testing (no FileKeyStore / no disk I/O)
 // ─────────────────────────────────────────────────────────────────────────────
 
-file sealed class InMemoryKeyStore : IKeyStore
+sealed class InMemoryKeyStore : IKeyStore
 {
     private readonly ConcurrentDictionary<string, SortedDictionary<int, byte[]>>
         _keys = new(StringComparer.OrdinalIgnoreCase);
@@ -27,7 +28,7 @@ file sealed class InMemoryKeyStore : IKeyStore
             return Task.FromResult<byte[]?>(versions.TryGetValue(version.Value, out var k) ? k : null);
 
         // latest
-        return Task.FromResult<byte[]?>(versions.Count == 0 ? null : versions[versions.Keys.Max]);
+        return Task.FromResult<byte[]?>(versions.Count == 0 ? null : versions[versions.Keys.Max()]);
     }
 
     public Task StoreKeyAsync(string keyId, byte[] key, int version = 1, CancellationToken ct = default)
@@ -46,7 +47,7 @@ file sealed class InMemoryKeyStore : IKeyStore
     {
         if (!_keys.TryGetValue(keyId, out var versions) || versions.Count == 0)
             return Task.FromResult(0);
-        return Task.FromResult(versions.Keys.Max);
+        return Task.FromResult(versions.Keys.Max());
     }
 }
 

@@ -110,7 +110,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         /// <see cref="StreamTelemetryInstrumentation"/> so the <c>beep.streaming.consumer.lag</c>
         /// observable gauge is backed by live data.
         /// </summary>
-        public static void EnableTelemetry(IConsumerLagMonitor lagMonitor = null)
+        public static void EnableTelemetry(IConsumerLagMonitor? lagMonitor = null)
         {
             if (lagMonitor != null)
                 StreamTelemetryInstrumentation.RegisterLagGauge(lagMonitor);

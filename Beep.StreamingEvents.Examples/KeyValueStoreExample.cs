@@ -111,7 +111,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             {
                 try
                 {
-                    await foreach (var change in kvStore.WatchAsync(watchCts.Token))
+                    await foreach (var change in kvStore.WatchAsync(ct: watchCts.Token))
                     {
                         Console.WriteLine($"  [Watch] Key={change.Key}, Op={change.Operation}, " +
                                           $"Rev={change.Revision}");

@@ -7,6 +7,11 @@ using TheTechIdea.Beep.StreamandEvents.Services;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin.Tenants;
 
+/// <summary>
+/// Admin service for tenant lifecycle management — create, update, suspend, activate, and retire tenants.
+/// Delegates to an optional <see cref="TenantLifecycleService"/> for extended orchestration.
+/// Also exposes a streaming event feed via <see cref="StreamTenantEventsAsync"/>.
+/// </summary>
 public interface IStreamingAdminTenantService
 {
     bool HasLifecycleService { get; }

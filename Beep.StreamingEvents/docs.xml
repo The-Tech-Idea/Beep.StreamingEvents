@@ -105,7 +105,7 @@
             client-streaming or bidirectional gRPC method should be used instead.</para>
             </remarks>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.GrpcStreamAdapter.#ctor(System.Uri,TheTechIdea.Beep.StreamandEvents.IGrpcChannelPool)">
+        <member name="M:TheTechIdea.Beep.StreamandEvents.GrpcStreamAdapter.#ctor(System.Uri,TheTechIdea.Beep.StreamandEvents.IGrpcChannelPool,Microsoft.Extensions.Logging.ILogger{TheTechIdea.Beep.StreamandEvents.GrpcStreamAdapter},System.Func{Grpc.Core.Method{System.Byte[],System.Byte[]},System.Byte[],System.Threading.CancellationToken,System.Threading.Tasks.Task{System.Byte[]}})">
             <param name="serverAddress">gRPC service endpoint.</param>
             <param name="channelPool">Channel pool; <see cref="T:TheTechIdea.Beep.StreamandEvents.DefaultGrpcChannelPool"/> is the default implementation.</param>
         </member>
@@ -115,7 +115,7 @@
             to the <see cref="T:TheTechIdea.Beep.StreamandEvents.IGrpcChannelPool"/>.
             </summary>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.GrpcStreamHealthProbe.#ctor(TheTechIdea.Beep.StreamandEvents.IGrpcChannelPool,System.Uri)">
+        <member name="M:TheTechIdea.Beep.StreamandEvents.GrpcStreamHealthProbe.#ctor(TheTechIdea.Beep.StreamandEvents.IGrpcChannelPool,System.Uri,Microsoft.Extensions.Logging.ILogger{TheTechIdea.Beep.StreamandEvents.GrpcStreamHealthProbe})">
             <param name="channelPool">Pool that owns the channels to probe.</param>
             <param name="serviceAddress">gRPC endpoint to test.</param>
         </member>
@@ -227,22 +227,8 @@
             Runtime-discoverable capability entry for the administrative surface.
             </summary>
         </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Admin.Dtos.ClusterSummaryDto.UnderReplicatedPartitions">
-            <summary>Partitions whose ISR count has fallen below the replication factor.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Admin.Dtos.ClusterSummaryDto.OfflinePartitions">
-            <summary>Partitions with no active leader (prefer-replica election pending).</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Admin.Dtos.NodeSummaryDto.CpuPercent">
-            <summary>CPU utilisation 0–100. Null if not reported by the node.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Admin.Dtos.NodeSummaryDto.MemoryPercent">
-            <summary>Memory utilisation 0–100. Null if not reported by the node.</summary>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Dtos.RetentionPolicyDto">
-            <summary>
-            Structured retention policy returned by admin APIs.
-            </summary>
+            <summary>Structured retention policy returned by admin APIs.</summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.Admin.Dtos.RetentionPolicyDto.MaxAgeMs">
             <summary>Maximum age in milliseconds. Null = no time-based retention.</summary>
@@ -255,6 +241,36 @@
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.Admin.Dtos.RetentionPolicyDto.CleanupMode">
             <summary>Cleanup mode: Delete, Compact, or Tiered.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.IBackupStore">
+            <summary>
+            Persistence contract for storage backup metadata.
+            Tracks <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.Dtos.BackupInfoDto"/> entries representing backup artefacts,
+            supporting list, create, read, delete, and status update operations.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.IMigrationStore">
+            <summary>
+            Persistence contract for storage migration progress tracking.
+            Stores <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.Dtos.MigrationProgressDto"/> records that represent an in-flight or
+            completed storage migration operation, with status and percentage-complete updates.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminNodeLifecycleService">
+            <summary>
+            Live-cluster node lifecycle operations that must execute against the active cluster runtime
+            instead of the bootstrap/config projection layer.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminNodeLifecycleService.DecommissionNodeAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Gracefully drains and removes a live node from the cluster.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminNodeLifecycleService.RestartNodeAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Gracefully restarts a live node while preserving its stable node identity.
+            </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminService">
             <summary>
@@ -289,23 +305,57 @@
             Endpoints never surface raw exceptions to HTTP callers — all outcomes travel as OperationResult.
             </summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Schemas.IStreamingAdminSchemaService">
+            <summary>
+            Admin service for schema registry operations — list, retrieve, register, delete,
+            and validate schemas against the configured <see cref="T:TheTechIdea.Beep.StreamandEvents.ISchemaRegistry"/>.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.ApiKeyRecord">
+            <summary>Per-key record returned by <see cref="M:TheTechIdea.Beep.StreamandEvents.Admin.Security.IApiKeyStore.ValidateAsync(System.String,System.Threading.CancellationToken)"/>.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Admin.Security.AuthConfigDto.Oidc">
+            <summary>OIDC-specific configuration. Populated when Mode is "OIDC".</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.AuthMode">
+            <summary>
+            Allowed values for <see cref="P:TheTechIdea.Beep.StreamandEvents.Admin.Security.AuthConfigDto.Mode"/>.
+            These values are compared case-insensitively in all runtime code.
+            See <c>Docs/AuthAlignment.md</c> for the full auth layer diagram.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.IApiKeyStore">
+            <summary>
+            Persistence contract for API key management.
+            Stores, validates, lists, and revokes API keys used by the admin HTTP layer.
+            <para>Keys are validated on every authenticated HTTP request via <see cref="M:TheTechIdea.Beep.StreamandEvents.Admin.Security.IApiKeyStore.ValidateAsync(System.String,System.Threading.CancellationToken)"/>.</para>
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.Security.IApiKeyStore.ValidateAsync(System.String,System.Threading.CancellationToken)">
             <summary>Returns the record if the raw key is valid, not expired, and not revoked; otherwise null.</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.IAuditLogStore">
             <summary>Append-only audit log store. No delete or update operations are exposed.</summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.AuthMode">
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.IAuthConfigStore">
             <summary>
-            Allowed values for <see cref="P:TheTechIdea.Beep.StreamandEvents.Admin.Security.AuthConfigDto.Mode"/>.
-            Use these constants instead of raw strings to avoid mismatches.
+            Persistence contract for the streaming admin authentication configuration (<see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.AuthConfigDto"/>).
+            Supports reading and updating the active auth mode, OIDC config, and related settings.
             </summary>
         </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Admin.Security.AuthConfigDto.Oidc">
-            <summary>OIDC-specific configuration. Populated when Mode is "OIDC".</summary>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.IStreamingAdminSecurityService">
+            <summary>
+            Admin service for security configuration — manages auth config, user role assignments,
+            API key lifecycle, and audit log queries.
+            Delegates persistence to <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.IAuthConfigStore"/>, <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.IUserStore"/>,
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.IApiKeyStore"/>, and <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.IAuditLogStore"/>.
+            </summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.ApiKeyRecord">
-            <summary>Per-key record returned by <see cref="M:TheTechIdea.Beep.StreamandEvents.Admin.Security.IApiKeyStore.ValidateAsync(System.String,System.Threading.CancellationToken)"/>.</summary>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Security.IUserStore">
+            <summary>
+            Persistence contract for user role assignments in the admin security layer.
+            Supports listing all users, upserting role/scope assignments, and removing access by principal ID.
+            </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Storage.IStreamingAdminStorageService">
             <summary>
@@ -324,6 +374,22 @@
             so they are no longer required in the root <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminService"/>
             constructor.
             </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminNodeLifecycleService">
+            <summary>
+            Bridges operator lifecycle requests onto the active <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamingCluster"/>.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminNodeLifecycleService.#ctor(TheTechIdea.Beep.StreamandEvents.BeepStreamingCluster)">
+            <summary>
+            Creates a live-cluster lifecycle bridge over the supplied cluster runtime.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminNodeLifecycleService.DecommissionNodeAsync(System.String,System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminNodeLifecycleService.RestartNodeAsync(System.String,System.Threading.CancellationToken)">
+            <inheritdoc />
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminService">
             <summary>
@@ -412,6 +478,11 @@
             Sets the broker/serializer/payload-store used by KV and Object Store admin methods.
             </summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminService.SetNodeLifecycleService(TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminNodeLifecycleService)">
+            <summary>
+            Sets the optional live-cluster node lifecycle service for graceful restart and decommission operations.
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminService.SeedTopicsAsync(System.Collections.Generic.IEnumerable{System.String},System.Int32,System.Threading.CancellationToken)">
             <summary>
             Ensures each of the given topic names exists using the shared bootstrap path.
@@ -437,6 +508,13 @@
             <summary>
             Sets the optional <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.TenantLifecycleService"/> for tenant admin methods.
             When set, tenant operations delegate to the lifecycle service instead of the raw registry.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.Tenants.IStreamingAdminTenantService">
+            <summary>
+            Admin service for tenant lifecycle management — create, update, suspend, activate, and retire tenants.
+            Delegates to an optional <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.TenantLifecycleService"/> for extended orchestration.
+            Also exposes a streaming event feed via <see cref="M:TheTechIdea.Beep.StreamandEvents.Admin.Tenants.IStreamingAdminTenantService.StreamTenantEventsAsync(System.Threading.CancellationToken)"/>.
             </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.BeepQL.IQueryExecutor">
@@ -488,6 +566,11 @@
             Kafka-style text configuration file parser and writer.
             Supports <c>.properties</c> format: <c>key=value</c> lines, <c>#</c> comments, blank lines.
             Keys are hierarchical and dot-separated (e.g. <c>cluster.id=my-cluster</c>).
+            </summary>
+            <summary>
+            Canonical JSON/node-config helpers layered on top of <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile"/>.
+            Console and web hosts use these helpers so config persistence and round-trip behavior
+            live in one core place instead of being reimplemented per app.
             </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.Properties">
@@ -585,6 +668,49 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.MergeAll(TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile[])">
             <summary>Merge multiple config files. Later files override earlier ones.</summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.ResolveReadPath(System.String,System.String)">
+            <summary>
+            Validates <paramref name="filePath"/>, resolves it to an absolute path via
+            <see cref="M:System.IO.Path.GetFullPath(System.String)"/>, and throws descriptive exceptions for null,
+            whitespace, or missing files.
+            </summary>
+            <returns>The absolute (full) path.</returns>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.ReadConfigText(System.String,System.String)">
+            <summary>
+            Resolves the path and reads the file text synchronously.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.ReadConfigTextAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <summary>
+            Resolves the path and reads the file text asynchronously.
+            </summary>
+        </member>
+        <member name="F:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.AllKeys">
+            <summary>
+            Single authoritative list of all canonical configuration keys.
+            <para>
+            <see cref="P:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.JsonFriendlyKeys"/> and <see cref="P:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.NodeRecordStructuredKeys"/> are computed
+            from this array. <see cref="P:TheTechIdea.Beep.StreamandEvents.BeepStreamHostConfiguration.KnownBindings"/> is also
+            generated from this array, ensuring a single edit point for every new key.
+            </para>
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.NormalizeProviderNameForConfig(System.String)">
+            <summary>
+            Config semantics: null or whitespace returns <c>null</c>.
+            Strips whitespace, hyphens, and underscores; maps canonical aliases
+            (e.g. <c>"in-memory"</c> → <c>"memory"</c>, <c>"mssql"</c> → <c>"sqlserver"</c>).
+            Use at config-model call sites that preserve null to mean "not set".
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.NormalizeProviderNameForRegistry(System.String)">
+            <summary>
+            Registry semantics: null or whitespace returns <c>"memory"</c>.
+            All config normalization rules apply (strip, lowercase, alias mapping).
+            Use at factory and bootstrap call sites that require a non-null resolved provider name.
+            </summary>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.BeepStreamHostConfiguration">
             <summary>
             Builds a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile"/> from host-specific configuration sources.
@@ -592,10 +718,27 @@
             independent from any particular configuration framework.
             </summary>
         </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.BeepStreamHostConfiguration.KnownBindings">
+            <summary>
+            Derived from <see cref="F:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile.AllKeys"/> — single source of truth for all
+            canonical config keys and their host-specific aliases.
+            Add new keys only in <c>BeepStreamConfigFile.Keys.cs</c>.
+            </summary>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.BeepStreaming">
             <summary>
-            Top-level factory for creating streaming instances.
-            The primary entry point — one line to create a single node, one line to create a cluster.
+            Convenience factory for creating streaming instances.
+            Ideal for samples, integration tests, and quick-start code.
+            <para>
+            For host applications that need a DI-friendly <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntime"/> bundle
+            (including typed access to <c>StorageProvider</c>, <c>Services</c>, and <c>BrokerAdapter</c>),
+            prefer <see cref="M:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntimeFactory.Create(TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile,System.String)"/> directly.
+            </para>
+            <para>
+            <b>In-memory nodes</b> created via <see cref="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateSingleNode(TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions)"/> do not
+            return a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntime"/>. If you need the full runtime bundle for an in-memory
+            node, call <see cref="M:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntimeFactory.Create(TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions)"/> directly.
+            </para>
             </summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateInMemory(System.String)">
@@ -607,14 +750,24 @@
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateInMemory(TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions)">
             <summary>
-            Create a single-node in-memory streaming instance with options.
-            Any dependency left null in <paramref name="options"/> defaults to its InMemory implementation.
+            Create a single-node streaming instance with in-memory defaults.
+            When <paramref name="options"/> does not supply storage or tiered-storage configuration,
+            the node uses the pure <see cref="T:TheTechIdea.Beep.StreamandEvents.InMemoryBrokerAdapter"/> path.
+            Explicit storage-backed configuration is still honored through the canonical single-node bootstrap path.
             </summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateCustom(TheTechIdea.Beep.StreamandEvents.IBrokerAdapter,TheTechIdea.Beep.StreamandEvents.IBrokerAdminClient,TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions)">
             <summary>
             Create a single-node with a custom broker adapter (e.g., gRPC, Kafka bridge).
             Uses the custom broker + InMemory defaults for remaining dependencies.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateRuntime(TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile,System.String)">
+            <summary>
+            Returns a fully configured <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntime"/> bundle from the given config file.
+            Equivalent to calling <see cref="M:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntimeFactory.Create(TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile,System.String)"/> directly.
+            Prefer this over <see cref="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateFromConfig(System.String)"/> when DI-friendly access to the storage
+            provider, broker adapter, and all runtime services is required.
             </summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateFromConfig(System.String)">
@@ -711,11 +864,21 @@
             Called automatically by provider packages via <c>[ModuleInitializer]</c>.
             </summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.ResetProviderRegistryForTests">
+            <summary>
+            Resets the provider factory registry to built-ins only (<c>file</c> + <c>memory</c>).
+            <para>
+            Intended exclusively for test setup/teardown to prevent inter-test contamination
+            caused by <c>[ModuleInitializer]</c> registrations that persist for the process lifetime.
+            Not part of the public API.
+            </para>
+            </summary>
+        </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.BeepStreaming.RegisteredProviders">
             <summary>Returns the currently registered provider names (plus built-in "memory" and "file").</summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.NormalizeProviderName(System.String)">
-            <summary>Normalises a provider name: null/empty → "memory", "inmemory" → "memory".</summary>
+            <summary>Normalises a provider name: null/empty → "memory", "inmemory" → "memory", "mssql" → "sqlserver".</summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.ValidateProviderName(System.String,System.String)">
             <summary>
@@ -734,7 +897,7 @@
             Skips if already set, if name is "memory", or if factory returns null.
             </summary>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateAdminManager(System.String,TheTechIdea.Beep.StreamandEvents.INodeRepository)">
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateAdminManager(System.String,TheTechIdea.Beep.StreamandEvents.INodeRepository,System.Net.Http.HttpClient)">
             <summary>
             Creates an <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeAdminManager"/> that can register, remove, and
             configure nodes programmatically, persisting all changes to
@@ -772,6 +935,12 @@
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions.InstanceId">
             <summary>Unique instance identifier. Auto-generated if null.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions.ClusterId">
+            <summary>
+            Optional cluster identifier for the runtime node.
+            This is populated from <c>cluster.id</c> when the runtime is created from canonical config.
+            </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions.Role">
             <summary>
@@ -942,6 +1111,13 @@
         <member name="P:TheTechIdea.Beep.StreamandEvents.TieredStorageOptions.MigrationIntervalMs">
             <summary>Interval between tier migration cycles (ms). Default: 900000 (15 min).</summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntimeServices">
+            <summary>
+            Canonical bundle of provider-backed runtime services for a single node.
+            This makes the active runtime composition explicit instead of leaving resolved services
+            scattered across options and partially consumed constructors.
+            </summary>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntime">
             <summary>
             Fully constructed node runtime returned by <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntimeFactory"/>.
@@ -950,7 +1126,19 @@
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntimeFactory">
             <summary>
-            Shared host bootstrap for building a node runtime, including optional tiered storage.
+            Canonical factory for fully configured <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntime"/> bundles.
+            <para>
+            Preferred over <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreaming"/> for host applications because it:
+            <list type="bullet">
+              <item><description>Always returns a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntime"/> with all runtime services wired</description></item>
+              <item><description>Works identically for in-memory and storage-backed nodes</description></item>
+              <item><description>Is DI-friendly (register as singleton, inject where needed)</description></item>
+            </list>
+            </para>
+            <para>
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreaming"/> is still valid for samples and tests but does not return
+            a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntime"/> for in-memory paths.
+            </para>
             </summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntimeFactory.Create(TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions)">
@@ -963,6 +1151,42 @@
             The <see cref="M:TheTechIdea.Beep.StreamandEvents.BeepStreamRuntimeFactory.Create(TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile,System.String)"/> overload does this automatically.
             </para>
             </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Config.ConfigSeverity">
+            <summary>Severity level of a configuration diagnostic.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Config.ConfigDiagnostic">
+            <summary>A single diagnostic produced by <see cref="T:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator"/>.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Config.ConfigDiagnostic.#ctor(TheTechIdea.Beep.StreamandEvents.Config.ConfigSeverity,System.String,System.String,System.String)">
+            <summary>A single diagnostic produced by <see cref="T:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator"/>.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidationResult">
+            <summary>Aggregated result of a configuration validation run.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidationResult.#ctor(System.Boolean,System.Collections.Generic.IReadOnlyList{TheTechIdea.Beep.StreamandEvents.Config.ConfigDiagnostic})">
+            <summary>Aggregated result of a configuration validation run.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Config.IConfigRule">
+            <summary>
+            Contract for a single named validation rule.
+            Implement to add custom rules to <see cref="M:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator.AddRule(TheTechIdea.Beep.StreamandEvents.Config.IConfigRule)"/>.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator">
+            <summary>
+            Validates streaming configuration files and <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions"/> objects,
+            returning structured diagnostics with suggested fixes.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator.AddRule(TheTechIdea.Beep.StreamandEvents.Config.IConfigRule)">
+            <summary>Add a custom validation rule.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator.Validate(TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions)">
+            <summary>Validate a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions"/> object.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator.ValidateFileAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Validate a JSON config file on disk.</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Config.ConnectionTester">
             <summary>
@@ -986,20 +1210,36 @@
             Returns <see langword="true"/> on success.
             </summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Config.PlaygroundMode">
+            <summary>
+            Spins up a pre-configured in-memory streaming node for quick experimentation.
+            Supports demo topics, sample data seeding, and optional auto-shutdown.
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.Config.PlaygroundMode.StartAsync(TheTechIdea.Beep.StreamandEvents.Config.PlaygroundOptions,System.Threading.CancellationToken)">
             <summary>
             Start a playground session with in-memory defaults, demo topics, and sample data.
-            If <paramref name="autoShutdownAfter"/> is set, the node shuts down after that duration.
+            If <paramref name="options"/>.<see cref="P:TheTechIdea.Beep.StreamandEvents.Config.PlaygroundOptions.AutoShutdownAfter"/> is set,
+            the node shuts down automatically after that duration.
             </summary>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator.AddRule(TheTechIdea.Beep.StreamandEvents.Config.IConfigRule)">
-            <summary>Add a custom validation rule.</summary>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Config.PlaygroundOptions">
+            <summary>
+            Options for configuring a <see cref="T:TheTechIdea.Beep.StreamandEvents.Config.PlaygroundMode"/> session.
+            </summary>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator.Validate(TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions)">
-            <summary>Validate a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions"/> object.</summary>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Config.RangeRule">
+            <summary>
+            Validates that a numeric property value falls within an inclusive <c>[min, max]</c> range.
+            Emits a <see cref="F:TheTechIdea.Beep.StreamandEvents.Config.ConfigSeverity.Error"/> when the value is out of range.
+            Null values are treated as optional (no diagnostic emitted).
+            </summary>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Config.ConfigValidator.ValidateFileAsync(System.String,System.Threading.CancellationToken)">
-            <summary>Validate a JSON config file on disk.</summary>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Config.RequiredFieldRule">
+            <summary>
+            Validates that a required string property is not null or whitespace.
+            Emits a <see cref="F:TheTechIdea.Beep.StreamandEvents.Config.ConfigSeverity.Warning"/> when the field is absent.
+            </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Config.TopicDefinition">
             <summary>A topic to create as part of the bootstrap configuration.</summary>
@@ -1045,6 +1285,15 @@
             </list>
             </summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.BuiltIn.HttpPollSourceConnector.#ctor(System.Net.Http.HttpClient)">
+            <param name="httpClient">
+            Shared <see cref="T:System.Net.Http.HttpClient"/> injected from DI.
+            Configure the desired <see cref="P:System.Net.Http.HttpClient.Timeout"/> before registration;
+            it may be overridden per-connector via the <c>http.timeout.ms</c> config property
+            if supported by the host.
+            The caller owns the client's lifetime.
+            </param>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.BuiltIn.HttpWebhookSinkConnector">
             <summary>
             Sink connector that POSTs batches of records to a webhook URL.
@@ -1058,6 +1307,12 @@
               <item><c>batch.mode</c> — "array" sends all records as JSON array; "individual" sends one request per record (default: array)</item>
             </list>
             </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.BuiltIn.HttpWebhookSinkConnector.#ctor(System.Net.Http.HttpClient)">
+            <param name="httpClient">
+            Shared <see cref="T:System.Net.Http.HttpClient"/> injected from DI.
+            The caller owns the client's lifetime.
+            </param>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorAttribute">
             <summary>
@@ -1074,6 +1329,53 @@
         <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorAttribute.Description">
             <summary>Optional human-readable description.</summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig">
+            <summary>
+            Configuration for a connector instance — covers both source and sink connectors.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.ConnectorName">
+            <summary>Unique name for this connector instance.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.ConnectorClass">
+            <summary>Fully-qualified connector class name or short alias (e.g. "HttpWebhookSink").</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.Topic">
+            <summary>Topic to write into (source connector) or read from (sink connector).</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.TasksMax">
+            <summary>Maximum parallel tasks for this connector. Default: 1.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.Properties">
+            <summary>Connector-specific key-value properties.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetString(System.String,System.String)">
+            <summary>Try to get a typed string property.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetInt(System.String,System.Int32)">
+            <summary>Try to get a typed int property.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetLong(System.String,System.Int64)">
+            <summary>Try to get a typed long property.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetBool(System.String,System.Boolean)">
+            <summary>Try to get a typed bool property.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetTimeSpan(System.String,System.TimeSpan)">
+            <summary>Try to get a typed TimeSpan (milliseconds) property.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthEntry">
+            <summary>Per-connector health snapshot within a <see cref="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthReport"/>.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthEntry.#ctor(System.String,System.String,TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorStatus,System.Int64,System.Int64,System.Int32,System.Nullable{System.DateTimeOffset},System.String,System.Boolean,System.String,System.String,System.Nullable{System.DateTimeOffset},System.Int32,System.Nullable{System.Int32})">
+            <summary>Per-connector health snapshot within a <see cref="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthReport"/>.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthReport">
+            <summary>Aggregated health report across all deployed connector instances.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthReport.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthEntry})">
+            <summary>Aggregated health report across all deployed connector instances.</summary>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorManager">
             <summary>
             Manages the lifecycle of source and sink connectors:
@@ -1084,8 +1386,9 @@
             error count exceeds <c>max.retries</c>, the background pump sets its status to
             <see cref="F:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorStatus.Failed"/> and exits.  <see cref="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorManager.ResumeAsync(System.String,System.Threading.CancellationToken)"/> requires
             <c>Paused</c> state; callers must use <see cref="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorManager.RestartAsync(System.String,System.Threading.CancellationToken)"/> to recover a failed connector.</para>
-            <para><b>P7-01 G-3 – Partition routing:</b> Both the source flush and sink read paths
-            hardcode <c>partition = 0</c>.  Key-based partition routing is not yet implemented.</para>
+            <para><b>P7-01 G-3 – Partition routing:</b> Source ingestion hashes record keys across
+            the configured topic partitions. Sink connectors still read partition <c>0</c> only until
+            multi-partition sink fan-out is implemented.</para>
             <para><b>P7-01 G-4 – TasksMax ignored:</b> <c>ConnectorConfig.TasksMax</c> is persisted
             in config but the source and sink pumps always run a single background task.</para>
             <para><b>P7-01 G-5 – No OTel bridge:</b> Connector throughput and error counters are tracked
@@ -1129,41 +1432,6 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorManager.GetHealthAsync(System.Threading.CancellationToken)">
             <summary>Returns an aggregated health report across all connector instances.</summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig">
-            <summary>
-            Configuration for a connector instance — covers both source and sink connectors.
-            </summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.ConnectorName">
-            <summary>Unique name for this connector instance.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.ConnectorClass">
-            <summary>Fully-qualified connector class name or short alias (e.g. "HttpWebhookSink").</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.Topic">
-            <summary>Topic to write into (source connector) or read from (sink connector).</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.TasksMax">
-            <summary>Maximum parallel tasks for this connector. Default: 1.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.Properties">
-            <summary>Connector-specific key-value properties.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetString(System.String,System.String)">
-            <summary>Try to get a typed string property.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetInt(System.String,System.Int32)">
-            <summary>Try to get a typed int property.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetLong(System.String,System.Int64)">
-            <summary>Try to get a typed long property.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetBool(System.String,System.Boolean)">
-            <summary>Try to get a typed bool property.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorConfig.GetTimeSpan(System.String,System.TimeSpan)">
-            <summary>Try to get a typed TimeSpan (milliseconds) property.</summary>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorRecord">
             <summary>
             A single data record flowing through a connector pipeline.
@@ -1188,31 +1456,22 @@
         <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorRecord.SourceOffset">
             <summary>Source-specific offset (for exactly-once semantics).</summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorStatus">
-            <summary>Lifecycle status of a connector instance.</summary>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorState">
             <summary>
             Runtime state snapshot for a deployed connector instance.
             </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorState.Direction">
+            <summary>"Source" or "Sink".</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorStatus">
+            <summary>Lifecycle status of a connector instance.</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.IConnectorManager">
             <summary>
             Abstracts connector lifecycle management so consumers depend on the contract
             rather than the concrete <see cref="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorManager"/>.
             </summary>
-        </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthReport">
-            <summary>Aggregated health report across all connector instances.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthReport.#ctor(System.Int32,System.Int32,System.Int32,System.Int32,System.Collections.Generic.IReadOnlyList{TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthEntry})">
-            <summary>Aggregated health report across all connector instances.</summary>
-        </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthEntry">
-            <summary>Per-connector health snapshot.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorHealthEntry.#ctor(System.String,System.String,TheTechIdea.Beep.StreamandEvents.Connectors.ConnectorStatus,System.Int64,System.Int64,System.Int32,System.Nullable{System.DateTimeOffset},System.String)">
-            <summary>Per-connector health snapshot.</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Connectors.ISinkConnector">
             <summary>
@@ -1330,6 +1589,12 @@
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.Serializer">
             <summary>Exposes the serializer used by the coordinator.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.RuntimeServices">
+            <summary>
+            Exposes the composed runtime services that were attached to this coordinator.
+            This is the canonical runtime contract for provider-backed concerns beyond the hot broker path.
+            </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.BrokerAdminClient">
             <summary>
@@ -1462,6 +1727,14 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.EnsureTopicAsync(System.String,System.Threading.CancellationToken)">
             <summary>Ensures a topic exists on the broker, creating it if needed.</summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.ThrowIfNotRunning">
+            <summary>
+            Guards all publish, consume, and stream operations.
+            Throws if the coordinator has been disposed or has not been started.
+            Declared here (Lifecycle partial) because it is a lifecycle state check
+            used across Producer, Consumer, and Extensions partials.
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.IncrementCounter(System.String,System.String,System.Int64)">
             <summary>
             Increments a named observability counter (topic-scoped).
@@ -1591,11 +1864,17 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.CreateTransaction">
             <summary>Factory for obtaining a new <see cref="T:TheTechIdea.Beep.StreamandEvents.IStreamTransaction"/>.</summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.InProcessStreamTransaction">
+        <member name="T:TheTechIdea.Beep.StreamandEvents.InProcessStreamTransaction">
             <summary>
-            Minimal in-process <see cref="T:TheTechIdea.Beep.StreamandEvents.IStreamTransaction"/> used when the underlying
-            broker adapter enforces transactional semantics independently.
-            Real Kafka adapters would implement this against librdkafka's transactional API.
+            Minimal in-process <see cref="T:TheTechIdea.Beep.StreamandEvents.IStreamTransaction"/> implementation.
+            Used when the underlying broker adapter enforces transactional semantics independently
+            (e.g. <c>InMemoryBrokerAdapter</c>). Real Kafka adapters implement this against
+            librdkafka's transactional API.
+            <para>
+            This class has zero dependencies on <see cref="T:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator"/> fields.
+            It is created via <c>EventStreamingCoordinator.CreateTransaction()</c> which acts
+            as a factory. The separation makes the implementation independently testable.
+            </para>
             </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.IStreamNodeCoordinator">
@@ -1638,6 +1917,13 @@
             One of: <c>published</c>, <c>consumed</c>, <c>failed</c>,
             <c>retried</c>, <c>dead-lettered</c>, <c>lag</c>.
             </param>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.ISubscriptionAdminService">
+            <summary>
+            Administrative operations for managing subscriptions on streaming topics.
+            Allows listing, creating, and deleting subscriptions, and disconnecting individual consumers.
+            Implemented by <c>EventStreamingCoordinator</c>.
+            </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.NoOpAckContext">
             <summary>
@@ -1701,6 +1987,28 @@
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamingCluster.GetAllConsumerGroups">
             <summary>Returns all consumer groups known across every coordinator in this cluster.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamingCluster.AcceptOrphanJoinAsync(TheTechIdea.Beep.StreamandEvents.NodeSpec,System.Threading.CancellationToken)">
+            <summary>
+            Accepts or rejects an orphan node join request using the cluster controller as the
+            sole live-membership authority.
+            </summary>
+            <param name="spec">The joining node's advertised identity and endpoint.</param>
+            <param name="cancellationToken">Cancellation token.</param>
+            <returns>
+            A <see cref="T:TheTechIdea.Beep.StreamandEvents.NodeJoinAcceptance"/> containing the accepted incarnation when the
+            controller admits the node, or a rejection payload when the request is invalid or
+            no active controller is available.
+            </returns>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamingCluster.RestartNodeAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Gracefully restarts a node while preserving its stable identity and requiring the
+            controller to assign a new incarnation to the replacement runtime.
+            </summary>
+            <param name="nodeId">Stable node identifier to restart.</param>
+            <param name="cancellationToken">Cancellation token.</param>
+            <returns>The restarted node instance.</returns>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.BeepStreamingNode">
             <summary>
@@ -1823,6 +2131,29 @@
             Null/empty keys get random partition assignment.
             </summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.ClusterSpec">
+            <summary>
+            Describes a new cluster to create via <see cref="M:TheTechIdea.Beep.StreamandEvents.INodeAdminManager.CreateClusterAsync(TheTechIdea.Beep.StreamandEvents.ClusterSpec,System.Threading.CancellationToken)"/>.
+            All listed nodes will have their config files written/updated with the
+            cluster seed list so they can find each other on startup.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.ClusterSpec.ClusterId">
+            <summary>
+            Stable identifier for this cluster, e.g. <c>prod-cluster-01</c>.
+            Written to each node's config as <c>cluster.id</c>.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.ClusterSpec.ReplicationFactor">
+            <summary>Minimum number of in-sync replicas required for writes to succeed.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.ClusterSpec.Nodes">
+            <summary>
+            All nodes that should form this cluster.
+            The admin manager will write a config file for each and link them via
+            cluster seeds (<see cref="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.ClusterSeeds"/>).
+            </summary>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.ConsumerGroupCoordinator">
             <summary>
             Manages consumer group membership, generation tracking, offset commits,
@@ -1836,8 +2167,25 @@
         <member name="P:TheTechIdea.Beep.StreamandEvents.ConsumerGroupCoordinator.ConsumerGroupState.Strategy">
             <summary>Assignment strategy for partition rebalancing. Default: RoundRobin.</summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.NodeMembershipState">
+            <summary>
+            Controller-owned membership state for a node.
+            Distinct from <see cref="T:TheTechIdea.Beep.StreamandEvents.NodeStatus"/>, which describes runtime health.
+            </summary>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.NodeRegistration">
             <summary>Registration record for a node in the cluster.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeRegistration.Status">
+            <summary>
+            Backward-compatible alias over <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeRegistration.RuntimeStatus"/>.
+            Keep runtime health and membership semantics separate in new code.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeRegistration.CanServeAssignments">
+            <summary>
+            Whether this node can currently participate in assignments.
+            </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.ClusterTopicMetadata">
             <summary>Metadata for a topic managed by the cluster.</summary>
@@ -2018,20 +2366,6 @@
             auto-resolved path from <see cref="M:TheTechIdea.Beep.StreamandEvents.NodeRegistryPaths.Resolve"/>.
             </param>
         </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.FileBackedNodeRegistry.ProbeIntervalSeconds">
-            <summary>
-            How often (seconds) <see cref="T:TheTechIdea.Beep.StreamandEvents.NodeRegistrySyncService"/> probes each node.
-            Sourced from the loaded file; defaults to 30 s.
-            </summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.FileBackedNodeRegistry.ProbeTimeoutSeconds">
-            <summary>Per-probe HTTP timeout in seconds.  Defaults to 5 s.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.FileBackedNodeRegistry.SaveNow">
-            <summary>
-            Force an immediate save (bypasses debounce). Useful just before process exit.
-            </summary>
-        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.FileBackedNodeRegistry.MergeFileModel(TheTechIdea.Beep.StreamandEvents.NodeRegistryFile)">
             <summary>
             Merges file entries into the in-memory dictionary.
@@ -2039,6 +2373,23 @@
             new file entries are added; entries removed from the file are left in memory
             (they were registered programmatically at runtime).
             </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.FileBackedNodeRegistry.SaveNow">
+            <summary>
+            Force an immediate save (bypasses debounce). Useful just before process exit.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.FileBackedNodeRegistry.Dispose">
+            <inheritdoc/>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.FileBackedNodeRegistry.ProbeIntervalSeconds">
+            <summary>
+            How often (seconds) <see cref="T:TheTechIdea.Beep.StreamandEvents.NodeRegistrySyncService"/> probes each node.
+            Sourced from the loaded file; defaults to 30 s.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.FileBackedNodeRegistry.ProbeTimeoutSeconds">
+            <summary>Per-probe HTTP timeout in seconds. Defaults to 5 s.</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.CooperativeRebalanceResult">
             <summary>Result of a cooperative (incremental) rebalance.</summary>
@@ -2071,7 +2422,7 @@
              Implementations register and remove nodes, rewrite per-node JSON config files,
              and wire up cluster topology (seed lists, replication factor, storage providers).
             
-             Obtain an instance via <see cref="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateAdminManager(System.String,TheTechIdea.Beep.StreamandEvents.INodeRepository)"/>.
+             Obtain an instance via <see cref="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateAdminManager(System.String,TheTechIdea.Beep.StreamandEvents.INodeRepository,System.Net.Http.HttpClient)"/>.
              </summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.INodeAdminManager.RegisterNodeAsync(TheTechIdea.Beep.StreamandEvents.NodeSpec,System.Threading.CancellationToken)">
@@ -2151,12 +2502,102 @@
             regardless of whether the file currently exists on disk.
             </summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeAdminManager.SaveNodeConfigAsync(System.String,TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile,System.Threading.CancellationToken)">
+            <summary>
+            Reads the raw JSON config file for <paramref name="nodeId"/> and wraps it
+            in a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile"/>.
+            Returns null if the file does not exist.
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.INodeAdminManager.LoadNodeConfigAsync(System.String,System.Threading.CancellationToken)">
             <summary>
             Reads the raw JSON config file for <paramref name="nodeId"/> and wraps it
             in a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile"/>.
             Returns null if the file does not exist.
             </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.INodeConfigStore">
+            <summary>
+            Persistence contract for per-node configuration records.
+            This store owns the durable config shape behind node JSON files or database rows.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeConfigStore.GetNodeConfigAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Returns the typed config record for <paramref name="nodeId"/>, or
+            <see langword="null"/> if no config has been saved for that node.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeConfigStore.SaveNodeConfigAsync(System.String,TheTechIdea.Beep.StreamandEvents.NodeConfigRecord,System.Threading.CancellationToken)">
+            <summary>
+            Persists the typed config record for <paramref name="nodeId"/>.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeConfigStore.RemoveNodeConfigAsync(System.String,System.Boolean,System.Threading.CancellationToken)">
+            <summary>
+            Removes the config for <paramref name="nodeId"/>.
+            When <paramref name="archive"/> is <see langword="true"/> and the backing store
+            is file-based, the config file is renamed to <c>.json.bak</c> instead of deleted.
+            Returns <see langword="true"/> if a config was found and removed or archived.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeConfigStore.GetNodeConfigPath(System.String)">
+            <summary>
+            Returns the physical filesystem path to the config file for this node, or
+            <see langword="null"/> when the backing store is not file-based.
+            Used only for display and diagnostics.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.INodeProbeSettings">
+            <summary>
+            Probe timing settings used by node-registry background synchronization.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.INodeProbeSettings.ProbeIntervalSeconds">
+            <summary>
+            Seconds between probes.
+            Return 30 when the backend has no configured value.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.INodeProbeSettings.ProbeTimeoutSeconds">
+            <summary>
+            Per-probe HTTP timeout in seconds.
+            Return 5 when the backend has no configured value.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.INodeProjectionStore">
+            <summary>
+            Persistence contract for operator-facing node projection records.
+            This store owns the durable async view of registered remote nodes.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeProjectionStore.GetAllNodesAsync(System.Threading.CancellationToken)">
+            <summary>Returns all registered nodes.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeProjectionStore.GetNodeAsync(System.String,System.Threading.CancellationToken)">
+            <summary>Returns a single node or <see langword="null"/> if not found.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeProjectionStore.UpsertNodeAsync(TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo,System.Threading.CancellationToken)">
+            <summary>
+            Insert or replace a node projection record.
+            If a node with the same <see cref="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.NodeId"/> already exists it is
+            overwritten in full.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeProjectionStore.RemoveNodeAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Removes the node projection record.
+            Returns <see langword="true"/> if a record was found and removed.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeProjectionStore.UpdateNodeStatusAsync(System.String,System.String,System.Int32,System.TimeSpan,System.Threading.CancellationToken)">
+            <summary>
+            Patches only the ephemeral runtime fields of an existing node record.
+            Used by background health-check loops when projection status persistence is needed.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeProjectionStore.NodeExistsAsync(System.String,System.Threading.CancellationToken)">
+            <returns><see langword="true"/> if a projection record exists for the node.</returns>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.INodeRegistry">
             <summary>
@@ -2196,7 +2637,7 @@
             Returns nodes that are not following any leader, i.e.
             <see cref="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.LeaderUrl"/> is null or empty AND the node is not itself
             a leader.  These are candidates to be adopted by a leader via
-            <see cref="M:TheTechIdea.Beep.StreamandEvents.RemoteNodeClient.RequestAddOrphanAsync(System.String,System.String,System.String,System.String,System.Threading.CancellationToken)"/>.
+            <see cref="M:TheTechIdea.Beep.StreamandEvents.RemoteNodeClient.RequestAddOrphanAsync(System.String,System.String,System.String,System.String,System.String,System.Threading.CancellationToken)"/>.
             </summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRegistry.Contains(System.String)">
@@ -2207,21 +2648,14 @@
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.INodeRepository">
             <summary>
-            Persistence abstraction for node registrations and per-node configuration data.
+            Transitional composite contract for node registry, projection persistence,
+            config persistence, and probe settings.
             <para>
-            All write operations are idempotent (upsert semantics).
-            Implementations must support two modes:
-            <list type="bullet">
-              <item><description>JSON files — one <c>beep-nodes.json</c> for the registry, one
-              <c>beep-node-{id}.json</c> per node for config.</description></item>
-              <item><description>SQLite — two tables (<c>nodes</c> and <c>node_configs</c>) in the
-              shared admin database.</description></item>
-            </list>
-            </para>
-            <para>
-            Implementations also implement <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeRegistry"/> so that a single DI
-            registration can serve both the sync runtime-status interface and this async
-            persistence interface.
+            New or refactored services should prefer the narrower contracts
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeRegistry"/>, <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeProjectionStore"/>,
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeConfigStore"/>, and <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeProbeSettings"/>.
+            Keep this composite only for compatibility while backends and constructors are being
+            narrowed during Phase 01.
             </para>
             </summary>
         </member>
@@ -2229,72 +2663,6 @@
             <summary>
             Ensures backing storage is ready (tables created, files/dirs exist).
             Safe to call multiple times; no-op after first call.
-            </summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.GetAllNodesAsync(System.Threading.CancellationToken)">
-            <summary>Returns all registered nodes.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.GetNodeAsync(System.String,System.Threading.CancellationToken)">
-            <summary>Returns a single node or <see langword="null"/> if not found.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.UpsertNodeAsync(TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo,System.Threading.CancellationToken)">
-            <summary>
-            Insert or replace a node registration record.
-            If a node with the same <see cref="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.NodeId"/> already exists it is
-            overwritten in full.
-            </summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.RemoveNodeAsync(System.String,System.Threading.CancellationToken)">
-            <summary>
-            Removes the node registration record.
-            Returns <see langword="true"/> if a record was found and removed.
-            </summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.UpdateNodeStatusAsync(System.String,System.String,System.Int32,System.TimeSpan,System.Threading.CancellationToken)">
-            <summary>
-            Patches only the ephemeral runtime fields of an existing node record.
-            Used by background health-check loops; NOT persisted to disk/DB for
-            JSON-file backends (ephemeral state is kept in-memory only).
-            </summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.NodeExistsAsync(System.String,System.Threading.CancellationToken)">
-            <returns><see langword="true"/> if a registration record exists for the node.</returns>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.INodeRepository.ProbeIntervalSeconds">
-            <summary>Seconds between probes. Implementations may expose this from a config file.<br/>
-            Return 30 when the backend has no configured value.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.INodeRepository.ProbeTimeoutSeconds">
-            <summary>Per-probe HTTP timeout in seconds.<br/>
-            Return 5 when the backend has no configured value.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.GetNodeConfigAsync(System.String,System.Threading.CancellationToken)">
-            <summary>
-            Returns the typed config record for <paramref name="nodeId"/>, or
-            <see langword="null"/> if no config has been saved for that node.
-            </summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.SaveNodeConfigAsync(System.String,TheTechIdea.Beep.StreamandEvents.NodeConfigRecord,System.Threading.CancellationToken)">
-            <summary>
-            Persists the typed config record for <paramref name="nodeId"/>.
-            Each backend decides how to store the record:
-            the JSON-file backend serialises it to <c>beep-node-{id}.json</c>;
-            the SQLite backend stores fields in typed columns.
-            </summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.RemoveNodeConfigAsync(System.String,System.Boolean,System.Threading.CancellationToken)">
-            <summary>
-            Removes the config for <paramref name="nodeId"/>.
-            When <paramref name="archive"/> is <see langword="true"/> and the backing store
-            is file-based, the config file is renamed to <c>.json.bak</c> instead of deleted.
-            Returns <see langword="true"/> if a config was found and removed/archived.
-            </summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.INodeRepository.GetNodeConfigPath(System.String)">
-            <summary>
-            Returns the physical filesystem path to the config file for this node, or
-            <see langword="null"/> when the backing store is not file-based (e.g. SQLite).
-            Used only for display/diagnostic purposes.
             </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository">
@@ -2313,11 +2681,17 @@
             </para>
             </summary>
         </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.ProbeIntervalSeconds">
-            <summary>How often (seconds) the sync service probes each node. From the registry file.</summary>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.GetNodeConfigPath(System.String)">
+            <inheritdoc/>
         </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.ProbeTimeoutSeconds">
-            <summary>Per-probe HTTP timeout in seconds. From the registry file.</summary>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.GetNodeConfigAsync(System.String,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.SaveNodeConfigAsync(System.String,TheTechIdea.Beep.StreamandEvents.NodeConfigRecord,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.RemoveNodeConfigAsync(System.String,System.Boolean,System.Threading.CancellationToken)">
+            <inheritdoc/>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.EnsureInitializedAsync(System.Threading.CancellationToken)">
             <inheritdoc/>
@@ -2325,6 +2699,39 @@
             The JSON-file backend initialises itself in the constructor (file load + watcher).
             This method is a no-op; it exists only to satisfy the interface contract.
             </remarks>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.ProbeIntervalSeconds">
+            <summary>How often (seconds) the sync service probes each node. From the registry file.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.ProbeTimeoutSeconds">
+            <summary>Per-probe HTTP timeout in seconds. From the registry file.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.Register(TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.Unregister(System.String)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.UpdateStatus(System.String,System.String,System.Int32,System.TimeSpan)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.Get(System.String)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.GetAll">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.GetLeaders">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.GetOrphans">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.Contains(System.String)">
+            <inheritdoc/>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.Count">
+            <inheritdoc/>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.GetAllNodesAsync(System.Threading.CancellationToken)">
             <inheritdoc/>
@@ -2344,29 +2751,46 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.NodeExistsAsync(System.String,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.GetNodeConfigPath(System.String)">
-            <inheritdoc/>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.GetNodeConfigAsync(System.String,System.Threading.CancellationToken)">
-            <inheritdoc/>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.SaveNodeConfigAsync(System.String,TheTechIdea.Beep.StreamandEvents.NodeConfigRecord,System.Threading.CancellationToken)">
-            <inheritdoc/>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.JsonFileNodeRepository.RemoveNodeConfigAsync(System.String,System.Boolean,System.Threading.CancellationToken)">
-            <inheritdoc/>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.NodeAdminManager">
             <summary>
             Default implementation of <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeAdminManager"/>.
             <para>
-            All persistence (node registrations and per-node config) is delegated to the injected
-            <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeRepository"/>; the backend (JSON-file or SQLite) is selected at startup
-            via DI — <c>NodeAdminManager</c> has no knowledge of file paths or SQL.
+            All persistence is delegated to the injected <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeProjectionStore"/> and
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeConfigStore"/>. The backend (JSON-file or SQLite) is selected at startup
+            via DI; <c>NodeAdminManager</c> has no knowledge of file paths or SQL details.
             </para>
             </summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.CreateClusterAsync(TheTechIdea.Beep.StreamandEvents.ClusterSpec,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.AssignNodeToClusterAsync(System.String,System.String[],System.Int32,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.RemoveNodeFromClusterAsync(System.String,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.GetConfigFilePath(System.String)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.SaveNodeConfigAsync(System.String,TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.LoadNodeConfigAsync(System.String,System.Threading.CancellationToken)">
+            <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.#ctor(TheTechIdea.Beep.StreamandEvents.INodeProjectionStore,TheTechIdea.Beep.StreamandEvents.INodeConfigStore,System.Net.Http.HttpClient,Microsoft.Extensions.Logging.ILogger{TheTechIdea.Beep.StreamandEvents.NodeAdminManager})">
+            <param name="projectionStore">Node projection/read-model store.</param>
+            <param name="configStore">Persisted node configuration store.</param>
+            <param name="http">
+            Shared <see cref="T:System.Net.Http.HttpClient"/> injected from DI, used by node discovery probes.
+            Configure <see cref="P:System.Net.Http.HttpClient.Timeout"/> on the instance before registration
+            (per-discovery timeout is applied via <c>CancellationToken</c>).
+            The caller owns the client's lifetime.
+            </param>
+            <param name="logger">Optional logger.</param>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.DiscoverNodesAsync(TheTechIdea.Beep.StreamandEvents.NodeDiscoveryRequest,System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.RegisterNodeAsync(TheTechIdea.Beep.StreamandEvents.NodeSpec,System.Threading.CancellationToken)">
@@ -2384,15 +2808,6 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.SetNodeStorageAsync(System.String,System.String,System.Collections.Generic.Dictionary{System.String,System.String},System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.CreateClusterAsync(TheTechIdea.Beep.StreamandEvents.ClusterSpec,System.Threading.CancellationToken)">
-            <inheritdoc/>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.AssignNodeToClusterAsync(System.String,System.String[],System.Int32,System.Threading.CancellationToken)">
-            <inheritdoc/>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.RemoveNodeFromClusterAsync(System.String,System.Threading.CancellationToken)">
-            <inheritdoc/>
-        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.GetAllNodes">
             <inheritdoc/>
         </member>
@@ -2402,11 +2817,42 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.GetNodeSummariesAsync(System.Threading.CancellationToken)">
             <inheritdoc/>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.DiscoverNodesAsync(TheTechIdea.Beep.StreamandEvents.NodeDiscoveryRequest,System.Threading.CancellationToken)">
-            <inheritdoc/>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.NodeAdminResult">
+            <summary>
+            Outcome of an <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeAdminManager"/> operation.
+            Never throws; errors are captured in <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Error"/>.
+            </summary>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminManager.LoadNodeConfigAsync(System.String,System.Threading.CancellationToken)">
-            <inheritdoc/>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Success">
+            <summary><see langword="true"/> when the operation completed without error.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Error">
+            <summary>Human-readable error message when <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Success"/> is false.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.NodeId">
+            <summary>Node identifier affected by the operation.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.ConfigFilePath">
+            <summary>
+            Absolute path to the config file written or updated by the operation.
+            Null when no file was produced (for example, query operations or remove without file-delete).
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Ok(System.String,System.String)">
+            <summary>
+            Creates a successful result for a node-admin operation.
+            </summary>
+            <param name="nodeId">Affected node identifier, when applicable.</param>
+            <param name="configFilePath">Written or updated config path, when applicable.</param>
+            <returns>A successful node-admin result.</returns>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Fail(System.String,System.String)">
+            <summary>
+            Creates a failed result for a node-admin operation.
+            </summary>
+            <param name="error">Human-readable error description.</param>
+            <param name="nodeId">Affected node identifier, when applicable.</param>
+            <returns>A failed node-admin result.</returns>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.NodeConfigRecord">
             <summary>
@@ -2419,6 +2865,33 @@
               <item><description>SQLite backend — maps to individual typed columns in
               <c>node_configs</c>.</description></item>
             </list>
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeConfigRecord.NodeId">
+            <summary>Stable node identifier persisted in bootstrap configuration.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeConfigRecord.ClusterId">
+            <summary>
+            Optional cluster identifier persisted with the node bootstrap configuration.
+            Stored as <c>cluster.id</c> in JSON-backed config files.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeConfigRecord.Role">
+            <summary>
+            Backward-compatible string representation of the node role in persisted config.
+            New code should prefer <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeConfigRecord.RoleKind"/>.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeConfigRecord.RoleKind">
+            <summary>
+            Typed view of <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeConfigRecord.Role"/> when the stored value matches a known
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.NodeRole"/> member; otherwise <see langword="null"/>.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeConfigRecord.AdvertisedEndpoint">
+            <summary>
+            Optional advertised endpoint for the node's admin HTTP surface.
+            Stored as <c>node.endpoint</c> when present.
             </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.NodeConfigRecord.Port">
@@ -2505,8 +2978,8 @@
             <list type="bullet">
               <item><description><c>GET /info</c> — node identity and runtime stats</description></item>
               <item><description><c>GET /health</c> — health JSON compatible with liveness/readiness probes</description></item>
-              <item><description><c>POST /admin/nodes</c> — (leader only) accepts an orphan join request and
-                stores the caller in the local <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeRegistry"/></description></item>
+              <item><description><c>POST /admin/nodes</c> — (leader only) accepts an orphan join request via a
+                controller-provided join handler and returns the accepted incarnation</description></item>
             </list>
             </summary>
         </member>
@@ -2532,6 +3005,11 @@
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.NodeInfoServer.StopAsync">
             <summary>Stop the listener and wait for the processing loop to exit.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.NodeJoinAcceptance">
+            <summary>
+            Result returned when a leader/controller accepts or rejects a node join request.
+            </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.NodeRegistryFile">
             <summary>
@@ -2562,6 +3040,11 @@
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.NodeRegistryEntry.NodeId">
             <summary>Stable node identifier, e.g. <c>node-leader-01</c>.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeRegistryEntry.ClusterId">
+            <summary>
+            Optional cluster identifier associated with this projected node entry.
+            </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.NodeRegistryEntry.Url">
             <summary>
@@ -2613,11 +3096,11 @@
         <member name="T:TheTechIdea.Beep.StreamandEvents.NodeRegistrySyncService">
             <summary>
             Background service that periodically probes every node registered in the
-            <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeRepository"/> and keeps its runtime status current.
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeRegistry"/> and keeps its runtime status current.
             <para>
-            The probe interval and per-probe timeout are read from the repository implementation;
-            the JSON-file backend reads them from <c>beep-nodes.json</c>, while the SQLite backend
-            uses defaults (30 s interval, 5 s timeout).
+            Probe interval and timeout are supplied through <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeProbeSettings"/>.
+            A transitional constructor still accepts <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeRepository"/> so existing
+            callers can keep passing the composite contract during the Phase 01 narrowing work.
             </para>
             </summary>
         </member>
@@ -2659,16 +3142,35 @@
             Required for all operations.
             </summary>
         </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.ClusterId">
+            <summary>
+            Optional cluster identifier for the cluster this node is intended to join.
+            Persisted as <c>cluster.id</c> in the generated config file.
+            </summary>
+        </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.Role">
             <summary>
             Role of this node: <c>ControllerBroker</c>, <c>Broker</c>, or <c>Observer</c>.
             Defaults to <c>Broker</c>.
             </summary>
         </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.RoleKind">
+            <summary>
+            Typed view of <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.Role"/> for new code paths.
+            The string property remains for backward-compatible admin and JSON callers.
+            </summary>
+        </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.Url">
             <summary>
             Base URL for the node's admin HTTP server, e.g. <c>http://localhost:9091</c>.
             Used to probe liveness and register in the <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeRegistry"/>.
+            This remains as the backward-compatible alias for <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.AdvertisedEndpoint"/>.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.AdvertisedEndpoint">
+            <summary>
+            Preferred name for the node's advertised admin endpoint.
+            This aliases <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.Url"/> for backward compatibility.
             </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.Port">
@@ -2722,50 +3224,6 @@
             Only relevant when <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.ClusterSeeds"/> is set.
             </summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.ClusterSpec">
-            <summary>
-            Describes a new cluster to create via <see cref="M:TheTechIdea.Beep.StreamandEvents.INodeAdminManager.CreateClusterAsync(TheTechIdea.Beep.StreamandEvents.ClusterSpec,System.Threading.CancellationToken)"/>.
-            All listed nodes will have their config files written/updated with the
-            cluster seed list so they can find each other on startup.
-            </summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.ClusterSpec.ClusterId">
-            <summary>
-            Stable identifier for this cluster, e.g. <c>prod-cluster-01</c>.
-            Written to each node's config as <c>cluster.id</c>.
-            </summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.ClusterSpec.ReplicationFactor">
-            <summary>Minimum number of in-sync replicas required for writes to succeed.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.ClusterSpec.Nodes">
-            <summary>
-            All nodes that should form this cluster.
-            The admin manager will write a config file for each and link them via
-            cluster seeds (<see cref="P:TheTechIdea.Beep.StreamandEvents.NodeSpec.ClusterSeeds"/>).
-            </summary>
-        </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.NodeAdminResult">
-            <summary>
-            Outcome of an <see cref="T:TheTechIdea.Beep.StreamandEvents.INodeAdminManager"/> operation.
-            Never throws — errors are captured in <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Error"/>.
-            </summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Success">
-            <summary><see langword="true"/> when the operation completed without error.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Error">
-            <summary>Human-readable error message when <see cref="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.Success"/> is false.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.NodeId">
-            <summary>Node identifier affected by the operation.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.NodeAdminResult.ConfigFilePath">
-            <summary>
-            Absolute path to the config file written or updated by the operation.
-            Null when no file was produced (e.g. query operations or remove without file-delete).
-            </summary>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.PartitionAssigner">
             <summary>
             Stateless partition assignment engine.
@@ -2810,9 +3268,14 @@
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.RemoteNodeClient.#ctor(System.Net.Http.HttpClient)">
             <summary>
-            Creates a client with a sensible default timeout (10 s).
-            The <paramref name="httpClient"/> is optional; if not supplied an internal one is created.
+            Creates a client that communicates with remote node endpoints.
             </summary>
+            <param name="httpClient">
+            Injected <see cref="T:System.Net.Http.HttpClient"/> (shared singleton from DI).
+            Configure the desired <see cref="P:System.Net.Http.HttpClient.Timeout"/> on the instance
+            before registration; the default is 10 seconds.
+            The caller owns the client's lifetime.
+            </param>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.RemoteNodeClient.ProbeAsync(System.String,System.String,System.Threading.CancellationToken)">
             <summary>
@@ -2826,20 +3289,26 @@
             node could not be reached or returned an unexpected response.
             </returns>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.RemoteNodeClient.RequestAddOrphanAsync(System.String,System.String,System.String,System.String,System.Threading.CancellationToken)">
+        <member name="M:TheTechIdea.Beep.StreamandEvents.RemoteNodeClient.RequestAddOrphanAsync(System.String,System.String,System.String,System.String,System.String,System.Threading.CancellationToken)">
             <summary>
             Ask a leader node (at <paramref name="leaderUrl"/>) to register an orphan node.
-            Calls <c>POST {leaderUrl}/admin/nodes</c>.
+            Calls <c>POST {leaderUrl}/admin/nodes</c> and returns whether the leader accepted it.
             </summary>
             <param name="leaderUrl">Base URL of the leader node.</param>
             <param name="nodeId">ID of the orphan node to register.</param>
             <param name="role">Role the orphan node should take on (e.g. <c>Broker</c>).</param>
             <param name="orphanUrl">Base URL of the orphan so the leader can probe it later.</param>
+            <param name="clusterId">Optional cluster identifier the orphan expects to join.</param>
             <param name="cancellationToken">Cancellation token.</param>
             <returns>
             <see langword="true"/> if the leader accepted the request (HTTP 2xx),
             <see langword="false"/> otherwise.
             </returns>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.RemoteNodeClient.RequestAddOrphanWithAcceptanceAsync(System.String,System.String,System.String,System.String,System.String,System.Threading.CancellationToken)">
+            <summary>
+            Ask a leader node to accept an orphan join and return the controller-assigned incarnation.
+            </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo">
             <summary>
@@ -2850,15 +3319,34 @@
         <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.NodeId">
             <summary>Stable node identifier (matches <c>node.id</c> in the remote config).</summary>
         </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.ClusterId">
+            <summary>
+            Optional cluster identifier associated with this node projection.
+            This is projection metadata and not an authoritative membership record.
+            </summary>
+        </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.Url">
             <summary>
             Base URL of the node's admin HTTP server, e.g. <c>http://node-leader:9091</c>.
             Used by <see cref="T:TheTechIdea.Beep.StreamandEvents.RemoteNodeClient"/> for all subsequent calls.
+            This remains as the backward-compatible alias for <see cref="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.AdvertisedEndpoint"/>.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.AdvertisedEndpoint">
+            <summary>
+            Preferred name for the node's advertised admin endpoint.
+            This aliases <see cref="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.Url"/> for backward compatibility.
             </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.Role">
             <summary>
             Role this node reports: <c>ControllerBroker</c>, <c>Broker</c>, or <c>Observer</c>.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.RoleKind">
+            <summary>
+            Typed view of <see cref="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.Role"/> when the reported value matches a known
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.NodeRole"/> member; otherwise <see langword="null"/>.
             </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.IsLeader">
@@ -2875,6 +3363,23 @@
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.Status">
             <summary>Last reported node status: <c>Running</c>, <c>Stopped</c>, <c>Degraded</c>, etc.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.MembershipState">
+            <summary>
+            Projected cluster membership state for this node.
+            This is an operator-visible projection, not the authoritative controller record.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.MembershipStateKind">
+            <summary>
+            Typed view of <see cref="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.MembershipState"/> when it matches a known
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.NodeMembershipState"/> value.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.Incarnation">
+            <summary>
+            Monotonic incarnation token assigned by the controller-owned membership plane.
+            </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo.TopicCount">
             <summary>Number of topics the node currently knows about.</summary>
@@ -3829,7 +4334,14 @@
             <summary>Creates the message storage provider (broker adapter backend).</summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.IBeepStreamProviderFactory.CreateCheckpointStore(TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile)">
-            <summary>Creates the consumer checkpoint store.</summary>
+            <summary>
+            Creates the application-level consumer checkpoint store.
+            <para>
+            This store tracks application stream-processing positions with <c>string</c> partition keys.
+            It is distinct from <see cref="T:TheTechIdea.Beep.StreamandEvents.IConsumerOffsetStore"/>, which tracks broker group protocol
+            offsets with <c>int</c> partition indices. See <c>Docs/ConsumerPositionContracts.md</c>.
+            </para>
+            </summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.IBeepStreamProviderFactory.CreateIdempotencyStore(TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile)">
             <summary>Creates the idempotency store.</summary>
@@ -3878,9 +4390,23 @@
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.IConsumerOffsetStore">
             <summary>
-            Unified contract for consumer offset persistence.
-            Implementations may be in-memory (fast) or storage-backed (durable).
+            Persists committed consumer group offsets at the <b>broker cluster group protocol</b> level.
+            <para>
+            Partitions are identified by integer partition index and long offset value —
+            the same semantics as Kafka-compatible offset commit/fetch protocol.
+            Used by <c>ConsumerGroupCoordinator</c> for group membership rebalance tracking
+            and by <c>StorageBackedBrokerAdapter</c> for durable offset persistence.
+            </para>
+            <para>
+            <b>Do not confuse with <c>ICheckpointStore</c>.</b>
+            <c>ICheckpointStore</c> tracks application-level stream-processing positions
+            with <c>string</c> partition keys and <see cref="T:System.DateTimeOffset"/> timestamps.
+            The two interfaces model the same underlying concept at different abstraction layers
+            with incompatible schemas — they must never be merged or treated as equivalent.
+            See <c>Docs/ConsumerPositionContracts.md</c> for the full layering diagram.
+            </para>
             </summary>
+            <seealso cref="T:TheTechIdea.Beep.StreamandEvents.Storage.StorageBackedOffsetStore"/>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Infrastructure.Audit.InMemoryApiKeyStore">
             <summary>
@@ -4188,6 +4714,14 @@
         <member name="T:TheTechIdea.Beep.StreamandEvents.Security.OidcConfig">
             <summary>
             OIDC provider configuration for token validation.
+            <para>
+            <b>Shared configuration primitive</b> — used by both the stream interceptor layer
+            (<see cref="T:TheTechIdea.Beep.StreamandEvents.Security.OidcTokenValidator"/> + <see cref="T:TheTechIdea.Beep.StreamandEvents.Security.StreamAuthMiddleware"/>) and the
+            admin HTTP API layer (<c>AuthConfigDto.Oidc</c> in
+            <c>TheTechIdea.Beep.StreamandEvents.Admin.Security</c>).
+            A single instance of this class may be created and injected into both paths.
+            </para>
+            <para>See <c>Docs/AuthAlignment.md</c> for the full layering diagram.</para>
             </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.Security.OidcConfig.Authority">
@@ -4251,6 +4785,19 @@
             <c>false</c> in configuration.  Disabling these in production weakens token verification
             and should be audited.</para>
             </remarks>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Security.OidcTokenValidator.#ctor(TheTechIdea.Beep.StreamandEvents.Security.OidcConfig,System.Net.Http.HttpClient)">
+            <summary>
+            Initialises the validator.
+            </summary>
+            <param name="config">OIDC provider configuration.</param>
+            <param name="http">
+            <see cref="T:System.Net.Http.HttpClient"/> used for token introspection calls.
+            Inject a shared instance via DI (e.g. registered with
+            <c>services.AddHttpClient&lt;OidcTokenValidator&gt;()</c> or
+            <c>services.AddSingleton&lt;HttpClient&gt;()</c>).
+            The caller owns the lifetime of the client.
+            </param>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Security.StreamAuthMiddleware">
             <summary>
@@ -5473,6 +6020,14 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.AsyncEnumerableExtensions.AsPayloads``1(System.Collections.Generic.IAsyncEnumerable{TheTechIdea.Beep.StreamandEvents.ReceivedEvent{``0}},System.Threading.CancellationToken)">
             <summary>Projects <see cref="T:TheTechIdea.Beep.StreamandEvents.ReceivedEvent`1"/> to its payload (envelope payload).</summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.DeadLetterDoc">
+            <summary>
+            JSON persistence document shared by <see cref="T:TheTechIdea.Beep.StreamandEvents.FileDeadLetterWriter"/>
+            and <see cref="T:TheTechIdea.Beep.StreamandEvents.FileDlqReprocessor"/>.
+            Kept internal — callers work with <see cref="T:TheTechIdea.Beep.StreamandEvents.DeadLetterRecord"/> and
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.DlqEnvelope`1"/> via the public interfaces.
+            </summary>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Providers.File.FileBackupStore">
             <summary>
             File-based <see cref="T:TheTechIdea.Beep.StreamandEvents.Admin.IBackupStore"/> that persists each backup record as a JSON file.
@@ -5552,7 +6107,7 @@
             </para>
             </summary>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.FileBasedStorageProvider.#ctor(System.String,System.Int64,System.Int32)">
+        <member name="M:TheTechIdea.Beep.StreamandEvents.FileBasedStorageProvider.#ctor(System.String,System.Int64,System.Int32,Microsoft.Extensions.Logging.ILogger{TheTechIdea.Beep.StreamandEvents.FileBasedStorageProvider})">
             <summary>
             Creates a new file-based storage provider.
             </summary>
@@ -5560,16 +6115,10 @@
             <param name="maxSegmentBytes">Maximum segment file size before rollover (default: 1 GB).</param>
             <param name="indexIntervalBytes">Byte interval between index entries (default: 4096).</param>
         </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.FileBasedStorageProvider.#ctor(TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile)">
+        <member name="M:TheTechIdea.Beep.StreamandEvents.FileBasedStorageProvider.#ctor(TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile,Microsoft.Extensions.Logging.ILogger{TheTechIdea.Beep.StreamandEvents.FileBasedStorageProvider})">
             <summary>
             Creates a provider from a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepStreamConfigFile"/>.
             </summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.FileBasedStorageProvider.FilePartitionLog.Recover">
-            <summary>Initialize fresh (no existing segments).</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.FileBasedStorageProvider.FilePartitionLog.PurgeOldestSegment">
-            <summary>Removes the oldest non-active segment. Returns bytes freed.</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.FileCheckpointStore">
             <summary>
@@ -5613,6 +6162,14 @@
             File-based <see cref="T:TheTechIdea.Beep.StreamandEvents.IIdempotencyStore"/> that persists claims as individual JSON files.
             Layout: <c>{dataDir}/idempotency/{sanitized_key}.json</c>
             Expired claims are lazily evicted during <see cref="M:TheTechIdea.Beep.StreamandEvents.FileIdempotencyStore.TryClaimAsync(System.String,System.TimeSpan,System.Threading.CancellationToken)"/>.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.FileJsonDocumentStore.TryDeserializeDoc``1(System.String,System.Text.Json.JsonSerializerOptions,System.String,Microsoft.Extensions.Logging.ILogger)">
+            <summary>
+            Attempts to deserialize a JSON string into <typeparamref name="T"/>.
+            Returns <c>null</c> and logs a warning (if a logger is supplied) on
+            <see cref="T:System.Text.Json.JsonException"/> — the canonical "skip corrupt document" helper
+            used by all file-based store implementations.
             </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.FileLeaderElection">
@@ -6165,6 +6722,17 @@
             Suitable for unit tests and single-process deployments.
             </summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.RateLimiting.IStreamRateLimiter">
+            <summary>
+            Token-bucket rate limiter for incoming publish and consume requests.
+            Enforces per-client, per-topic limits on message count and byte throughput.
+            <para>
+            Implementations use a sliding-window token-bucket algorithm.
+            Configure limits per client/topic pair via <see cref="M:TheTechIdea.Beep.StreamandEvents.RateLimiting.IStreamRateLimiter.SetConfig(System.String,System.String,TheTechIdea.Beep.StreamandEvents.RateLimiting.RateLimitConfig)"/>,
+            then call <see cref="M:TheTechIdea.Beep.StreamandEvents.RateLimiting.IStreamRateLimiter.TryAcquireAsync(System.String,System.String,System.Int32,System.Int64,System.Threading.CancellationToken)"/> before each publish or consume operation.
+            </para>
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.RateLimiting.IStreamRateLimiter.TryAcquireAsync(System.String,System.String,System.Int32,System.Int64,System.Threading.CancellationToken)">
             <summary>
             Attempts to acquire tokens for <paramref name="messageCount"/> messages and
@@ -6415,6 +6983,17 @@
             (e.g. via <c>_ = orchestrator.StartTimeoutMonitorAsync(stoppingToken)</c>).
             </summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Scheduling.IMessageScheduler">
+            <summary>
+            Schedules streaming events for deferred or time-delayed delivery.
+            <para>
+            Messages can be scheduled at an absolute <see cref="T:System.DateTimeOffset"/> via
+            <see cref="M:TheTechIdea.Beep.StreamandEvents.Scheduling.IMessageScheduler.ScheduleAsync``1(System.String,TheTechIdea.Beep.StreamandEvents.EventEnvelope{``0},System.DateTimeOffset,System.Threading.CancellationToken)"/>, or after a relative <see cref="T:System.TimeSpan"/> via
+            <see cref="M:TheTechIdea.Beep.StreamandEvents.Scheduling.IMessageScheduler.DelayAsync``1(System.String,TheTechIdea.Beep.StreamandEvents.EventEnvelope{``0},System.TimeSpan,System.Threading.CancellationToken)"/>. The background delivery loop is managed via
+            <see cref="M:TheTechIdea.Beep.StreamandEvents.Scheduling.IMessageScheduler.StartAsync(System.Threading.CancellationToken)"/> and <see cref="M:TheTechIdea.Beep.StreamandEvents.Scheduling.IMessageScheduler.StopAsync(System.Threading.CancellationToken)"/>.
+            </para>
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.Scheduling.IMessageScheduler.ScheduleAsync``1(System.String,TheTechIdea.Beep.StreamandEvents.EventEnvelope{``0},System.DateTimeOffset,System.Threading.CancellationToken)">
             <summary>Schedule a message for delivery at an absolute time.</summary>
         </member>
@@ -6472,15 +7051,6 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.Services.AlertHistoryEntry.#ctor(System.String,System.String,System.String,System.Double,System.Double,System.DateTimeOffset,System.String)">
             <summary>History entry for a fired alert.</summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.IAlertNotificationChannel">
-            <summary>Pluggable notification channel.</summary>
-        </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.WebhookAlertChannel">
-            <summary>Webhook notification channel — POSTs JSON to a URL.</summary>
-        </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.DelegateAlertChannel">
-            <summary>Delegate-based notification channel for custom integrations.</summary>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Services.AlertManager">
             <summary>
             Manages alert rules, evaluates them against a <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.MetricsCollector"/>,
@@ -6502,6 +7072,9 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.Services.AlertManager.AddChannel(TheTechIdea.Beep.StreamandEvents.Services.IAlertNotificationChannel)">
             <summary>Register a notification channel.</summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.AlertManager.GetChannels">
+            <summary>Return registered notification channels.</summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.Services.AlertManager.SilenceRule(System.String,System.TimeSpan)">
             <summary>Silence a rule for a duration.</summary>
         </member>
@@ -6520,6 +7093,19 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.Services.AlertManager.RaiseAsync(System.String,System.String,System.String,System.Nullable{System.Double},System.Threading.CancellationToken)">
             <inheritdoc />
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.DelegateAlertChannel">
+            <summary>Delegate-based notification channel for custom alert integrations.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Services.DelegateAlertChannel.Name">
+            <inheritdoc />
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.DelegateAlertChannel.#ctor(System.String,System.Func{TheTechIdea.Beep.StreamandEvents.Services.AlertHistoryEntry,System.Threading.CancellationToken,System.Threading.Tasks.Task})">
+            <param name="name">Display name for the channel.</param>
+            <param name="handler">Async handler invoked when an alert fires.</param>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.DelegateAlertChannel.NotifyAsync(TheTechIdea.Beep.StreamandEvents.Services.AlertHistoryEntry,System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Services.DlqWatchService">
             <summary>
             Polls a DLQ topic for new arrivals and fires a callback for each new envelope.
@@ -6530,6 +7116,172 @@
             Watches <paramref name="dlqTopic"/> for new messages until <paramref name="ct"/> is cancelled.
             <paramref name="onArrival"/> is called once per new envelope in arrival order.
             </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.AlertChannelInfo">
+            <summary>Lightweight description of a registered alert notification channel.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.AlertChannelInfo.#ctor(System.String,System.String)">
+            <summary>Lightweight description of a registered alert notification channel.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.ApplyNodeRuntimeProfileRequest">
+            <summary>Parameters for applying a node runtime profile to a configuration file.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.ApplyNodeRuntimeProfileRequest.#ctor(TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeProfileDefinition,System.String,System.Boolean)">
+            <summary>Parameters for applying a node runtime profile to a configuration file.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.CreateAlertRuleRequest">
+            <summary>Parameters for creating a new alert rule.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.CreateAlertRuleRequest.#ctor(System.String,System.String,System.String,System.Double,System.String,System.String)">
+            <summary>Parameters for creating a new alert rule.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.IAlertAdministrationFacade">
+            <summary>
+            Facade for managing alert rules and notification channels at the operator level.
+            Supports listing and creating alert rules, muting/unmuting a rule, and registering
+            webhook notification channels — all surfaced via <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorActionResult`1"/>.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.INodeRuntimeProfileFacade">
+            <summary>
+            Facade for loading, applying, and mutating the runtime configuration profile of a streaming node.
+            Supports reading the current profile, applying a named preset, setting individual config values,
+            and hot-switching the storage provider — all via <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorActionResult`1"/> wrappers.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.IStorageOperationsFacade">
+            <summary>
+            Facade for storage operations — migrate, backup, and restore stream storage providers.
+            All operations support optional progress reporting and return typed statistics wrapped
+            in <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorActionResult`1"/>.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.ITenantLifecycleFacade">
+            <summary>
+            Facade for tenant lifecycle transitions — register, suspend, activate, and retire.
+            Supports optional progress reporting during multi-step retirement via <see cref="T:System.IProgress`1"/>.
+            All outcomes are wrapped in <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorActionResult`1"/> for consistent error surfacing.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeProfileDefinition">
+            <summary>Immutable definition of a node's runtime configuration profile.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeProfileDefinition.#ctor(System.String,System.String,System.String,System.String,System.String,System.Boolean,System.Collections.Generic.IReadOnlyList{System.String},System.Int32,System.Boolean,System.Int32,System.Boolean)">
+            <summary>Immutable definition of a node's runtime configuration profile.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeProfileSnapshot">
+            <summary>Point-in-time snapshot of a node's effective runtime configuration profile.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeProfileSnapshot.#ctor(System.String,System.String,System.String,System.String,System.String,System.Boolean,System.Collections.Generic.IReadOnlyList{System.String},System.Int32,System.Boolean,System.Nullable{System.Int32},System.Boolean,System.String,System.String,System.Boolean,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>Point-in-time snapshot of a node's effective runtime configuration profile.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeStarterProfiles">
+            <summary>
+            Built-in collection of pre-configured starter profiles for common node deployment topologies.
+            Use <see cref="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeStarterProfiles.List"/> to enumerate all profiles or <see cref="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeStarterProfiles.GetById(System.String)"/> to select one by ID.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeStarterProfileTemplate">
+            <summary>
+            A named starter profile template that bundles recommended
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeProfileDefinition"/> defaults with human-readable explanations.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeStarterProfileTemplate.#ctor(System.String,System.String,System.String,System.String,System.Boolean,TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeProfileDefinition,System.Collections.Generic.IReadOnlyList{TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeStarterSettingExplanation})">
+            <summary>
+            A named starter profile template that bundles recommended
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeProfileDefinition"/> defaults with human-readable explanations.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeStarterSettingExplanation">
+            <summary>Human-readable explanation for a single setting within a starter profile.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.NodeRuntimeStarterSettingExplanation.#ctor(System.String,System.String,System.String)">
+            <summary>Human-readable explanation for a single setting within a starter profile.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorActionResult`1">
+            <summary>
+            Uniform result returned by every operator facade method,
+            carrying success/failure state, an optional typed value, warnings, and validation issues.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorErrorCategory">
+            <summary>Categorises why an operator action failed.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorProgressUpdate">
+            <summary>Interim progress update emitted during a long-running operator action.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorProgressUpdate.#ctor(System.String,System.String,System.String,System.Nullable{System.Int32},System.Nullable{System.Int32},System.Nullable{System.Double},System.String)">
+            <summary>Interim progress update emitted during a long-running operator action.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorValidationIssue">
+            <summary>A single field-level validation failure returned by an operator action.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.OperatorValidationIssue.#ctor(System.String,System.String)">
+            <summary>A single field-level validation failure returned by an operator action.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.RegisterWebhookAlertChannelRequest">
+            <summary>Parameters for registering a new webhook alert notification channel.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.RegisterWebhookAlertChannelRequest.#ctor(System.String,System.String)">
+            <summary>Parameters for registering a new webhook alert notification channel.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.SetNodeRuntimeConfigValueRequest">
+            <summary>Parameters for setting a single key-value entry in a node runtime config file.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.SetNodeRuntimeConfigValueRequest.#ctor(System.String,System.String,System.String)">
+            <summary>Parameters for setting a single key-value entry in a node runtime config file.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.StorageBackupRequest">
+            <summary>Parameters for a storage backup operation.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.StorageBackupRequest.#ctor(TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider,System.String)">
+            <summary>Parameters for a storage backup operation.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.StorageMigrationRequest">
+            <summary>Parameters for a storage migration operation.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.StorageMigrationRequest.#ctor(TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider,TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider,System.Collections.Generic.IReadOnlyList{System.String},System.Int32,System.Boolean,System.String)">
+            <summary>Parameters for a storage migration operation.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.StorageRestoreRequest">
+            <summary>Parameters for a storage restore operation.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.StorageRestoreRequest.#ctor(TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider,System.String,System.Boolean,System.Boolean,System.Collections.Generic.IReadOnlyList{System.String})">
+            <summary>Parameters for a storage restore operation.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.SwitchNodeStorageProviderRequest">
+            <summary>Parameters for switching the active storage provider on a running or stopped node.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.SwitchNodeStorageProviderRequest.#ctor(System.String,System.String,System.Boolean,System.String)">
+            <summary>Parameters for switching the active storage provider on a running or stopped node.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.TenantRegistrationRequest">
+            <summary>Parameters for registering a new tenant.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.TenantRegistrationRequest.#ctor(System.String,System.String,System.String)">
+            <summary>Parameters for registering a new tenant.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.TenantRetirementRequest">
+            <summary>Parameters for retiring a tenant (terminal state — cannot be undone).</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.TenantRetirementRequest.#ctor(System.String)">
+            <summary>Parameters for retiring a tenant (terminal state — cannot be undone).</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.Facades.TenantSuspensionRequest">
+            <summary>Parameters for suspending an active tenant.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.Facades.TenantSuspensionRequest.#ctor(System.String,System.String)">
+            <summary>Parameters for suspending an active tenant.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.IAlertNotificationChannel">
+            <summary>Pluggable notification channel for alert dispatch.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Services.IAlertNotificationChannel.Name">
+            <summary>Display name for the channel.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.IAlertNotificationChannel.NotifyAsync(TheTechIdea.Beep.StreamandEvents.Services.AlertHistoryEntry,System.Threading.CancellationToken)">
+            <summary>Sends the given fired-alert entry to this channel.</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Services.IAlertSink">
             <summary>
@@ -6570,12 +7322,6 @@
             from the object store so the index stays consistent (R3-P4-03 Gap G-3).
             </summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.PartitionLag">
-            <summary>One partition's lag snapshot.</summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.PartitionLag.#ctor(System.String,System.Int32,System.Int64,System.Int64,System.Int64)">
-            <summary>One partition's lag snapshot.</summary>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Services.LagCalculatorService">
             <summary>
             Computes per-partition consumer lag (HWM − committed offset) for a given group.
@@ -6592,6 +7338,11 @@
             Sum of lag across all partitions for this group.
             </summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.MetricsCollector">
+            <summary>
+            Aggregates metrics from all registered sources into a <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.MetricsSnapshot"/>.
+            </summary>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Services.MetricsSnapshot">
             <summary>
             A point-in-time snapshot of key stream engine metrics.
@@ -6602,10 +7353,11 @@
             A point-in-time snapshot of key stream engine metrics.
             </summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.MetricsCollector">
-            <summary>
-            Aggregates metrics from all registered sources into a <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.MetricsSnapshot"/>.
-            </summary>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.PartitionLag">
+            <summary>One partition's lag snapshot.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.PartitionLag.#ctor(System.String,System.Int32,System.Int64,System.Int64,System.Int64)">
+            <summary>One partition's lag snapshot.</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Services.RetentionEnforcementService">
             <summary>
@@ -6701,19 +7453,6 @@
             written by <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.StorageBackupService"/>.
             </summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.TenantRecord">
-            <summary>
-            CLI-side tracking record for a tenant.  Held in <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.TenantLifecycleService"/>
-            so that suspended and retired tenants remain queryable even after the underlying
-            registry entry is removed.
-            </summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Services.TenantRecord.Status">
-            <summary>"Active", "Suspended", or "Retired".</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Services.TenantRecord.Tier">
-            <summary>"Free", "Standard", or "Premium".</summary>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Services.TenantLifecycleService">
             <summary>
             Orchestrates tenant lifecycle operations.
@@ -6738,6 +7477,19 @@
             Executes the 5-step retire workflow and removes the tenant.
             Returns <c>false</c> if tenant not found.
             </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.TenantRecord">
+            <summary>
+            CLI-side tracking record for a tenant.  Held in <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.TenantLifecycleService"/>
+            so that suspended and retired tenants remain queryable even after the underlying
+            registry entry is removed.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Services.TenantRecord.Status">
+            <summary>"Active", "Suspended", or "Retired".</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Services.TenantRecord.Tier">
+            <summary>"Free", "Standard", or "Premium".</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Services.TierMigrationService">
             <summary>
@@ -6824,11 +7576,49 @@
             into the <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.IAlertSink"/> (typically <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.AlertManager"/>).
             </summary>
         </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Services.WebhookAlertChannel">
+            <summary>Webhook notification channel — POSTs a JSON payload to a URL on each alert.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Services.WebhookAlertChannel.Name">
+            <inheritdoc />
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.WebhookAlertChannel.#ctor(System.String,System.Net.Http.HttpClient,System.String)">
+            <param name="webhookUrl">Target URL for the webhook POST.</param>
+            <param name="httpClient">
+            Shared <see cref="T:System.Net.Http.HttpClient"/> injected from DI
+            (e.g. <c>services.AddSingleton&lt;HttpClient&gt;()</c>).
+            The caller owns the lifetime of the client.
+            </param>
+            <param name="name">Optional display name for the channel.</param>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Services.WebhookAlertChannel.NotifyAsync(TheTechIdea.Beep.StreamandEvents.Services.AlertHistoryEntry,System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Storage.BeepObjectStoreBlobAdapter">
             <summary>
             Adapts the richer <see cref="T:TheTechIdea.Beep.StreamandEvents.ObjectStore.IBeepObjectStore"/> API to the provider-oriented
             <see cref="T:TheTechIdea.Beep.StreamandEvents.Storage.IBlobObjectStore"/> contract used by tiered storage.
             </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo">
+            <summary>
+            Metadata about a stored object returned by <see cref="M:TheTechIdea.Beep.StreamandEvents.Storage.IBlobObjectStore.ListAsync(System.String,System.String,System.Threading.CancellationToken)"/>.
+            </summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.Key">
+            <summary>Object key (path within the bucket).</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.SizeBytes">
+            <summary>Size in bytes.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.LastModified">
+            <summary>Last modified timestamp.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.ContentHash">
+            <summary>Content hash (e.g. ETag, MD5) if available.</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.Metadata">
+            <summary>Custom metadata stored alongside the object.</summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Storage.FileSystemObjectStore">
             <summary>
@@ -6872,29 +7662,20 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.Storage.IBlobObjectStore.EnsureBucketAsync(System.String,System.Threading.CancellationToken)">
             <summary>Ensure the bucket/container exists. Creates it if necessary.</summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo">
-            <summary>
-            Metadata about a stored object returned by <see cref="M:TheTechIdea.Beep.StreamandEvents.Storage.IBlobObjectStore.ListAsync(System.String,System.String,System.Threading.CancellationToken)"/>.
-            </summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.Key">
-            <summary>Object key (path within the bucket).</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.SizeBytes">
-            <summary>Size in bytes.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.LastModified">
-            <summary>Last modified timestamp.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.ContentHash">
-            <summary>Content hash (e.g. ETag, MD5) if available.</summary>
-        </member>
-        <member name="P:TheTechIdea.Beep.StreamandEvents.Storage.BlobObjectInfo.Metadata">
-            <summary>Custom metadata stored alongside the object.</summary>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Storage.StorageBackedOffsetStore">
             <summary>
-            Durable <see cref="T:TheTechIdea.Beep.StreamandEvents.IConsumerOffsetStore"/> backed by <see cref="T:TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider"/>.
+            Bridges cluster-level offset persistence to the underlying <see cref="T:TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider"/>.
+            <para>
+            Implements <see cref="T:TheTechIdea.Beep.StreamandEvents.IConsumerOffsetStore"/> by delegating to
+            <see cref="M:TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider.CommitOffsetAsync(System.String,System.String,System.Int32,System.Int64,System.Threading.CancellationToken)"/> and
+            <see cref="M:TheTechIdea.Beep.StreamandEvents.IStreamStorageProvider.GetCommittedOffsetAsync(System.String,System.String,System.Int32,System.Threading.CancellationToken)"/>.
+            This is the canonical storage-backed implementation for cluster group protocol offsets.
+            </para>
+            <para>
+            This class does <b>not</b> implement <c>ICheckpointStore</c> — the two interfaces operate at
+            different abstraction layers with incompatible partition key schemas.
+            See <c>Docs/ConsumerPositionContracts.md</c>.
+            </para>
             </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Storage.TieredReadRouter">
@@ -6904,21 +7685,11 @@
             All writes go to the hot tier. Reads check the tier index first and fall back to the hot tier.
             </summary>
         </member>
-        <member name="T:TheTechIdea.Beep.StreamandEvents.IHotSegmentCatalog">
-            <summary>
-            Optional capability for storage providers that can enumerate real hot-storage segments.
-            Tier migration uses this to avoid relying solely on per-message synthetic segment registration.
-            </summary>
-        </member>
-        <member name="M:TheTechIdea.Beep.StreamandEvents.IHotSegmentCatalog.ListSegmentsAsync(System.String,System.Int32,System.Threading.CancellationToken)">
-            <summary>
-            Lists currently available hot-storage segments for a topic partition.
-            Providers should return only concrete segment boundaries they can migrate safely.
-            </summary>
-        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.HotSegmentDescriptor">
             <summary>
-            Provider-native description of a hot-storage segment.
+            Provider-native description of a hot-storage segment, used by
+            <see cref="T:TheTechIdea.Beep.StreamandEvents.IHotSegmentCatalog"/> to communicate concrete segment boundaries
+            to the tier migration service.
             </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.HotSegmentDescriptor.Topic">
@@ -6941,6 +7712,18 @@
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.HotSegmentDescriptor.CreatedAt">
             <summary>Creation time associated with the segment.</summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.IHotSegmentCatalog">
+            <summary>
+            Optional capability for storage providers that can enumerate real hot-storage segments.
+            Tier migration uses this to avoid relying solely on per-message synthetic segment registration.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.IHotSegmentCatalog.ListSegmentsAsync(System.String,System.Int32,System.Threading.CancellationToken)">
+            <summary>
+            Lists currently available hot-storage segments for a topic partition.
+            Providers should return only concrete segment boundaries they can migrate safely.
+            </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.StorageBackedBrokerAdapter">
             <summary>

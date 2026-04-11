@@ -30,7 +30,7 @@
 
                 <div class="page-header">
                     <h1>Admin Setup &amp; Persistence</h1>
-                    <p class="page-subtitle">First-run setup wizard, SQLite-backed admin persistence, local admin users, JWT/PBKDF2 authentication, refresh-token rotation, account lockout, and audit log pruning.</p>
+                    <p class="page-subtitle">First-run setup wizard, provider-backed admin persistence, local admin users, JWT/PBKDF2 authentication, refresh-token rotation, account lockout, and audit log pruning.</p>
                 </div>
 
                 <section class="section">
@@ -39,7 +39,7 @@
                     <table>
                         <thead><tr><th>Component</th><th>Location</th><th>Purpose</th></tr></thead>
                         <tbody>
-                            <tr><td><code>SqliteAdminDbContext</code></td><td><code>Administration/Db/</code></td><td>ADO.NET SQLite, WAL mode, 6 tables</td></tr>
+                            <tr><td><code>SqliteAdminDbContext</code> / <code>JsonAdminDbContext</code></td><td><code>Administration/Db/</code></td><td>Admin persistence backend selected by <code>AdminPersistence:Provider</code></td></tr>
                             <tr><td><code>AdminSetupService</code></td><td><code>Administration/Services/</code></td><td>Wizard step validation &amp; finalisation</td></tr>
                             <tr><td><code>AdminLoginService</code></td><td><code>Administration/Services/</code></td><td>JWT issuance, refresh rotation, lockout</td></tr>
                             <tr><td><code>AdminPasswordHasher</code></td><td><code>Administration/Services/</code></td><td>PBKDF2-SHA512 via <code>IPasswordHasher&lt;AdminUser&gt;</code></td></tr>
@@ -54,8 +54,17 @@
                 </section>
 
                 <section class="section">
+                    <h2>Persistence Backends</h2>
+                    <p><code>AdminPersistence:Provider</code> selects the backend used by the ApiService admin stores and setup wizard.</p>
+                    <ul>
+                        <li><code>sqlite</code> uses <code>AdminPersistence:SqlitePath</code> and keeps the existing SQLite schema, WAL mode, and foreign-key enforcement.</li>
+                        <li><code>json</code> uses <code>AdminPersistence:JsonPath</code> when set, otherwise it derives a sibling <code>.json</code> file from <code>AdminPersistence:SqlitePath</code>.</li>
+                    </ul>
+                    <p>When <code>sqlite</code> is selected, the database is created at <code>./beep-admin/admin.db</code> (configurable via <code>AdminPersistence:SqlitePath</code>). WAL mode and foreign-key enforcement are set via <code>PRAGMA</code> on every connection.</p>
+                </section>
+
+                <section class="section">
                     <h2>SQLite Schema</h2>
-                    <p>The database is created at <code>./beep-admin/admin.db</code> (configurable via <code>AdminPersistence:SqlitePath</code>). WAL mode and foreign-key enforcement are set via <code>PRAGMA</code> on every connection.</p>
                     <div class="code-example">
                         <pre><code class="language-sql">-- Setup state (singleton row, id = "singleton")
 CREATE TABLE IF NOT EXISTS admin_setup_state (
@@ -238,7 +247,9 @@ AdminAuth.AuthStateChanged += () => InvokeAsync(StateHasChanged);</code></pre>
                         <h4>appsettings.json (ApiService)</h4>
                         <pre><code class="language-json">{
   "AdminPersistence": {
+        "Provider": "sqlite",
     "SqlitePath": "./beep-admin/admin.db",
+        "JsonPath": "./beep-admin/admin.json",
     "AuditLogRetentionDays": 90
   },
   "AdminAuth": {
@@ -250,7 +261,9 @@ AdminAuth.AuthStateChanged += () => InvokeAsync(StateHasChanged);</code></pre>
                         <h4>appsettings.Development.json</h4>
                         <pre><code class="language-json">{
   "AdminPersistence": {
+        "Provider": "sqlite",
     "SqlitePath": "./beep-admin/dev-admin.db",
+        "JsonPath": "./beep-admin/dev-admin.json",
     "AuditLogRetentionDays": 30
   },
   "AdminAuth": {

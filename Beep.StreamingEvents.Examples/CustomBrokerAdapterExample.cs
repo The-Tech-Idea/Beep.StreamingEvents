@@ -36,7 +36,7 @@ namespace Beep.StreamingEvents.Examples
 
         public string BrokerType => $"logging({_inner.BrokerType})";
 
-        public LoggingBrokerAdapter(IBrokerAdapter inner, Action<string> log = null)
+        public LoggingBrokerAdapter(IBrokerAdapter inner, Action<string>? log = null)
         {
             _inner = inner ?? throw new ArgumentNullException(nameof(inner));
             _log = log ?? Console.WriteLine;

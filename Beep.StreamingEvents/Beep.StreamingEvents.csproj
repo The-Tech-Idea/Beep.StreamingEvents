@@ -1,11 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-	  <TargetFrameworks>net9.0;net10.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
     <PackageId>TheTechIdea.Beep.StreamingEvents</PackageId>
     <Authors>The Tech Idea</Authors>
-    <Version>1.0.0</Version>
 	  <LangVersion>latest</LangVersion>
     <Product>TheTechIdea.Beep.StreamingEvents</Product>
     <Description>Streaming and Events Management Library</Description>
@@ -14,21 +13,20 @@
     <RepositoryUrl>https://github.com/The-Tech-Idea/Beep.StreamingEvents</RepositoryUrl>
     <PackageIcon>SimpleODM.png</PackageIcon>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-	  <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
 	  <ProduceReferenceAssembly>True</ProduceReferenceAssembly>
 	  <GenerateDocumentationFile>True</GenerateDocumentationFile>
 	  <DocumentationFile>docs.xml</DocumentationFile>
 	  <IncludeSymbols>False</IncludeSymbols>
   </PropertyGroup>
-	<Target Name="PostBuild" AfterTargets="PostBuildEvent">
+  <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(EnableLocalArtifactCopies)' == 'true'">
 		<Copy SourceFiles="$(TargetDir)$(MSBuildProjectName).dll" DestinationFolder="$(ProjectDir)..\..\outputDLL\$(PackageId)\$(TargetFramework)" SkipUnchangedFiles="false" />
 	</Target>
  
-	<Target Name="CopyPackage" AfterTargets="Pack">
+  <Target Name="CopyPackage" AfterTargets="Pack" Condition="'$(EnableLocalArtifactCopies)' == 'true'">
 		<Copy SourceFiles="$(OutputPath)$(PackageId).$(PackageVersion).nupkg" DestinationFolder="..\..\..\LocalNugetFiles" />
 	</Target>
 	<ItemGroup>
-		<None Include="..\..\InstallationScripts\LogoGFx\128\SimpleODM.png">
+    <None Include="SimpleODM.png">
 			<Pack>True</Pack>
 			<PackagePath>\</PackagePath>
 		</None>
@@ -36,9 +34,9 @@
   <!-- Examples moved to solution-root /Examples/ folder (Sprint 08) -->
   <ItemGroup>
    <PackageReference Include="Grpc.Net.Client" Version="2.76.0" />
-   <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.*" />
-   <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.*" />
-   <PackageReference Include="YamlDotNet" Version="15.*" />
+   <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.17.0" />
+   <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.17.0" />
+   <PackageReference Include="YamlDotNet" Version="15.3.0" />
     <ProjectReference Include="..\..\BeepDM\DataManagementEngineStandard\DataManagementEngine.csproj" />
     <ProjectReference Include="..\..\BeepDM\DataManagementModelsStandard\DataManagementModels.csproj" />
   </ItemGroup>

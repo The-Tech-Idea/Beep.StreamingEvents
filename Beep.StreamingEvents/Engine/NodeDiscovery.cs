@@ -51,6 +51,9 @@ namespace TheTechIdea.Beep.StreamandEvents
     public sealed class DiscoveredNodeInfo
     {
         public string    NodeId            { get; set; } = string.Empty;
+        public string?   ClusterId         { get; set; }
+        public string    MembershipState   { get; set; } = string.Empty;
+        public long      Incarnation       { get; set; }
         public string    Url               { get; set; } = string.Empty;
         public string    Role              { get; set; } = string.Empty;
         public string    Status            { get; set; } = string.Empty;

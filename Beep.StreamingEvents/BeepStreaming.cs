@@ -8,8 +8,18 @@ using TheTechIdea.Beep.StreamandEvents.Storage;
 namespace TheTechIdea.Beep.StreamandEvents
 {
     /// <summary>
-    /// Top-level factory for creating streaming instances.
-    /// The primary entry point — one line to create a single node, one line to create a cluster.
+    /// Convenience factory for creating streaming instances.
+    /// Ideal for samples, integration tests, and quick-start code.
+    /// <para>
+    /// For host applications that need a DI-friendly <see cref="BeepStreamRuntime"/> bundle
+    /// (including typed access to <c>StorageProvider</c>, <c>Services</c>, and <c>BrokerAdapter</c>),
+    /// prefer <see cref="BeepStreamRuntimeFactory.Create(BeepStreamConfigFile, string)"/> directly.
+    /// </para>
+    /// <para>
+    /// <b>In-memory nodes</b> created via <see cref="CreateSingleNode(BeepStreamingOptions)"/> do not
+    /// return a <see cref="BeepStreamRuntime"/>. If you need the full runtime bundle for an in-memory
+    /// node, call <see cref="BeepStreamRuntimeFactory.Create(BeepStreamingOptions)"/> directly.
+    /// </para>
     /// </summary>
     public static class BeepStreaming
     {
@@ -27,24 +37,14 @@ namespace TheTechIdea.Beep.StreamandEvents
         }
 
         /// <summary>
-        /// Create a single-node in-memory streaming instance with options.
-        /// Any dependency left null in <paramref name="options"/> defaults to its InMemory implementation.
+        /// Create a single-node streaming instance with in-memory defaults.
+        /// When <paramref name="options"/> does not supply storage or tiered-storage configuration,
+        /// the node uses the pure <see cref="InMemoryBrokerAdapter"/> path.
+        /// Explicit storage-backed configuration is still honored through the canonical single-node bootstrap path.
         /// </summary>
         public static IBeepStreamNode CreateInMemory(BeepStreamingOptions options)
         {
-            options ??= new BeepStreamingOptions();
-            options.InstanceId ??= $"beep-{Guid.NewGuid():N}"[..12];
-
-            var broker = new InMemoryBrokerAdapter();
-            var coordinator = BuildCoordinator(broker, adminClient: null, options);
-
-            var config = new BeepStreamNodeConfig
-            {
-                NodeId = options.InstanceId,
-                Role = options.Role
-            };
-
-            return new BeepStreamingNode(coordinator, config);
+            return CreateSingleNode(options);
         }
 
         /// <summary>
@@ -59,20 +59,23 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (brokerAdapter == null) throw new ArgumentNullException(nameof(brokerAdapter));
 
             options ??= new BeepStreamingOptions();
-            options.InstanceId ??= $"beep-{Guid.NewGuid():N}"[..12];
+            EnsureInstanceId(options);
+            ValidateCustomBrokerOptions(options);
 
             var coordinator = BuildCoordinator(brokerAdapter, adminClient, options);
-
-            var config = new BeepStreamNodeConfig
-            {
-                NodeId = options.InstanceId,
-                Role = options.Role
-            };
-
-            return new BeepStreamingNode(coordinator, config);
+            return CreateNode(coordinator, options);
         }
 
         // ── Config-file factories ─────────────────────────────────────────────
+
+        /// <summary>
+        /// Returns a fully configured <see cref="BeepStreamRuntime"/> bundle from the given config file.
+        /// Equivalent to calling <see cref="BeepStreamRuntimeFactory.Create(BeepStreamConfigFile, string)"/> directly.
+        /// Prefer this over <see cref="CreateFromConfig"/> when DI-friendly access to the storage
+        /// provider, broker adapter, and all runtime services is required.
+        /// </summary>
+        public static BeepStreamRuntime CreateRuntime(BeepStreamConfigFile config, string instanceId = null)
+            => BeepStreamRuntimeFactory.Create(config, instanceId);
 
         /// <summary>
         /// Create a single-node instance from a .properties configuration file.
@@ -87,11 +90,7 @@ namespace TheTechIdea.Beep.StreamandEvents
 
             // Resolve provider names → concrete instances
             ResolveProviders(options, config);
-
-            if (options.TieredStorage is { Enabled: true } || options.StorageProvider != null)
-                return BeepStreamRuntimeFactory.Create(config).Node;
-
-            return CreateInMemory(options);
+            return CreateSingleNode(options);
         }
 
         /// <summary>
@@ -124,10 +123,9 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (storageProvider == null) throw new ArgumentNullException(nameof(storageProvider));
 
             options ??= new BeepStreamingOptions();
-            options.InstanceId ??= $"beep-{Guid.NewGuid():N}"[..12];
             options.StorageProvider = storageProvider;
 
-            return BeepStreamRuntimeFactory.Create(options).Node;
+            return CreateSingleNode(options);
         }
 
         /// <summary>
@@ -283,6 +281,36 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         // ── Internal helper ───────────────────────────────────────────────────
 
+        private static IBeepStreamNode CreateSingleNode(BeepStreamingOptions options)
+        {
+            options ??= new BeepStreamingOptions();
+            EnsureInstanceId(options);
+
+            if (UsesStorageBackedBootstrap(options))
+                return BeepStreamRuntimeFactory.Create(options).Node;
+
+            var broker = new InMemoryBrokerAdapter();
+            var coordinator = BuildCoordinator(broker, adminClient: null, options);
+            return CreateNode(coordinator, options);
+        }
+
+        private static BeepStreamingNode CreateNode(EventStreamingCoordinator coordinator, BeepStreamingOptions options)
+        {
+            var config = new BeepStreamNodeConfig
+            {
+                NodeId = options.InstanceId,
+                Role = options.Role
+            };
+
+            return new BeepStreamingNode(coordinator, config);
+        }
+
+        private static bool UsesStorageBackedBootstrap(BeepStreamingOptions options)
+            => options.StorageProvider is not null || options.TieredStorage is { Enabled: true };
+
+        private static void EnsureInstanceId(BeepStreamingOptions options)
+            => options.InstanceId ??= $"beep-{Guid.NewGuid():N}"[..12];
+
         private static EventStreamingCoordinator BuildCoordinator(
             IBrokerAdapter broker,
             IBrokerAdminClient adminClient,
@@ -290,25 +318,11 @@ namespace TheTechIdea.Beep.StreamandEvents
             string instanceIdOverride = null)
         {
             var instanceId = instanceIdOverride ?? options?.InstanceId;
-            var serializer = options?.Serializer ?? new JsonEventSerializer();
-            var schemaRegistry = options?.SchemaRegistry ?? new InMemorySchemaRegistry();
-            var idempotencyStore = options?.IdempotencyStore ?? new InMemoryIdempotencyStore();
-            var deadLetterWriter = options?.DeadLetterWriter ?? new InMemoryDeadLetterWriter();
-            var outboxStore = options?.OutboxStore ?? new InMemoryOutboxStore();
-            var leaderElection = options?.LeaderElection
-                                 ?? new InMemoryLeaderElection(new InMemoryDistributedLock());
+            var runtimeServices = BeepStreamRuntimeFactory.CreateRuntimeServices(
+                options ?? new BeepStreamingOptions(),
+                broker);
 
-            return new EventStreamingCoordinator(
-                broker,
-                serializer,
-                schemaRegistry,
-                idempotencyStore,
-                deadLetterWriter,
-                outboxStore,
-                leaderElection,
-                instanceId,
-                options?.PayloadStore,
-                adminClient);
+            return new EventStreamingCoordinator(broker, runtimeServices, instanceId, adminClient);
         }
 
         // ── Provider registration ─────────────────────────────────────────────
@@ -342,18 +356,28 @@ namespace TheTechIdea.Beep.StreamandEvents
             _providerFactories[NormalizeProviderName(providerName)] = factory;
         }
 
+        /// <summary>
+        /// Resets the provider factory registry to built-ins only (<c>file</c> + <c>memory</c>).
+        /// <para>
+        /// Intended exclusively for test setup/teardown to prevent inter-test contamination
+        /// caused by <c>[ModuleInitializer]</c> registrations that persist for the process lifetime.
+        /// Not part of the public API.
+        /// </para>
+        /// </summary>
+        internal static void ResetProviderRegistryForTests()
+        {
+            _providerFactories.Clear();
+            _providerFactories["file"] = new FileProviderFactory();
+        }
+
         /// <summary>Returns the currently registered provider names (plus built-in "memory" and "file").</summary>
         public static IReadOnlyCollection<string> RegisteredProviders
             => new[] { "memory", "file" }.Concat(_providerFactories.Keys)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-        /// <summary>Normalises a provider name: null/empty → "memory", "inmemory" → "memory".</summary>
-        internal static string NormalizeProviderName(string name)
-        {
-            if (string.IsNullOrWhiteSpace(name)) return "memory";
-            name = name.Trim().ToLowerInvariant();
-            return name == "inmemory" ? "memory" : name;
-        }
+        /// <summary>Normalises a provider name: null/empty → "memory", "inmemory" → "memory", "mssql" → "sqlserver".</summary>
+        internal static string NormalizeProviderName(string? name)
+            => BeepStreamConfigFile.NormalizeProviderNameForRegistry(name);
 
         /// <summary>
         /// Validates that <paramref name="providerName"/> is known (built-in, registered, or planned).
@@ -448,6 +472,145 @@ namespace TheTechIdea.Beep.StreamandEvents
                 (f, c) => f.CreateSnapshotStore(c), cfg);
         }
 
+        internal static void ValidateTieredStorageConfiguration(BeepStreamingOptions options)
+        {
+            if (options?.TieredStorage is not { Enabled: true } tier)
+                return;
+
+            var issues = new List<string>();
+            ValidateTierThresholdOrdering(issues, tier);
+            ValidateTierObjectStoreProvider(issues, "tier.object.store.provider", tier.ObjectStoreProviderName, fallbackProvider: "filesystem");
+
+            if (!string.IsNullOrWhiteSpace(tier.ColdProviderName))
+                ValidateTierObjectStoreProvider(
+                    issues,
+                    "tier.cold.provider",
+                    tier.ColdProviderName,
+                    BlobObjectStoreFactory.NormalizeProviderName(tier.ObjectStoreProviderName));
+
+            if (!string.IsNullOrWhiteSpace(tier.ArchiveProviderName))
+                ValidateTierObjectStoreProvider(
+                    issues,
+                    "tier.archive.provider",
+                    tier.ArchiveProviderName,
+                    BlobObjectStoreFactory.NormalizeProviderName(tier.ObjectStoreProviderName));
+
+            if (tier.MaxConcurrentMigrations.HasValue && tier.MaxConcurrentMigrations.Value <= 0)
+                issues.Add("tier.max.concurrent.migrations must be greater than 0 when set.");
+
+            ThrowStartupValidationIssues(issues);
+        }
+
+        internal static void ValidateRuntimeProviderConfiguration(BeepStreamingOptions options, IBrokerAdapter broker)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+            ArgumentNullException.ThrowIfNull(broker);
+
+            var issues = new List<string>();
+
+            ValidateResolvedProvider(issues, "storage.provider", options.StorageProviderName, options.StorageProvider, nameof(BeepStreamingOptions.StorageProvider));
+            ValidateResolvedProvider(issues, "checkpoint.provider", options.CheckpointProviderName, options.CheckpointStore, nameof(BeepStreamingOptions.CheckpointStore));
+            ValidateResolvedProvider(issues, "idempotency.provider", options.IdempotencyProviderName, options.IdempotencyStore, nameof(BeepStreamingOptions.IdempotencyStore));
+            ValidateResolvedProvider(issues, "dlq.provider", options.DeadLetterProviderName, options.DeadLetterWriter, nameof(BeepStreamingOptions.DeadLetterWriter));
+            ValidateResolvedProvider(issues, "outbox.provider", options.OutboxProviderName, options.OutboxStore, nameof(BeepStreamingOptions.OutboxStore));
+            ValidateResolvedProvider(issues, "dlq.reprocessor.provider", options.DlqReprocessorProviderName, options.DlqReprocessor, nameof(BeepStreamingOptions.DlqReprocessor));
+            ValidateResolvedProvider(issues, "leader.election.provider", options.LeaderElectionProviderName, options.LeaderElection, nameof(BeepStreamingOptions.LeaderElection));
+            ValidateResolvedProvider(issues, "event.store.provider", options.EventStoreProviderName, options.EventStore, nameof(BeepStreamingOptions.EventStore));
+            ValidateResolvedProvider(issues, "payload.store.provider", options.PayloadStoreProviderName, options.PayloadStore, nameof(BeepStreamingOptions.PayloadStore));
+            ValidateResolvedProvider(issues, "saga.store.provider", options.SagaStoreProviderName, options.SagaStateStore, nameof(BeepStreamingOptions.SagaStateStore));
+            ValidateResolvedProvider(issues, "offset.seeker.provider", options.OffsetSeekerProviderName, options.OffsetSeeker, nameof(BeepStreamingOptions.OffsetSeeker));
+            ValidateResolvedProvider(issues, "schema.registry.provider", options.SchemaRegistryProviderName, options.SchemaRegistryStore, nameof(BeepStreamingOptions.SchemaRegistryStore));
+            ValidateResolvedProvider(issues, "lock.provider", options.DistributedLockProviderName, options.DistributedLock, nameof(BeepStreamingOptions.DistributedLock));
+            ValidateResolvedProvider(issues, "tenant.registry.provider", options.TenantRegistryProviderName, options.TenantStreamRegistry, nameof(BeepStreamingOptions.TenantStreamRegistry));
+            ValidateResolvedProvider(issues, "snapshot.store.provider", options.SnapshotStoreProviderName, options.SnapshotStore, nameof(BeepStreamingOptions.SnapshotStore));
+
+            var lagProviderName = NormalizeProviderName(options.ConsumerLagMonitorProviderName);
+            if (!string.IsNullOrWhiteSpace(options.ConsumerLagMonitorProviderName))
+            {
+                if (lagProviderName == "memory")
+                {
+                    if (options.ConsumerLagMonitor is null && broker is not InMemoryBrokerAdapter)
+                    {
+                        issues.Add(
+                            "lag.monitor.provider=memory requires the active broker to be InMemory. " +
+                            "Supply an explicit ConsumerLagMonitor instance or remove the lag.monitor.provider setting for storage-backed startup paths.");
+                    }
+                }
+                else if (options.ConsumerLagMonitor is null)
+                {
+                    issues.Add(
+                        $"Configured provider '{options.ConsumerLagMonitorProviderName}' for lag.monitor.provider did not produce an active {nameof(IConsumerLagMonitor)} instance. " +
+                        "The selected provider may not support lag monitoring, or the options were not resolved through BeepStreaming.ResolveProviders(options, config).");
+                }
+            }
+
+            ThrowStartupValidationIssues(issues);
+        }
+
+        private static void ValidateResolvedProvider<T>(
+            List<string> issues,
+            string configKey,
+            string rawProviderName,
+            T instance,
+            string optionPropertyName) where T : class
+        {
+            if (string.IsNullOrWhiteSpace(rawProviderName))
+                return;
+
+            var providerName = NormalizeProviderName(rawProviderName);
+            if (providerName == "memory" || instance is not null)
+                return;
+
+            issues.Add(
+                $"Configured provider '{rawProviderName}' for {configKey} did not produce an active {optionPropertyName} instance. " +
+                "The selected provider may not support this concern, or the options were not resolved through BeepStreaming.ResolveProviders(options, config).");
+        }
+
+        private static void ValidateTierThresholdOrdering(List<string> issues, TieredStorageOptions tier)
+        {
+            if (tier.WarmAgeThresholdMs.HasValue && tier.ColdAgeThresholdMs.HasValue && tier.WarmAgeThresholdMs.Value >= tier.ColdAgeThresholdMs.Value)
+                issues.Add($"tier.warm.age.ms ({tier.WarmAgeThresholdMs}) must be less than tier.cold.age.ms ({tier.ColdAgeThresholdMs}).");
+
+            if (tier.ColdAgeThresholdMs.HasValue && tier.ArchiveAgeThresholdMs.HasValue && tier.ColdAgeThresholdMs.Value >= tier.ArchiveAgeThresholdMs.Value)
+                issues.Add($"tier.cold.age.ms ({tier.ColdAgeThresholdMs}) must be less than tier.archive.age.ms ({tier.ArchiveAgeThresholdMs}).");
+        }
+
+        private static void ValidateTierObjectStoreProvider(List<string> issues, string configKey, string rawProviderName, string fallbackProvider)
+        {
+            var providerName = BlobObjectStoreFactory.NormalizeProviderName(rawProviderName, fallbackProvider);
+            if (providerName is "filesystem" or "beep" or "objectstore" or "beepobjectstore")
+                return;
+
+            issues.Add(
+                $"Unsupported {configKey} '{rawProviderName}'. Supported shared-bootstrap tier object store providers: filesystem, beep, objectstore.");
+        }
+
+        private static void ValidateCustomBrokerOptions(BeepStreamingOptions options)
+        {
+            if (options is null)
+                return;
+
+            if (options.StorageProvider is null
+                && string.IsNullOrWhiteSpace(options.StorageProviderName)
+                && options.TieredStorage is not { Enabled: true })
+            {
+                return;
+            }
+
+            throw new InvalidOperationException(
+                "CreateCustom uses the supplied broker adapter directly and cannot also apply storage.provider, storageProvider, or tiered-storage bootstrap options. " +
+                "Use CreateWithStorage, CreateFromConfig, or BeepStreamRuntimeFactory.Create instead.");
+        }
+
+        private static void ThrowStartupValidationIssues(List<string> issues)
+        {
+            if (issues.Count == 0)
+                return;
+
+            throw new InvalidOperationException(
+                "Invalid streaming startup configuration:" + Environment.NewLine + string.Join(Environment.NewLine, issues.Select(issue => $"- {issue}")));
+        }
+
         /// <summary>
         /// Resolves a single concern via its registered factory.
         /// Skips if already set, if name is "memory", or if factory returns null.
@@ -491,7 +654,8 @@ namespace TheTechIdea.Beep.StreamandEvents
         /// </param>
         public static INodeAdminManager CreateAdminManager(
             string? configDirectory = null,
-            INodeRepository? repository = null)
+            INodeRepository? repository = null,
+            System.Net.Http.HttpClient? httpClient = null)
         {
             var repoOptions = new NodeRepositoryOptions
             {
@@ -500,7 +664,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             };
             var repo = repository ?? new JsonFileNodeRepository(
                 Microsoft.Extensions.Options.Options.Create(repoOptions));
-            return new NodeAdminManager(repo);
+            var http = httpClient ?? new System.Net.Http.HttpClient();
+            return new NodeAdminManager(repo, http);
         }
 
         /// <summary>Returns the effective provider map for startup diagnostics and logging.</summary>

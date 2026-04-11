@@ -23,7 +23,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Connectors.BuiltIn;
 [Connector("HttpWebhookSink", "Sink", Description = "POST messages to webhook URLs")]
 public sealed class HttpWebhookSinkConnector : ISinkConnector
 {
-    private HttpClient _httpClient;
+    private readonly HttpClient _httpClient;
     private ConnectorConfig _config;
     private string _url;
     private string _method;
@@ -33,6 +33,15 @@ public sealed class HttpWebhookSinkConnector : ISinkConnector
     public string Name { get; private set; } = string.Empty;
     public string Type => "HttpWebhookSink";
     public ConnectorStatus Status { get; private set; }
+
+    /// <param name="httpClient">
+    /// Shared <see cref="HttpClient"/> injected from DI.
+    /// The caller owns the client's lifetime.
+    /// </param>
+    public HttpWebhookSinkConnector(HttpClient httpClient)
+    {
+        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+    }
 
     public Task InitializeAsync(ConnectorConfig config, CancellationToken ct = default)
     {
@@ -44,9 +53,6 @@ public sealed class HttpWebhookSinkConnector : ISinkConnector
         _contentType = config.GetString("http.content.type", "application/json");
         _individualMode = config.GetString("batch.mode", "array")
             .Equals("individual", StringComparison.OrdinalIgnoreCase);
-
-        var timeoutMs = config.GetInt("http.timeout.ms", 30_000);
-        _httpClient = new HttpClient { Timeout = TimeSpan.FromMilliseconds(timeoutMs) };
 
         // Parse custom headers
         var headersStr = config.GetString("http.headers");

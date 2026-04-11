@@ -20,7 +20,7 @@ internal sealed class GeoPolicyStatusCommand : AsyncCommand<GeoPolicyStatusComma
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings)
     {
         var admin = PlatformHost.Services.GetRequiredService<IStreamingAdminService>();
-        var result = await admin.GetReplicationPolicyStatusAsync(settings.PolicyName).ConfigureAwait(false);
+        var result = await admin.GetReplicationStatusAsync(settings.PolicyName).ConfigureAwait(false);
 
         if (!result.IsSuccess)
         {

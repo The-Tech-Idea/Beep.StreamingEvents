@@ -13,7 +13,7 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// node join/failure/removal, partition assignment, replication, consumer
     /// groups, and graceful shutdown.
     /// </summary>
-    public sealed class BeepStreamingCluster : IBeepStreamCluster, IAsyncDisposable
+    public sealed partial class BeepStreamingCluster : IBeepStreamCluster, IAsyncDisposable
     {
         // ── State ─────────────────────────────────────────────────────────────
 
@@ -190,8 +190,16 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             if (!_nodes.TryGetValue(nodeId, out var deadNode)) return;
 
-            // 1. Mark as Dead in metadata
-            _metadata.UpdateNodeStatus(nodeId, NodeStatus.Dead);
+            await StopNodeHeartbeatAsync(nodeId).ConfigureAwait(false);
+
+            // 1. Mark controller-owned membership as faulted. Runtime projection remains separate.
+            if (_controller is null)
+            {
+                _metadata.UpdateNodeMembershipState(nodeId, NodeMembershipState.Faulted);
+                _metadata.UpdateNodeRuntimeStatus(nodeId, NodeStatus.Dead);
+            }
+
+            deadNode.MembershipState = NodeMembershipState.Faulted;
 
             // 2-3. Reassign partitions from dead node
             if (_controller != null)
@@ -204,7 +212,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 var currentAssignments = _metadata.GetNodeAssignments(nodeId);
                 if (currentAssignments.Count > 0)
                 {
-                    var remainingBrokers = _metadata.GetBrokerNodes()
+                    var remainingBrokers = _metadata.GetAvailableBrokerNodes()
                         .Where(n => n.NodeId != nodeId)
                         .ToList();
 
@@ -253,22 +261,11 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (!_nodes.TryGetValue(nodeId, out var node))
                 throw new InvalidOperationException($"Node '{nodeId}' not found in cluster.");
 
-            // 1. Mark as draining
-            _metadata.UpdateNodeStatus(nodeId, NodeStatus.Stopped);
+            await DrainAndStopNodeAsync(node, permanentLeave: true, cancellationToken).ConfigureAwait(false);
 
-            // 2-3. Stop replication and deregister
-            StopReplicationForNode(nodeId);
-            StopGroupCoordinatorOnNode(nodeId);
-
-            // 4. Stop the node
-            await node.StopAsync(cancellationToken).ConfigureAwait(false);
-
-            // 5. Deregister from metadata and controller
-            _metadata.DeregisterNode(nodeId);
-            _metadata.RemoveNodeFromAssignments(nodeId);
-            _metadata.ReassignGroupsFromNode(nodeId);
-
+            node.StatusChanged -= OnNodeStatusChanged;
             _nodes.TryRemove(nodeId, out _);
+            await node.DisposeAsync().ConfigureAwait(false);
 
             // 6. Rebalance remaining
             if (_nodes.Count > 0)
@@ -306,7 +303,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             {
                 // Manual rebalance without controller
                 var topics = _metadata.GetAllTopics();
-                var brokerNodes = _metadata.GetBrokerNodes();
+                var brokerNodes = _metadata.GetAvailableBrokerNodes();
 
                 if (topics.Count > 0 && brokerNodes.Count > 0)
                 {
@@ -425,11 +422,10 @@ namespace TheTechIdea.Beep.StreamandEvents
             }
             _replicationManagers.Clear();
 
+            await StopAllNodeHeartbeatsAsync().ConfigureAwait(false);
+
             // 5. Stop all node coordinators
-            foreach (var node in _nodes.Values)
-            {
-                await node.StopAsync(cancellationToken).ConfigureAwait(false);
-            }
+            await StopNodesForClusterShutdownAsync(cancellationToken).ConfigureAwait(false);
 
             // 6. Stop controller
             if (_controller != null) await _controller.DisposeAsync().ConfigureAwait(false);
@@ -458,36 +454,46 @@ namespace TheTechIdea.Beep.StreamandEvents
         private async Task<BeepStreamingNode> AddNodeInternalAsync(
             BeepStreamNodeConfig config, bool isStartup, CancellationToken cancellationToken)
         {
+            config ??= new BeepStreamNodeConfig();
+
             var coordinator = _coordinatorFactory(config);
             var node = new BeepStreamingNode(coordinator, config);
+            node.ClusterId = ClusterId;
             await node.StartAsync(cancellationToken).ConfigureAwait(false);
 
             node.StatusChanged += OnNodeStatusChanged;
             _nodes[node.NodeId] = node;
 
-            // Register in metadata
-            _metadata.RegisterNode(new NodeRegistration
+            var registration = new NodeRegistration
             {
                 NodeId = node.NodeId,
+                ClusterId = ClusterId,
                 Role = node.Role,
-                Status = NodeStatus.Running,
+                RuntimeStatus = NodeStatus.Running,
+                MembershipState = NodeMembershipState.Joining,
                 RegisteredAt = DateTime.UtcNow,
                 LastHeartbeat = DateTime.UtcNow
-            });
+            };
 
-            // Register with controller if active
-            if (_controller != null && !isStartup)
+            if (_controller != null)
             {
-                await _controller.RegisterNodeAsync(
-                    new NodeRegistration
-                    {
-                        NodeId = node.NodeId,
-                        Role = node.Role,
-                        Status = NodeStatus.Running,
-                        RegisteredAt = DateTime.UtcNow,
-                        LastHeartbeat = DateTime.UtcNow
-                    }, cancellationToken).ConfigureAwait(false);
+                await _controller.RegisterNodeAsync(registration, cancellationToken).ConfigureAwait(false);
             }
+            else
+            {
+                _metadata.RegisterNode(registration);
+                _metadata.UpdateNodeMembershipState(
+                    registration.NodeId,
+                    NodeMembershipState.Active,
+                    registration.Incarnation);
+                _metadata.UpdateNodeHeartbeat(
+                    registration.NodeId,
+                    registration.Incarnation,
+                    DateTime.UtcNow);
+            }
+
+            node.ApplyMembership(registration);
+            await StartNodeHeartbeatAsync(node).ConfigureAwait(false);
 
             return node;
         }

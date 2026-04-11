@@ -1,7 +1,10 @@
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Microsoft.Extensions.DependencyInjection;
 using System.ComponentModel;
 using TheTechIdea.Beep.StreamandEvents.Config;
+using TheTechIdea.Beep.StreamandEvents.Console.Rendering;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 using TheTechIdea.Beep.StreamandEvents.Console.Wizard;
 
 namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Init;
@@ -12,8 +15,8 @@ namespace TheTechIdea.Beep.StreamandEvents.Console.Commands.Init;
 ///
 /// Usage modes:
 ///   beep-stream init                          — fully interactive
-///   beep-stream init --preset dev             — dev defaults, skips most prompts
-///   beep-stream init --preset prod            — prod defaults (asks credentials)
+///   beep-stream init --preset dev             — legacy dev defaults
+///   beep-stream init --preset local-quickstart — guided single-node defaults
 ///   beep-stream init --from topology.yaml     — read all values from a topology file
 ///   beep-stream init --dry-run                — preview files without writing
 /// </summary>
@@ -22,7 +25,7 @@ internal sealed class InitCommand : AsyncCommand<InitCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
-        [Description("Start from a named preset: 'dev' or 'prod'")]
+        [Description("Start from a named preset such as 'local-quickstart', 'durable-local', 'small-team-cluster', 'existing-remote-cluster', 'dev', or 'prod'")]
         [CommandOption("--preset")]
         public string? Preset { get; init; }
 
@@ -112,11 +115,29 @@ internal sealed class InitCommand : AsyncCommand<InitCommand.Settings>
         if (settings.DryRun)
             state.DryRun = true;
 
+        if (settings.Docker)
+            state.GenerateDockerCompose = true;
+
         // ── 4. Write config ───────────────────────────────────────────────────
         AnsiConsole.WriteLine();
         try
         {
-            await NodeConfigWriter.WriteAsync(state, msg => AnsiConsole.MarkupLine(msg), ct);
+            var facade = PlatformHost.Services.GetRequiredService<INodeRuntimeProfileFacade>();
+            var result = await facade.ApplyProfileAsync(
+                new ApplyNodeRuntimeProfileRequest(
+                    NodeConfigWriter.ToProfileDefinition(state),
+                    state.ConfigOutputPath,
+                    state.DryRun),
+                ct).ConfigureAwait(false);
+
+            if (!result.IsSuccess)
+            {
+                OperatorActionRenderer.RenderFailure(result, "Failed to write node config.");
+                return 1;
+            }
+
+            OperatorActionRenderer.RenderWarnings(result);
+            AnsiConsole.MarkupLine($"[green]✓[/] {Markup.Escape(result.Summary)}");
         }
         catch (Exception ex)
         {
@@ -170,6 +191,7 @@ internal sealed class InitCommand : AsyncCommand<InitCommand.Settings>
     {
         var steps = new List<string>
         {
+            $"[bold]Config.[/] Saved to: [grey]{Markup.Escape(Path.GetFullPath(state.ConfigOutputPath))}[/]",
             $"[bold]1.[/] Start the node:  [green]beep-stream node start[/]",
             $"[bold]2.[/] Check status:    [green]beep-stream node status[/]",
         };

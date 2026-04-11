@@ -52,8 +52,7 @@ public sealed class FileMigrationStore : IMigrationStore
         if (!System.IO.File.Exists(path))
             return null;
 
-        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
-        return await JsonSerializer.DeserializeAsync<MigrationProgressDto>(stream, s_json, ct).ConfigureAwait(false);
+        return await FileJsonDocumentStore.ReadAsync<MigrationProgressDto>(path, s_json, ct).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -83,12 +82,7 @@ public sealed class FileMigrationStore : IMigrationStore
     private async Task WriteAsync(MigrationProgressDto entry, CancellationToken ct)
     {
         var path = FilePath(entry.MigrationId);
-        var tmp  = path + ".tmp";
-
-        await using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
-            await JsonSerializer.SerializeAsync(stream, entry, s_json, ct).ConfigureAwait(false);
-
-        System.IO.File.Move(tmp, path, overwrite: true);
+        await FileJsonDocumentStore.WriteAtomicAsync(path, entry, s_json, ct).ConfigureAwait(false);
     }
 
     private static string Sanitize(string id)

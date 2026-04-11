@@ -1,6 +1,7 @@
 using Beep.StreamingEvents.Web.ApiService.Administration.Db;
 using Beep.StreamingEvents.Web.ApiService.Administration.Models;
 using Beep.StreamingEvents.Web.ApiService.Administration.Stores;
+using Microsoft.Extensions.Options;
 
 namespace Beep.StreamingEvents.Web.ApiService.Administration.Services;
 
@@ -47,19 +48,22 @@ public sealed class AdminSetupService : IAdminSetupService
 {
     private readonly IAdminSetupStore   _setup;
     private readonly IAdminDbContext    _db;
+    private readonly AdminPersistenceOptions _persistenceOptions;
     private readonly AdminPasswordHasher _hasher;
     private readonly ILogger<AdminSetupService> _log;
 
     public AdminSetupService(
         IAdminSetupStore setup,
         IAdminDbContext db,
+        IOptions<AdminPersistenceOptions> persistenceOptions,
         AdminPasswordHasher hasher,
         ILogger<AdminSetupService> log)
     {
-        _setup  = setup;
-        _db     = db;
+        _setup = setup;
+        _db = db;
+        _persistenceOptions = persistenceOptions.Value ?? new AdminPersistenceOptions();
         _hasher = hasher;
-        _log    = log;
+        _log = log;
     }
 
     public async Task<bool> IsSetupCompleteAsync(CancellationToken ct = default)
@@ -71,7 +75,11 @@ public sealed class AdminSetupService : IAdminSetupService
     public async Task<WizardStep4Summary> GetSummaryAsync(CancellationToken ct = default)
     {
         var s = await _setup.GetStateAsync(ct);
-        return new WizardStep4Summary(s.IsComplete, s.DbProvider, s.DbPath, s.AuthMode, "");
+        var provider = AdminPersistenceOptions.NormalizeProvider(s.DbProvider);
+        var path = string.IsNullOrWhiteSpace(s.DbPath)
+            ? _persistenceOptions.GetDefaultPath(provider)
+            : s.DbPath;
+        return new WizardStep4Summary(s.IsComplete, provider, path, s.AuthMode, "");
     }
 
     // ── Step 1 — persistence provider ─────────────────────────────────────────
@@ -85,12 +93,13 @@ public sealed class AdminSetupService : IAdminSetupService
         if (errs.Count > 0) return [.. errs];
 
         var state = await _setup.GetStateAsync(ct);
-        state.DbProvider = dto.DbProvider;
-        if (!string.IsNullOrWhiteSpace(dto.DbPath))
-            state.DbPath = dto.DbPath;
+        state.DbProvider = AdminPersistenceOptions.NormalizeProvider(dto.DbProvider);
+        state.DbPath = !string.IsNullOrWhiteSpace(dto.DbPath)
+            ? dto.DbPath
+            : _persistenceOptions.GetDefaultPath(state.DbProvider);
 
         await _setup.SaveStateAsync(state, ct);
-        _log.LogInformation("Setup step 1: provider={Provider}", dto.DbProvider);
+        _log.LogInformation("Setup step 1: provider={Provider}", state.DbProvider);
         return [];
     }
 

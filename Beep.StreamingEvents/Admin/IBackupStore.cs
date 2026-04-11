@@ -5,6 +5,11 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin;
 
+/// <summary>
+/// Persistence contract for storage backup metadata.
+/// Tracks <see cref="BackupInfoDto"/> entries representing backup artefacts,
+/// supporting list, create, read, delete, and status update operations.
+/// </summary>
 public interface IBackupStore
 {
     Task<IReadOnlyList<BackupInfoDto>> ListAsync(CancellationToken ct = default);

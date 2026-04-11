@@ -1,10 +1,9 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -17,17 +16,20 @@ namespace TheTechIdea.Beep.StreamandEvents
     {
         private readonly string _dir;
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
+        private readonly ILogger<FileIdempotencyStore>? _logger;
 
-        public FileIdempotencyStore(BeepStreamConfigFile config)
+        public FileIdempotencyStore(BeepStreamConfigFile config, ILogger<FileIdempotencyStore>? logger = null)
         {
             var root = config?.GetString("storage.file.data.dir", "./data") ?? "./data";
             _dir = Path.Combine(root, "idempotency");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
-        public FileIdempotencyStore(string dataDir)
+        public FileIdempotencyStore(string dataDir, ILogger<FileIdempotencyStore>? logger = null)
         {
             _dir = Path.Combine(dataDir ?? throw new ArgumentNullException(nameof(dataDir)), "idempotency");
+            _logger = logger;
             Directory.CreateDirectory(_dir);
         }
 
@@ -38,13 +40,9 @@ namespace TheTechIdea.Beep.StreamandEvents
 
             if (File.Exists(path))
             {
-                try
-                {
-                    var existing = JsonSerializer.Deserialize<ClaimDoc>(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false), s_json);
-                    if (existing is not null && existing.ExpiresAt > now)
-                        return false; // Valid claim exists
-                }
-                catch { /* corrupt — overwrite */ }
+                var existing = await TryReadClaimAsync(path, cancellationToken, "try claim").ConfigureAwait(false);
+                if (existing is not null && existing.ExpiresAt > now)
+                    return false; // Valid claim exists
             }
 
             var doc = new ClaimDoc
@@ -54,12 +52,13 @@ namespace TheTechIdea.Beep.StreamandEvents
                 ExpiresAt = now + window,
                 Status = "Claimed"
             };
-            await AtomicWriteAsync(path, doc, cancellationToken).ConfigureAwait(false);
+            await FileJsonDocumentStore.WriteAtomicAsync(path, doc, s_json, cancellationToken).ConfigureAwait(false);
             return true;
         }
 
         public Task ReleaseAsync(string key, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var path = FilePath(key);
             if (File.Exists(path)) File.Delete(path);
             return Task.CompletedTask;
@@ -70,12 +69,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             var path = FilePath(key);
             if (!File.Exists(path)) return false;
 
-            try
-            {
-                var doc = JsonSerializer.Deserialize<ClaimDoc>(await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false), s_json);
-                return doc is not null && doc.ExpiresAt > DateTime.UtcNow;
-            }
-            catch { return false; }
+            var doc = await TryReadClaimAsync(path, cancellationToken, "is seen").ConfigureAwait(false);
+            return doc is not null && doc.ExpiresAt > DateTime.UtcNow;
         }
 
         // ── Helpers ───────────────────────────────────────────────────────────
@@ -83,12 +78,24 @@ namespace TheTechIdea.Beep.StreamandEvents
         private string FilePath(string key) =>
             Path.Combine(_dir, $"{CrossPlatformPath.SanitizeName(key)}.json");
 
-        private static async Task AtomicWriteAsync<T>(string path, T value, CancellationToken ct)
+        private async Task<ClaimDoc?> TryReadClaimAsync(string path, CancellationToken cancellationToken, string operation)
         {
-            var tmp = path + ".tmp";
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(value, s_json);
-            await File.WriteAllBytesAsync(tmp, bytes, ct).ConfigureAwait(false);
-            File.Move(tmp, path, overwrite: true);
+            try
+            {
+                return await FileJsonDocumentStore.ReadAsync<ClaimDoc>(path, s_json, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex,
+                    "Idempotency store {Operation} skipped corrupt claim at {ClaimPath}",
+                    operation,
+                    path);
+                return null;
+            }
         }
 
         private sealed class ClaimDoc

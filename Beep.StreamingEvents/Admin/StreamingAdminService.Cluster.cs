@@ -24,8 +24,11 @@ public sealed partial class StreamingAdminService
             };
             return OperationResult<ClusterSummaryDto>.Ok(dto);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex,
+                "Broker admin client unavailable; returning in-memory cluster summary");
+
             var dto = new ClusterSummaryDto
             {
                 ClusterId    = "in-memory",
@@ -67,6 +70,7 @@ public sealed partial class StreamingAdminService
                 .Select(b => new NodeSummaryDto
                 {
                     NodeId    = b.BrokerId.ToString(),
+                    ClusterId = info.ClusterId,
                     Role      = b.BrokerId == info.ControllerId ? "ControllerBroker" : "Broker",
                     Status    = "Running",
                     Host      = b.Host ?? "localhost",
@@ -82,8 +86,11 @@ public sealed partial class StreamingAdminService
                 .ToList();
             return OperationResult<IReadOnlyList<NodeSummaryDto>>.Ok(nodes);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex,
+                "Broker admin client unavailable; returning an empty node list");
+
             // No broker connected and no registry — return empty, not an error.
             return OperationResult<IReadOnlyList<NodeSummaryDto>>.Ok(Array.Empty<NodeSummaryDto>());
         }

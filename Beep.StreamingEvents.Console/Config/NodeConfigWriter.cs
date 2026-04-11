@@ -1,13 +1,11 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using TheTechIdea.Beep.StreamandEvents;
+using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
 namespace TheTechIdea.Beep.StreamandEvents.Config;
 
@@ -18,13 +16,10 @@ namespace TheTechIdea.Beep.StreamandEvents.Config;
 /// </summary>
 public static class NodeConfigWriter
 {
-    private static readonly JsonSerializerOptions _json = new()
-    {
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     // ── Public entry points ───────────────────────────────────────────────────
+
+    public static BeepStreamConfigFile BuildConfigFile(WizardState state)
+        => NodeRuntimeProfileConfigMapper.BuildConfig(ToProfileDefinition(state));
 
     /// <summary>
     /// Builds the JSON document from <paramref name="state"/> and, unless
@@ -38,8 +33,8 @@ public static class NodeConfigWriter
         Action<string>? output = null,
         CancellationToken ct   = default)
     {
-        var doc  = Build(state);
-        var json = JsonSerializer.Serialize(doc, _json);
+        var config = BuildConfigFile(state);
+        var json = config.ToJson();
 
         if (state.DryRun)
         {
@@ -48,21 +43,7 @@ public static class NodeConfigWriter
         }
 
         var outputPath = Path.GetFullPath(state.ConfigOutputPath);
-        var dir = Path.GetDirectoryName(outputPath);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-
-        await File.WriteAllTextAsync(outputPath, json, Encoding.UTF8, ct).ConfigureAwait(false);
-
-        // Restrict permissions on Unix so the config (which may contain credentials) is user-only
-        if (!OperatingSystem.IsWindows())
-        {
-            try
-            {
-                File.SetUnixFileMode(outputPath,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
-            catch { /* best-effort — some file systems don't support this */ }
-        }
+        await config.SaveJsonAsync(outputPath, ct).ConfigureAwait(false);
 
         output?.Invoke($"Written: {outputPath}");
         return json;
@@ -87,43 +68,19 @@ public static class NodeConfigWriter
         return sb.ToString().TrimEnd();
     }
 
-    // ── Document builder ──────────────────────────────────────────────────────
-
-    private static Dictionary<string, object?> Build(WizardState state)
-    {
-        var storageSection = new Dictionary<string, object?>
-        {
-            [state.StorageProvider] = new Dictionary<string, object?>
-            {
-                ["connectionString"] = state.StorageConnectionString
-            }
-        };
-
-        var clusterSection = new Dictionary<string, object?>
-        {
-            ["enabled"]           = state.ClusterEnabled,
-            ["seeds"]             = state.ClusterSeeds,
-            ["replicationFactor"] = state.ReplicationFactor
-        };
-
-        var httpSection = new Dictionary<string, object?>
-        {
-            ["enabled"] = state.HttpEnabled,
-            ["port"]    = state.HttpPort,
-            ["health"]  = state.HealthEnabled
-        };
-
-        return new Dictionary<string, object?>
-        {
-            ["nodeId"]          = state.NodeId,
-            ["displayName"]     = state.DisplayName,
-            ["role"]            = state.Role,
-            ["storageProvider"] = state.StorageProvider,
-            ["storage"]         = storageSection,
-            ["cluster"]         = clusterSection,
-            ["http"]            = httpSection
-        };
-    }
+    public static NodeRuntimeProfileDefinition ToProfileDefinition(WizardState state)
+        => new(
+            NodeId: state.NodeId,
+            DisplayName: state.DisplayName,
+            Role: state.Role,
+            StorageProvider: state.StorageProvider,
+            StorageConnectionOrDataDir: state.StorageConnectionString,
+            ClusterEnabled: state.ClusterEnabled,
+            ClusterSeeds: state.ClusterSeeds,
+            ReplicationFactor: state.ReplicationFactor,
+            HttpEnabled: state.HttpEnabled,
+            HttpPort: state.HttpPort,
+            HealthEnabled: state.HealthEnabled);
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 

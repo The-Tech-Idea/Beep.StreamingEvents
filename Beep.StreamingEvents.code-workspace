@@ -1,0 +1,30 @@
+{
+	"folders": [
+		{
+			"path": "."
+		},
+		{
+			"path": "../BeepDM"
+		}
+	],
+	"settings": {
+		"files.exclude": {
+			"**/.artifacts": true,
+			"**/.verify": true,
+			"**/.vs": true,
+			"build_p*.txt": true,
+			"test-results": true
+		},
+		"search.exclude": {
+			"**/.artifacts/**": true,
+			"**/.verify/**": true,
+			"**/.vs/**": true,
+			"**/bin/**": true,
+			"**/obj/**": true,
+			"**/docs.xml": true,
+			"**/*.trx": true,
+			"build_p*.txt": true,
+			"test-results/**": true
+		}
+	}
+}

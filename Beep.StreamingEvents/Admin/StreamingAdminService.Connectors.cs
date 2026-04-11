@@ -72,6 +72,12 @@ public sealed partial class StreamingAdminService
                 ErrorMessage     = state.ErrorMessage,
                 StartedAt        = state.StartedAt,
                 LastActivity     = state.LastActivity,
+                IsDegraded       = state.IsDegraded,
+                LastDiagnosticCode = state.LastDiagnosticCode,
+                LastDiagnosticMessage = state.LastDiagnosticMessage,
+                LastDiagnosticAt = state.LastDiagnosticAt,
+                OffsetResumeFallbackCount = state.OffsetResumeFallbackCount,
+                LastAssignedPartition = state.LastAssignedPartition,
             };
 
             return OperationResult<ConnectorDetailDto>.Ok(dto);
@@ -250,6 +256,12 @@ public sealed partial class StreamingAdminService
                 ConsecutiveErrors = e.ConsecutiveErrors,
                 LastActivity      = e.LastActivity,
                 ErrorMessage      = e.ErrorMessage,
+                IsDegraded        = e.IsDegraded,
+                LastDiagnosticCode = e.LastDiagnosticCode,
+                LastDiagnosticMessage = e.LastDiagnosticMessage,
+                LastDiagnosticAt  = e.LastDiagnosticAt,
+                OffsetResumeFallbackCount = e.OffsetResumeFallbackCount,
+                LastAssignedPartition = e.LastAssignedPartition,
             }).ToList();
 
             var dto = new ConnectorHealthDto
@@ -258,6 +270,7 @@ public sealed partial class StreamingAdminService
                 RunningConnectors = report.RunningConnectors,
                 FailedConnectors  = report.FailedConnectors,
                 PausedConnectors  = report.PausedConnectors,
+                DegradedConnectors = report.DegradedConnectors,
                 Entries           = entries,
             };
 

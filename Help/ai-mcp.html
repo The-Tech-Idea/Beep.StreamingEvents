@@ -48,16 +48,14 @@
 
                 <section class="section">
                     <h2>MCP Server</h2>
-                    <p>The server listens for JSON-RPC 2.0 messages over stdio or HTTP:</p>
+                    <p>The server is composed from the MCP registries/providers and handles JSON-RPC 2.0 request payloads. The current implementation exposes a built-in stdio loop via <code>RunStdioAsync()</code>; HTTP/SSE hosting is composed around the same request handler.</p>
                     <div class="code-example">
-                        <pre><code class="language-csharp">var mcpServer = new BeepMcpServer(broker, options =>
-{
-    options.ServerName = "beep-streaming";
-    options.ServerVersion = "1.0.0";
-    options.Transport = McpTransport.Stdio;  // or Http
-});
+                        <pre><code class="language-csharp">var tools = new McpToolRegistry(adminService);
+var resources = new McpResourceProvider(adminService);
+var prompts = new McpPromptProvider(adminService);
 
-await mcpServer.StartAsync();</code></pre>
+await using var mcpServer = new BeepMcpServer(tools, resources, prompts);
+await mcpServer.RunStdioAsync(ct);</code></pre>
                     </div>
                     <p>Supported JSON-RPC methods:</p>
                     <table>
@@ -80,14 +78,15 @@ await mcpServer.StartAsync();</code></pre>
                     <table>
                         <thead><tr><th>Tool</th><th>Parameters</th><th>Description</th></tr></thead>
                         <tbody>
-                            <tr><td><code>beep_produce</code></td><td><code>topic</code>, <code>message</code>, <code>key?</code></td><td>Produce a message to a topic</td></tr>
-                            <tr><td><code>beep_consume</code></td><td><code>topic</code>, <code>group</code>, <code>count?</code></td><td>Consume messages from a topic</td></tr>
-                            <tr><td><code>beep_query</code></td><td><code>beepql</code></td><td>Execute a BeepQL query</td></tr>
-                            <tr><td><code>beep_create_topic</code></td><td><code>name</code>, <code>partitions?</code>, <code>retention?</code></td><td>Create a new topic</td></tr>
-                            <tr><td><code>beep_delete_topic</code></td><td><code>name</code></td><td>Delete a topic</td></tr>
-                            <tr><td><code>beep_list_topics</code></td><td><code>pattern?</code></td><td>List topics matching pattern</td></tr>
-                            <tr><td><code>beep_health</code></td><td>—</td><td>Get cluster health status</td></tr>
-                            <tr><td><code>beep_nl_query</code></td><td><code>question</code></td><td>Natural language → BeepQL → execute</td></tr>
+                                                        <tr><td><code>query_stream</code></td><td><code>ql</code></td><td>Execute a BeepQL query</td></tr>
+                                                        <tr><td><code>explain_query</code></td><td><code>ql</code></td><td>Return the execution plan for a BeepQL query</td></tr>
+                                                        <tr><td><code>natural_language_query</code></td><td><code>question</code>, <code>context?</code></td><td>Convert natural language into BeepQL and execute it through the MCP admin bridge</td></tr>
+                                                        <tr><td><code>list_topics</code></td><td><code>search?</code>, <code>page?</code>, <code>pageSize?</code></td><td>List topics with paging</td></tr>
+                                                        <tr><td><code>describe_topic</code></td><td><code>topic</code></td><td>Get detailed topic information</td></tr>
+                                                        <tr><td><code>create_topic</code></td><td><code>topicName</code>, <code>partitionCount?</code>, <code>replicationFactor?</code>, <code>retentionMs?</code>, <code>isCompacted?</code></td><td>Create a topic</td></tr>
+                                                        <tr><td><code>produce_message</code></td><td><code>topic</code>, <code>value</code>, <code>key?</code>, <code>partitionId?</code></td><td>Publish a message to a topic</td></tr>
+                                                        <tr><td><code>consume_messages</code></td><td><code>topic</code>, <code>fromOffset?</code>, <code>pageSize?</code>, <code>keyFilter?</code></td><td>Read messages from a topic</td></tr>
+                                                        <tr><td><code>get_health</code></td><td>—</td><td>Get cluster health status</td></tr>
                         </tbody>
                     </table>
                     <div class="code-example">
@@ -96,9 +95,9 @@ await mcpServer.StartAsync();</code></pre>
   "jsonrpc": "2.0",
   "method": "tools/call",
   "params": {
-    "name": "beep_query",
+        "name": "query_stream",
     "arguments": {
-      "beepql": "SELECT orderId, amount FROM orders.created WHERE amount > 100 LIMIT 10"
+            "ql": "SELECT orderId, amount FROM orders.created WHERE amount > 100 LIMIT 10"
     }
   },
   "id": 1
@@ -112,12 +111,15 @@ await mcpServer.StartAsync();</code></pre>
                     <table>
                         <thead><tr><th>URI</th><th>Description</th></tr></thead>
                         <tbody>
-                            <tr><td><code>beep://topics</code></td><td>List of all topics with partition counts</td></tr>
-                            <tr><td><code>beep://topics/{name}/schema</code></td><td>Schema for a specific topic</td></tr>
-                            <tr><td><code>beep://topics/{name}/metrics</code></td><td>Throughput and lag metrics</td></tr>
-                            <tr><td><code>beep://cluster/health</code></td><td>Node status, leader election, partition map</td></tr>
+                            <tr><td><code>beep://topics</code></td><td>List of all topics with summary information</td></tr>
+                            <tr><td><code>beep://topics/{name}</code></td><td>Detailed topic information for a specific topic</td></tr>
+                            <tr><td><code>beep://schemas</code></td><td>Schema catalog</td></tr>
+                            <tr><td><code>beep://schemas/{subject}</code></td><td>Definition for a specific schema subject</td></tr>
+                            <tr><td><code>beep://metrics</code></td><td>Current system metrics snapshot</td></tr>
+                            <tr><td><code>beep://health</code></td><td>Cluster health and node status</td></tr>
                             <tr><td><code>beep://consumers</code></td><td>Consumer group lag summary</td></tr>
-                            <tr><td><code>beep://functions</code></td><td>Deployed stream functions and states</td></tr>
+                            <tr><td><code>beep://continuous-queries</code></td><td>Active streams and materialized views</td></tr>
+                            <tr><td><code>beep://kv/{bucket}</code></td><td>Bucket status for a key-value store bucket</td></tr>
                         </tbody>
                     </table>
                 </section>
@@ -128,33 +130,31 @@ await mcpServer.StartAsync();</code></pre>
                     <table>
                         <thead><tr><th>Prompt</th><th>Description</th></tr></thead>
                         <tbody>
-                            <tr><td><code>troubleshoot_lag</code></td><td>Diagnose consumer group lag issues</td></tr>
-                            <tr><td><code>design_topology</code></td><td>Design a stream processing topology</td></tr>
-                            <tr><td><code>write_beepql</code></td><td>Write a BeepQL query from requirements</td></tr>
-                            <tr><td><code>capacity_plan</code></td><td>Estimate partitions and throughput</td></tr>
-                            <tr><td><code>security_audit</code></td><td>Review encryption and auth configuration</td></tr>
+                            <tr><td><code>analyze-topic</code></td><td>Analyze topic health, throughput, and lag</td></tr>
+                            <tr><td><code>debug-dlq</code></td><td>Investigate dead-letter queue entries and failure patterns</td></tr>
+                            <tr><td><code>optimize-consumer</code></td><td>Suggest optimizations for a consumer group</td></tr>
+                            <tr><td><code>capacity-plan</code></td><td>Plan capacity from current cluster usage</td></tr>
                         </tbody>
                     </table>
                 </section>
 
                 <section class="section">
                     <h2>Natural Language Query Bridge</h2>
-                    <p>The <code>NaturalLanguageQueryBridge</code> translates plain-English questions into BeepQL queries, executes them, and returns structured results:</p>
+                    <p>The <code>NaturalLanguageQueryBridge</code> builds topic/schema/query context for an agent, suggests BeepQL for simple questions, and can auto-run inferred queries through the admin service:</p>
                     <div class="code-example">
-                        <pre><code class="language-csharp">var bridge = new NaturalLanguageQueryBridge(queryExecutor, schemaRegistry);
+                        <pre><code class="language-csharp">var bridge = new NaturalLanguageQueryBridge(adminService);
 
-// "Show me the top 5 customers by order count in the last hour"
-// → SELECT customerId, COUNT(*) as order_count
-//   FROM orders.created
-//   WINDOW TUMBLING (SIZE 1 HOUR)
-//   GROUP BY customerId
-//   ORDER BY order_count DESC
-//   LIMIT 5
+var context = await bridge.BuildQueryContextAsync(
+    "Show me all messages from orders");
 
-var result = await bridge.QueryAsync(
-    "Show me the top 5 customers by order count in the last hour");</code></pre>
+var result = await bridge.ProcessQuestionAsync(
+    "Show me all messages from orders");
+
+Console.WriteLine(result.SuggestedQl);
+Console.WriteLine(result.CanAutoRun);
+Console.WriteLine(result.ExecutionError ?? "executed successfully");</code></pre>
                     </div>
-                    <p>The bridge requires topic schemas to be registered in the schema registry so it can resolve column names and types.</p>
+                    <p>The bridge returns an <code>NlQueryResult</code> with <code>SuggestedQl</code>, <code>CanAutoRun</code>, <code>ExecutionResult</code>, and <code>ExecutionError</code>. Simple questions can be inferred directly; more complex ones use the generated context and system prompt as the handoff to an LLM.</p>
                 </section>
 
                 <section class="section">
@@ -166,7 +166,7 @@ var result = await bridge.QueryAsync(
     "beep-streaming": {
       "type": "stdio",
       "command": "dotnet",
-      "args": ["run", "--project", "Beep.Mcp.Server"]
+            "args": ["run", "--project", "path/to/your-beep-mcp-host"]
     }
   }
 }</code></pre>
@@ -177,7 +177,7 @@ var result = await bridge.QueryAsync(
   "mcpServers": {
     "beep-streaming": {
       "command": "dotnet",
-      "args": ["run", "--project", "path/to/Beep.Mcp.Server"],
+            "args": ["run", "--project", "path/to/your-beep-mcp-host"],
       "env": {
         "BEEP_BROKER_ENDPOINT": "localhost:9222"
       }

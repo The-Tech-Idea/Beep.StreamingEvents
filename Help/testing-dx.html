@@ -37,31 +37,25 @@
                     <h2>BeepTestKit</h2>
                     <p><code>BeepTestKit</code> is an in-process test harness that spins up a lightweight broker backed by a <code>MockBroker</code> — no external dependencies required.</p>
                     <div class="code-example">
-                        <pre><code class="language-csharp">using var kit = new BeepTestKit();
+                        <pre><code class="language-csharp">await using var kit = BeepTestKit.Create("orders-test");
 
-// Create a topic
-await kit.CreateTopicAsync("orders.test", partitions: 3);
+await kit.ProduceAsync("orders.test", new { OrderId = "o1", Amount = 99.99 }, partitionKey: "customer-1");
+await kit.ProduceAsync("orders.test", new { OrderId = "o2", Amount = 250.00 }, partitionKey: "customer-2");
 
-// Produce messages
-await kit.ProduceAsync("orders.test", new { OrderId = "o1", Amount = 99.99 });
-await kit.ProduceAsync("orders.test", new { OrderId = "o2", Amount = 250.00 });
-
-// Consume and assert
-var messages = await kit.ConsumeAsync("orders.test", count: 2);
+var messages = await kit.ConsumeAsync("orders.test", count: 2, timeout: TimeSpan.FromSeconds(5));
 Assert.Equal(2, messages.Count);
-Assert.Equal("o1", messages[0].OrderId);
 
-// Deploy and test a stream function
-await kit.DeployFunctionAsync&lt;MyFilter&gt;("filter-fn", new FunctionConfig
+await kit.AssertTopicCountAsync("orders.test", expectedCount: 2);
+await kit.AssertMessageAsync("orders.test", 0, msg =>
 {
-    InputTopic = "orders.test",
-    OutputTopic = "orders.filtered"
+    Assert.NotEmpty(msg.EventId);
+    Assert.NotNull(msg.PayloadBytes);
 });
 
-// Produce through the function pipeline
-await kit.ProduceAsync("orders.test", new { OrderId = "o3", Amount = 500.00 });
-var filtered = await kit.ConsumeAsync("orders.filtered", count: 1);
-Assert.Single(filtered);</code></pre>
+await kit.WaitForConditionAsync(
+    () => Task.FromResult(kit.MockBroker.PublishCount("orders.test") >= 2),
+    timeout: TimeSpan.FromSeconds(5),
+    description: "orders.test contains at least two messages");</code></pre>
                     </div>
                 </section>
 
@@ -88,43 +82,28 @@ Assert.Single(filtered);</code></pre>
                     <h2>Chaos Engine</h2>
                     <p><code>ChaosEngine</code> injects controlled failures into the broker pipeline to validate resilience:</p>
                     <div class="code-example">
-                        <pre><code class="language-csharp">var chaos = new ChaosEngine(broker);
+                        <pre><code class="language-csharp">await using var kit = BeepTestKit.Create("chaos-test");
+await using var chaos = new ChaosEngine(kit.MockBroker);
 
-// Inject random latency (50-200ms) on 30% of produce calls
-chaos.AddLatencyFault(new LatencyFaultConfig
+chaos.InjectLatency(TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(100));
+chaos.InjectPublishFailure("payments", new TimeoutException("Network partition"));
+chaos.InjectPartition(TimeSpan.FromSeconds(5));
+
+try
 {
-    Target = ChaosTarget.Produce,
-    MinDelay = TimeSpan.FromMilliseconds(50),
-    MaxDelay = TimeSpan.FromMilliseconds(200),
-    Probability = 0.3
-});
-
-// Inject failures on 10% of consume calls
-chaos.AddFailureFault(new FailureFaultConfig
+    await kit.ProduceAsync("payments", new { Id = "PAY-001" }, "payment-1");
+}
+catch (TimeoutException ex)
 {
-    Target = ChaosTarget.Consume,
-    ExceptionType = typeof(TimeoutException),
-    Probability = 0.1
-});
+    Console.WriteLine(ex.Message);
+}
 
-// Simulate network partition for a node
-chaos.AddPartitionFault(new PartitionFaultConfig
-{
-    NodeId = "node-3",
-    Duration = TimeSpan.FromSeconds(30)
-});
-
-// Enable all faults
-chaos.Enable();
-
-// ... run your test scenario ...
-
-// Disable and collect results
-chaos.Disable();
 var report = chaos.GetReport();
-Console.WriteLine($"Faults injected: {report.TotalFaultsInjected}");
-Console.WriteLine($"Latency faults: {report.LatencyFaults}");
-Console.WriteLine($"Failure faults: {report.FailureFaults}");</code></pre>
+Console.WriteLine(report.TotalEvents);
+Console.WriteLine(report.FailureEvents);
+Console.WriteLine(report.PartitionEvents);
+
+chaos.Heal();</code></pre>
                     </div>
                 </section>
 
@@ -133,32 +112,28 @@ Console.WriteLine($"Failure faults: {report.FailureFaults}");</code></pre>
                     <h2>Benchmark Suite</h2>
                     <p><code>BenchmarkSuite</code> provides standardized performance measurements:</p>
                     <div class="code-example">
-                        <pre><code class="language-csharp">var bench = new BenchmarkSuite(broker);
+                        <pre><code class="language-csharp">var bench = new BenchmarkSuite();
 
-// Throughput benchmark
-var throughputResult = await bench.RunThroughputAsync(new ThroughputConfig
-{
-    Topic = "bench.throughput",
-    MessageCount = 100_000,
-    MessageSizeBytes = 256,
-    Partitions = 6,
-    ProducerConcurrency = 4
-});
+var publish = await bench.MeasurePublishThroughputAsync(
+    broker,
+    topic: "bench-topic",
+    messageCount: 1000,
+    payloadSizeBytes: 256);
 
-Console.WriteLine($"Produce: {throughputResult.ProduceRate:N0} msg/s");
-Console.WriteLine($"Consume: {throughputResult.ConsumeRate:N0} msg/s");
-Console.WriteLine($"P99 latency: {throughputResult.P99Latency.TotalMilliseconds}ms");
+var endToEnd = await bench.MeasureEndToEndLatencyAsync(
+    broker,
+    topic: "bench-topic",
+    messageCount: 100,
+    payloadSizeBytes: 256);
 
-// End-to-end latency benchmark
-var latencyResult = await bench.RunLatencyAsync(new LatencyConfig
-{
-    Topic = "bench.latency",
-    MessageCount = 10_000,
-    WarmupCount = 1_000
-});
+var consume = await bench.MeasureConsumeThroughputAsync(
+    broker,
+    topic: "bench-topic",
+    messageCount: 1000);
 
-Console.WriteLine($"Median: {latencyResult.MedianLatency.TotalMilliseconds}ms");
-Console.WriteLine($"P99: {latencyResult.P99Latency.TotalMilliseconds}ms");</code></pre>
+Console.WriteLine(publish.MessagesPerSecond);
+Console.WriteLine(endToEnd.P95LatencyMs);
+Console.WriteLine(consume.P99LatencyMs);</code></pre>
                     </div>
                 </section>
 

@@ -13,6 +13,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
@@ -110,9 +111,13 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
         {
             Console.WriteLine("=== Connectors Example ===\n");
 
+            _ = coordinator;
+
             // ── 1. Create ConnectorManager ────────────────────────────────────
-            await using var connMgr = new ConnectorManager(
-                coordinator.StorageProvider, coordinator);
+            await using var storageProvider = new InMemoryStorageProvider();
+            await storageProvider.InitializeAsync();
+
+            await using var connMgr = new ConnectorManager(storageProvider);
             Console.WriteLine("ConnectorManager created.\n");
 
             // ── 2. Register connector types ───────────────────────────────────
@@ -121,7 +126,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             connMgr.RegisterSinkConnector<ConsoleSinkConnector>("console-sink");
 
             var types = connMgr.GetRegisteredTypes();
-            Console.WriteLine($"  Registered types: {string.Join(", ", types)}\n");
+            Console.WriteLine($"  Registered types: {string.Join(", ", types.Select(t => $"{t.Name} ({t.Direction})"))}\n");
 
             // ── 3. Deploy source connector ────────────────────────────────────
             Console.WriteLine("--- Deploy Source Connector ---");

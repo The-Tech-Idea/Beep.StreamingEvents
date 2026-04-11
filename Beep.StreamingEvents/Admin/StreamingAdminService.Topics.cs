@@ -31,8 +31,12 @@ public sealed partial class StreamingAdminService
                     MessageCount      = 0,
                 });
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogWarning(ex,
+                    "Failed to list topics from storage; falling back to runtime read model (search={Search})",
+                    search);
+
                 var inMemoryTopics = _runtimeReadModel.AllTopics.AsEnumerable();
                 if (!string.IsNullOrWhiteSpace(search))
                     inMemoryTopics = inMemoryTopics.Where(t =>
@@ -90,7 +94,12 @@ public sealed partial class StreamingAdminService
                     };
                 }
             }
-            catch { /* storage may not support metadata lookup */ }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "Failed to load storage metadata for topic {Topic}; continuing without retention details",
+                    name);
+            }
 
             return OperationResult<TopicDetailDto>.Ok(new TopicDetailDto
             {
@@ -103,8 +112,12 @@ public sealed partial class StreamingAdminService
                 Config            = new Dictionary<string, string>(tpi.Configs),
             });
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex,
+                "Broker admin client unavailable for topic {Topic}; falling back to runtime read model",
+                name);
+
             var td = _runtimeReadModel.AllTopics.FirstOrDefault(t => t.ResolvedTopicName == name);
             if (td is null)
                 return OperationResult<TopicDetailDto>.NotFound($"Topic '{name}' not found");

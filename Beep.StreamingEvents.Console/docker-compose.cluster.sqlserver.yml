@@ -16,10 +16,10 @@ services:
       dockerfile: Beep.StreamingEvents.Console/Dockerfile
     container_name: beep-node-01-mssql
     environment:
-      BEEP_nodeId: node-01
-      BEEP_role: ControllerBroker
-      BEEP_storageProvider: sqlserver
-      BEEP_storage__sqlserver__connectionString: "Server=db,1433;Database=beep;User Id=sa;Password=Beep@Secret1;TrustServerCertificate=True"
+      BEEP_NODE__ID: "node-01"
+      BEEP_NODE__ROLE: "ControllerBroker"
+      BEEP_STORAGE__PROVIDER: "sqlserver"
+      BEEP_STORAGE__SQLSERVER__CONNECTION__STRING: "Server=db,1433;Database=beep;User Id=sa;Password=Beep@Secret1;TrustServerCertificate=True"
     command: daemon
     ports:
       - "9091:9090"
@@ -34,11 +34,11 @@ services:
       dockerfile: Beep.StreamingEvents.Console/Dockerfile
     container_name: beep-node-02-mssql
     environment:
-      BEEP_nodeId: node-02
-      BEEP_role: Broker
-      BEEP_CLUSTER_SEEDS: "node-01:9090"
-      BEEP_storageProvider: sqlserver
-      BEEP_storage__sqlserver__connectionString: "Server=db,1433;Database=beep;User Id=sa;Password=Beep@Secret1;TrustServerCertificate=True"
+      BEEP_NODE__ID: "node-02"
+      BEEP_NODE__ROLE: "Broker"
+      BEEP_CLUSTER__SEEDS: "node-01:9090"
+      BEEP_STORAGE__PROVIDER: "sqlserver"
+      BEEP_STORAGE__SQLSERVER__CONNECTION__STRING: "Server=db,1433;Database=beep;User Id=sa;Password=Beep@Secret1;TrustServerCertificate=True"
     command: daemon
     ports:
       - "9092:9090"
@@ -52,11 +52,11 @@ services:
       dockerfile: Beep.StreamingEvents.Console/Dockerfile
     container_name: beep-node-03-mssql
     environment:
-      BEEP_nodeId: node-03
-      BEEP_role: Observer
-      BEEP_CLUSTER_SEEDS: "node-01:9090"
-      BEEP_storageProvider: sqlserver
-      BEEP_storage__sqlserver__connectionString: "Server=db,1433;Database=beep;User Id=sa;Password=Beep@Secret1;TrustServerCertificate=True"
+      BEEP_NODE__ID: "node-03"
+      BEEP_NODE__ROLE: "Observer"
+      BEEP_CLUSTER__SEEDS: "node-01:9090"
+      BEEP_STORAGE__PROVIDER: "sqlserver"
+      BEEP_STORAGE__SQLSERVER__CONNECTION__STRING: "Server=db,1433;Database=beep;User Id=sa;Password=Beep@Secret1;TrustServerCertificate=True"
     command: daemon
     ports:
       - "9093:9090"
