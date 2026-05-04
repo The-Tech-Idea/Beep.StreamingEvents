@@ -3,10 +3,8 @@
           Style="position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:1300;width:calc(100% - 32px);max-width:520px;overflow-y:auto;max-height:calc(100vh - 96px)">
     <MudText Typo="Typo.h6" Class="mb-4">New Alert Rule</MudText>
 
-    @if (_error is not null)
-    {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
-    }
+    <RetryAlert Message="@_error"
+                CssClass="mb-4" />
 
     <MudForm @ref="_form" @bind-IsValid="_isValid">
         <MudGrid>
@@ -86,7 +84,7 @@
                    Color="MudBlazor.Color.Primary"
                    OnClick="Submit"
                    Disabled="@(!_isValid || _isSaving)">
-            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            <BusyButtonSpinner Visible="@_isSaving" />
             Create
         </MudButton>
     </MudStack>

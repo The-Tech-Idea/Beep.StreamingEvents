@@ -61,10 +61,16 @@ public sealed class InMemoryAuditLogStore : IAuditLogStore
         IEnumerable<AuditLogEntryDto> source, AuditLogFilter filter)
     {
         if (!string.IsNullOrWhiteSpace(filter.Principal))
-            source = source.Where(e => e.Principal.Equals(filter.Principal, StringComparison.OrdinalIgnoreCase));
+            source = source.Where(e => e.Principal.Contains(filter.Principal, StringComparison.OrdinalIgnoreCase));
 
         if (!string.IsNullOrWhiteSpace(filter.Action))
-            source = source.Where(e => e.Action.Equals(filter.Action, StringComparison.OrdinalIgnoreCase));
+            source = source.Where(e => e.Action.Contains(filter.Action, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrWhiteSpace(filter.Resource))
+            source = source.Where(e => e.Resource.Contains(filter.Resource, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrWhiteSpace(filter.Result))
+            source = source.Where(e => e.Result.Equals(filter.Result, StringComparison.OrdinalIgnoreCase));
 
         if (filter.From.HasValue)
             source = source.Where(e => e.Timestamp >= filter.From.Value);

@@ -1,0 +1,23 @@
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@using Beep.StreamingEvents.Web.Web.Store.UIMode
+@inject IUIModeService ModeService
+@attribute [StreamRendering(false)]
+
+<MudSwitch T="bool"
+           Value="@(ModeState.CurrentMode == UIMode.Beginner)"
+           ValueChanged="OnModeChanged"
+           Color="Color.Primary"
+           Size="Size.Small"
+           Label="Beginner"
+           UnCheckedLabel="Advanced"
+           Disabled="@ModeState.IsLoading" />
+
+@code {
+    [Parameter] public UIModeState ModeState { get; set; } = new();
+
+    private async Task OnModeChanged(bool isBeginner)
+    {
+        var mode = isBeginner ? UIMode.Beginner : UIMode.Advanced;
+        await ModeService.SetModeAsync(mode);
+    }
+}

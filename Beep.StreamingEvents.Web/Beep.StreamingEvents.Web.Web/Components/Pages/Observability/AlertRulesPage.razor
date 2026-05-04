@@ -1,87 +1,176 @@
-@page "/observability/alerts"
+@page "/monitoring/observability/alerts"
 @layout AdminLayout
 
+@using Beep.StreamingEvents.Web.Web.Constants
 @using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
 @using MudBlazor
 
 <PageTitle>Alert Rules</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Alert Rules</MudText>
-    <MudSpacer />
-    <MudButton Variant="Variant.Filled"
-               Color="MudBlazor.Color.Primary"
-               StartIcon="@Icons.Material.Filled.Add"
-               OnClick="OpenCreate">
-        Add Rule
-    </MudButton>
-</MudStack>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Monitoring</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Alert Rules</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Alert Rules</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Manage operational thresholds, mute noisy rules, and align alerts with the observability views they support.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="MudBlazor.Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenCreate">
+                        Add rule
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Observability"
+                               StartIcon="@Icons.Material.Filled.Visibility">
+                        Observability
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Metrics"
+                               StartIcon="@Icons.Material.Filled.BarChart">
+                        Metrics
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-@if (_error is not null)
-{
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
-}
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Rules</MudText>
+                        <MudText Typo="Typo.h6">@_alertRules.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered</MudText>
+                        <MudText Typo="Typo.h6">@FilteredAlertRules.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Severities</MudText>
+                        <MudText Typo="Typo.h6">@AvailableSeverities.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Muted</MudText>
+                        <MudText Typo="Typo.h6">@_alertRules.Count(rule => rule.IsMuted)</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadAlertRulesAsync" />
 
 @if (_isLoading && !_alertRules.Any())
 {
-    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+    <TableLoadingSkeleton Rows="4" Columns="7" />
 }
-
-<MudTable T="AlertRuleDto"
-          Items="@_alertRules"
-          Loading="_isLoading"
-          Dense="true"
-          Hover="true"
-          Elevation="2">
-    <HeaderContent>
-        <MudTh>Name</MudTh>
-        <MudTh>Metric</MudTh>
-        <MudTh>Condition</MudTh>
-        <MudTh>Severity</MudTh>
-        <MudTh>Status</MudTh>
-        <MudTh>Last Fired</MudTh>
-        <MudTh>Actions</MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd DataLabel="Name">@context.Name</MudTd>
-        <MudTd DataLabel="Metric">
-            <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@context.Metric</MudChip>
-        </MudTd>
-        <MudTd DataLabel="Condition">
-            <MudText Typo="Typo.body2">
-                @context.Metric @context.Operator @context.Threshold for @context.Duration
+else
+{
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_searchText"
+                              Placeholder="Search by rule name, metric, condition, or severity..."
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              DebounceInterval="250"
+                              Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="string" Label="Severity" @bind-Value="_severityFilter">
+                    <MudSelectItem T="string" Value="@string.Empty">All severities</MudSelectItem>
+                    @foreach (var severity in AvailableSeverities)
+                    {
+                        <MudSelectItem T="string" Value="@severity">@severity</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="string" Label="Status" @bind-Value="_statusFilter">
+                    <MudSelectItem T="string" Value="@string.Empty">All statuses</MudSelectItem>
+                    <MudSelectItem T="string" Value="@ActiveStatusValue">Active</MudSelectItem>
+                    <MudSelectItem T="string" Value="@MutedStatusValue">Muted</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                Showing @FilteredAlertRules.Count of @_alertRules.Count alert rule(s).
             </MudText>
-        </MudTd>
-        <MudTd DataLabel="Severity">
-            <MudChip T="string" Size="Size.Small" Color="@SeverityColor(context.Severity)">@context.Severity</MudChip>
-        </MudTd>
-        <MudTd DataLabel="Status">
-            @if (context.IsMuted)
-            {
-                <MudChip T="string" Size="Size.Small" Color="MudBlazor.Color.Warning">Muted</MudChip>
-            }
-            else
-            {
-                <MudChip T="string" Size="Size.Small" Color="MudBlazor.Color.Success">Active</MudChip>
-            }
-        </MudTd>
-        <MudTd DataLabel="Last Fired">
-            @(context.LastFired.HasValue ? context.LastFired.Value.ToLocalTime().ToString("g") : "Never")
-        </MudTd>
-        <MudTd DataLabel="Actions">
-            <MudIconButton Icon="@(context.IsMuted ? Icons.Material.Filled.VolumeOff : Icons.Material.Filled.VolumeUp)"
-                           Size="Size.Small"
-                           Color="MudBlazor.Color.Primary"
-                           OnClick="@(() => ToggleMute(context))"
-                           Title="@(context.IsMuted ? "Unmute" : "Mute")" />
-        </MudTd>
-    </RowTemplate>
-    <NoRecordsContent>
-        <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary" Class="pa-4">
-            No alert rules configured.
-        </MudText>
-    </NoRecordsContent>
-</MudTable>
+            <TableExportActions OnExportCsv="ExportAlertRulesCsvAsync"
+                                OnExportJson="ExportAlertRulesJsonAsync"
+                                Disabled="@(_isLoading || _isExporting || FilteredAlertRules.Count == 0)" />
+        </MudStack>
+    </MudPaper>
+
+    <MudTable T="AlertRuleDto"
+              Items="@FilteredAlertRules"
+              Loading="_isLoading"
+              Dense="true"
+              Hover="true"
+              Elevation="2">
+        <HeaderContent>
+            <MudTh>Name</MudTh>
+            <MudTh>Metric</MudTh>
+            <MudTh>Condition</MudTh>
+            <MudTh>Severity</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Last Fired</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Name">@context.Name</MudTd>
+            <MudTd DataLabel="Metric">
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@context.Metric</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Condition">
+                <MudText Typo="Typo.body2">
+                    @context.Metric @context.Operator @context.Threshold for @context.Duration
+                </MudText>
+            </MudTd>
+            <MudTd DataLabel="Severity">
+                <MudChip T="string" Size="Size.Small" Color="@SeverityColor(context.Severity)">@context.Severity</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string"
+                         Size="Size.Small"
+                         Color="@(context.IsMuted ? MudBlazor.Color.Warning : MudBlazor.Color.Success)">
+                    @StatusLabel(context)
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="Last Fired">
+                @(context.LastFired.HasValue ? context.LastFired.Value.ToLocalTime().ToString("g") : "Never")
+            </MudTd>
+            <MudTd DataLabel="Actions">
+                <MudIconButton Icon="@(context.IsMuted ? Icons.Material.Filled.VolumeOff : Icons.Material.Filled.VolumeUp)"
+                               Size="Size.Small"
+                               Color="MudBlazor.Color.Primary"
+                               OnClick="@(() => ToggleMute(context))"
+                               Title="@(context.IsMuted ? "Unmute" : "Mute")" />
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary" Class="pa-4">
+                @AlertRulesEmptyStateMessage
+            </MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
 
 @if (_showCreate)
 {

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using TheTechIdea.Beep.StreamandEvents.Models;
 using TheTechIdea.Beep.StreamandEvents.ObjectStore;
 using TheTechIdea.Beep.StreamandEvents.Services;
@@ -146,7 +147,10 @@ public static class BeepStreamRuntimeFactory
         options.InstanceId ??= $"beep-{Guid.NewGuid():N}"[..12];
         BeepStreaming.ValidateTieredStorageConfiguration(options);
 
-        var hotStorage = options.StorageProvider ?? new InMemoryStorageProvider();
+        var hotStorage = options.StorageProvider ?? CreateDefaultStorage(options);
+        options.StorageProvider ??= hotStorage;
+        ApplyStorageAlignedDefaults(options, hotStorage);
+
         var payloadStore = options.PayloadStore ?? new InMemoryPayloadStore();
         var serializer = options.Serializer ?? new JsonEventSerializer();
 
@@ -164,6 +168,9 @@ public static class BeepStreamRuntimeFactory
         }
 
         var broker = new StorageBackedBrokerAdapter(storageProvider);
+        if (options.DlqReprocessor is FileDlqReprocessor fileDlqReprocessor)
+            fileDlqReprocessor.BindReplayBroker(broker);
+
         var services = CreateRuntimeServices(options, broker);
         var coordinator = new EventStreamingCoordinator(broker, services, options.InstanceId);
 
@@ -256,5 +263,123 @@ public static class BeepStreamRuntimeFactory
             return TimeSpan.FromMilliseconds(milliseconds.Value);
 
         return fallback;
+    }
+
+    private static IStreamStorageProvider CreateDefaultStorage(BeepStreamingOptions options)
+    {
+        if (UsesExplicitInMemoryStorage(options))
+            return new InMemoryStorageProvider();
+
+        return CreateDefaultFileStorage();
+    }
+
+    private static bool UsesExplicitInMemoryStorage(BeepStreamingOptions options)
+        => options.StorageProvider is null
+            && !string.IsNullOrWhiteSpace(options.StorageProviderName)
+            && BeepStreaming.NormalizeProviderName(options.StorageProviderName) == "memory";
+
+    private static IStreamStorageProvider CreateDefaultFileStorage()
+    {
+        var dataDir = Environment.GetEnvironmentVariable("BEEP_DATA_DIR")
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BeepStreaming", "data");
+        Directory.CreateDirectory(dataDir);
+        return new FileBasedStorageProvider(dataDir);
+    }
+
+    private static void ApplyStorageAlignedDefaults(BeepStreamingOptions options, IStreamStorageProvider hotStorage)
+    {
+        if (hotStorage is not FileBasedStorageProvider fileStorage)
+            return;
+
+        if (string.IsNullOrWhiteSpace(options.StorageProviderName))
+            options.StorageProviderName = "file";
+
+        var fileConfig = new BeepStreamConfigFile();
+        fileConfig.SetStorageProviderConfiguration("file", fileStorage.DataDirectory);
+        var fileFactory = new FileProviderFactory();
+
+        if (options.IdempotencyStore is null && string.IsNullOrWhiteSpace(options.IdempotencyProviderName))
+        {
+            options.IdempotencyProviderName = "file";
+            options.IdempotencyStore = fileFactory.CreateIdempotencyStore(fileConfig);
+        }
+
+        if (options.DeadLetterWriter is null && string.IsNullOrWhiteSpace(options.DeadLetterProviderName))
+        {
+            options.DeadLetterProviderName = "file";
+            options.DeadLetterWriter = fileFactory.CreateDeadLetterWriter(fileConfig);
+        }
+
+        if (options.OutboxStore is null && string.IsNullOrWhiteSpace(options.OutboxProviderName))
+        {
+            options.OutboxProviderName = "file";
+            options.OutboxStore = fileFactory.CreateOutboxStore(fileConfig);
+        }
+
+        if (options.LeaderElection is null && string.IsNullOrWhiteSpace(options.LeaderElectionProviderName))
+        {
+            options.LeaderElectionProviderName = "file";
+            options.LeaderElection = fileFactory.CreateLeaderElection(fileConfig);
+        }
+
+        if (options.CheckpointStore is null && string.IsNullOrWhiteSpace(options.CheckpointProviderName))
+        {
+            options.CheckpointProviderName = "file";
+            options.CheckpointStore = fileFactory.CreateCheckpointStore(fileConfig);
+        }
+
+        if (options.EventStore is null && string.IsNullOrWhiteSpace(options.EventStoreProviderName))
+        {
+            options.EventStoreProviderName = "file";
+            options.EventStore = fileFactory.CreateEventStore(fileConfig);
+        }
+
+        if (options.PayloadStore is null && string.IsNullOrWhiteSpace(options.PayloadStoreProviderName))
+        {
+            options.PayloadStoreProviderName = "file";
+            options.PayloadStore = fileFactory.CreatePayloadStore(fileConfig);
+        }
+
+        if (options.SagaStateStore is null && string.IsNullOrWhiteSpace(options.SagaStoreProviderName))
+        {
+            options.SagaStoreProviderName = "file";
+            options.SagaStateStore = fileFactory.CreateSagaStateStore(fileConfig);
+        }
+
+        if (options.OffsetSeeker is null && string.IsNullOrWhiteSpace(options.OffsetSeekerProviderName))
+        {
+            options.OffsetSeekerProviderName = "file";
+            options.OffsetSeeker = fileFactory.CreateOffsetSeeker(fileConfig);
+        }
+
+        if (options.SchemaRegistryStore is null && string.IsNullOrWhiteSpace(options.SchemaRegistryProviderName))
+        {
+            options.SchemaRegistryProviderName = "file";
+            options.SchemaRegistryStore = fileFactory.CreateSchemaRegistry(fileConfig);
+        }
+
+        if (options.DistributedLock is null && string.IsNullOrWhiteSpace(options.DistributedLockProviderName))
+        {
+            options.DistributedLockProviderName = "file";
+            options.DistributedLock = fileFactory.CreateDistributedLock(fileConfig);
+        }
+
+        if (options.DlqReprocessor is null && string.IsNullOrWhiteSpace(options.DlqReprocessorProviderName))
+        {
+            options.DlqReprocessorProviderName = "file";
+            options.DlqReprocessor = fileFactory.CreateDlqReprocessor(fileConfig);
+        }
+
+        if (options.TenantStreamRegistry is null && string.IsNullOrWhiteSpace(options.TenantRegistryProviderName))
+        {
+            options.TenantRegistryProviderName = "file";
+            options.TenantStreamRegistry = fileFactory.CreateTenantStreamRegistry(fileConfig);
+        }
+
+        if (options.SnapshotStore is null && string.IsNullOrWhiteSpace(options.SnapshotStoreProviderName))
+        {
+            options.SnapshotStoreProviderName = "file";
+            options.SnapshotStore = fileFactory.CreateSnapshotStore(fileConfig);
+        }
     }
 }

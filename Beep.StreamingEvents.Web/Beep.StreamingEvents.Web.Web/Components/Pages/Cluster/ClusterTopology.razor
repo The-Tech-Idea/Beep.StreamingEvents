@@ -1,0 +1,264 @@
+@page "/dashboard/topology"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Services.Cluster
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+
+<PageTitle>Cluster Topology — Beep Streaming Admin</PageTitle>
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Dashboard</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Cluster Topology</MudChip>
+                    @if (TopologyService.Summary is not null)
+                    {
+                        <MudChip T="string"
+                                 Color="@(TopologyService.Summary.OfflinePartitions > 0 ? Color.Error : TopologyService.Summary.UnderReplicatedPartitions > 0 ? Color.Warning : Color.Success)"
+                                 Size="Size.Small"
+                                 Variant="Variant.Outlined">
+                            @(TopologyService.Summary.OfflinePartitions > 0 ? "Critical" : TopologyService.Summary.UnderReplicatedPartitions > 0 ? "Degraded" : "Healthy")
+                        </MudChip>
+                    }
+                </MudStack>
+                <MudText Typo="Typo.h4">Cluster Topology</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Inspect node placement, replica health, and partition distribution across the cluster before drilling into node detail or changing cluster settings.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Dashboard"
+                               Href="@NavConstants.Dashboard">
+                        Overview
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Settings"
+                               Href="@NavConstants.ClusterConfig">
+                        Cluster settings
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Dns"
+                               Href="@NavConstants.Nodes">
+                        Nodes
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenRegisterNode">
+                        Add node
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Size="Size.Small"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="@(() => TopologyService.LoadAsync())"
+                               Disabled="@TopologyService.IsLoading">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Nodes</MudText>
+                        <MudText Typo="Typo.h6">@TopologyService.Nodes.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Topics</MudText>
+                        <MudText Typo="Typo.h6">@(TopologyService.Summary?.TopicCount ?? 0)</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Under-replicated</MudText>
+                        <MudText Typo="Typo.h6">@(TopologyService.Summary?.UnderReplicatedPartitions ?? 0)</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Offline partitions</MudText>
+                        <MudText Typo="Typo.h6">@(TopologyService.Summary?.OfflinePartitions ?? 0)</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (TopologyService.IsLoading && TopologyService.Nodes.Count == 0)
+{
+    <TableLoadingSkeleton Rows="6" Columns="4" />
+}
+
+<RetryAlert Message="@TopologyService.Error"
+            CssClass="mb-4"
+            OnRetry="@(() => TopologyService.LoadAsync())" />
+
+@if (TopologyService.Alerts.Count > 0)
+{
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Actionable Alerts</MudText>
+    @foreach (var alert in TopologyService.Alerts)
+    {
+        <MudAlert Severity="@alert.Severity" Variant="Variant.Outlined" Class="mb-2">@alert.Message</MudAlert>
+    }
+}
+
+@if (TopologyService.Summary != null)
+{
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" sm="6" md="3">
+            <MetricCard Title="Nodes" Value="@TopologyService.Nodes.Count.ToString()"
+                        Icon="@Icons.Material.Filled.Dns" Color="Color.Primary"
+                        SubTitle="@($"{TopologyService.Nodes.Count(n => n.Status is "Running" or "RUNNING")} healthy")" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MetricCard Title="Topics" Value="@(TopologyService.Summary.TopicCount.ToString("N0"))"
+                        Icon="@Icons.Material.Filled.Topic" Color="Color.Info"
+                        SubTitle="@($"{TopologyService.Summary.TotalPartitions:N0} partitions")" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MetricCard Title="Under-Replicated" Value="@TopologyService.Summary.UnderReplicatedPartitions.ToString()"
+                        Icon="@Icons.Material.Filled.ContentCopy" Color="@(TopologyService.Summary.UnderReplicatedPartitions > 0 ? Color.Warning : Color.Success)" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MetricCard Title="Offline Partitions" Value="@TopologyService.Summary.OfflinePartitions.ToString()"
+                        Icon="@Icons.Material.Filled.ErrorOutline" Color="@(TopologyService.Summary.OfflinePartitions > 0 ? Color.Error : Color.Success)" />
+        </MudItem>
+    </MudGrid>
+}
+
+@if (TopologyService.Nodes.Count > 0)
+{
+    @* ── Node Cards ─────────────────────────────────────────────────────── *@
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Nodes</MudText>
+    <MudGrid Spacing="3" Class="mb-6">
+        @foreach (var node in TopologyService.Nodes)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <MudPaper Elevation="2" Class="pa-4" Style="@IClusterTopologyDomainService.GetNodeCardStyle(node.Status)"
+                          @onclick="@(() => NavigateToNode(node.NodeId))">
+                    <MudStack Spacing="2">
+                        <div class="d-flex justify-space-between align-center">
+                            <MudText Typo="Typo.subtitle2" Style="font-weight:600;word-break:break-all">@node.NodeId</MudText>
+                            <MudChip T="string" Size="Size.Small" Color="@IClusterTopologyDomainService.GetRoleColor(node.Role)" Variant="Variant.Outlined">@node.Role</MudChip>
+                        </div>
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@IClusterTopologyDomainService.GetStatusIcon(node.Status)" Size="Size.Small" Color="@IClusterTopologyDomainService.GetStatusColor(node.Status)" />
+                            <MudText Typo="Typo.body2">@node.Status</MudText>
+                        </div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@node.Host:@node.Port</MudText>
+                        <MudGrid Spacing="2">
+                            <MudItem xs="4">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Partitions</MudText>
+                                <MudText Typo="Typo.body2" Style="font-weight:600">@TopologyService.GetHostedPartitionCount(node.NodeId)</MudText>
+                            </MudItem>
+                            <MudItem xs="4">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">CPU</MudText>
+                                <MudText Typo="Typo.body2" Style="font-weight:600">@FormatPercent(node.CpuPercent)</MudText>
+                            </MudItem>
+                            <MudItem xs="4">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Memory</MudText>
+                                <MudText Typo="Typo.body2" Style="font-weight:600">@FormatPercent(node.MemoryPercent)</MudText>
+                            </MudItem>
+                        </MudGrid>
+                        @if (!string.IsNullOrEmpty(node.StorageProvider))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Storage: @node.StorageProvider</MudText>
+                        }
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Leader @TopologyService.GetLeaderPartitionCount(node.NodeId) · Replica @TopologyService.GetReplicaPartitionCount(node.NodeId)</MudText>
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+
+    @* ── Partition Distribution ─────────────────────────────────────────── *@
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Partition Distribution</MudText>
+    @if (TopologyService.TopologyWarning is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@TopologyService.TopologyWarning</MudAlert>
+    }
+
+    @if (TopologyService.PartitionRows.Count > 0)
+    {
+        <MudPaper Elevation="1" Class="pa-4 mb-4">
+            <MudTable T="PartitionPlacementRow" Items="@TopologyService.PartitionRows" Dense="true" Hover="true" Striped="true">
+                <HeaderContent>
+                    <MudTh>Topic</MudTh>
+                    <MudTh>Partition</MudTh>
+                    <MudTh>Leader</MudTh>
+                    <MudTh>ISR</MudTh>
+                    <MudTh>Messages</MudTh>
+                    @foreach (var node in TopologyService.Nodes)
+                    {
+                        <MudTh>@node.NodeId</MudTh>
+                    }
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Topic">
+                        <MudText Typo="Typo.body2" Style="font-weight:500">@context.TopicName</MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Partition">P@context.PartitionId</MudTd>
+                    <MudTd DataLabel="Leader">
+                        <MudButton Variant="Variant.Text"
+                                   Color="Color.Primary"
+                                   Style="min-width: 0; padding: 0; text-transform: none;"
+                                   OnClick="@(() => NavigateToNode(context.LeaderNodeId))">
+                            @context.LeaderNodeId
+                        </MudButton>
+                    </MudTd>
+                    <MudTd DataLabel="ISR">
+                        <MudChip T="string"
+                                 Size="Size.Small"
+                                 Color="@(context.IsUnderReplicated ? Color.Warning : Color.Success)"
+                                 Variant="Variant.Outlined">
+                            @context.InSyncReplicaIds.Count/@context.ReplicaNodeIds.Count in sync
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Messages">@context.MessageCount.ToString("N0")</MudTd>
+                    @foreach (var node in TopologyService.Nodes)
+                    {
+                        var assignmentLabel = TopologyService.GetAssignmentLabel(context, node.NodeId);
+                        <MudTd DataLabel="@node.NodeId">
+                            @if (assignmentLabel is not null)
+                            {
+                                <MudChip T="string"
+                                         Size="Size.Small"
+                                         Color="@TopologyService.GetAssignmentColor(context, node.NodeId)"
+                                         Variant="Variant.Filled">
+                                    @assignmentLabel
+                                </MudChip>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Default">—</MudText>
+                            }
+                        </MudTd>
+                    }
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    }
+    else if (!TopologyService.IsLoading && (TopologyService.Summary?.TopicCount ?? 0) > 0)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+            This runtime reported topics, but detailed partition placement was unavailable from the topic detail endpoints.
+        </MudAlert>
+    }
+}
+else if (!TopologyService.IsLoading)
+{
+    <MudAlert Severity="Severity.Info" Icon="@Icons.Material.Filled.Info">
+        No nodes registered. Register a node to see the cluster topology.
+    </MudAlert>
+}

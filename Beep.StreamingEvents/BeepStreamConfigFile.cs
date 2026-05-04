@@ -149,11 +149,30 @@ namespace TheTechIdea.Beep.StreamandEvents
                     issues.Add("lag.monitor.provider=file is not supported by the built-in File provider.");
             }
 
-            // File provider: data dir is required
-            if (string.Equals(storageProvider, "file", StringComparison.OrdinalIgnoreCase))
+            var usesFileStorageSettings = string.Equals(storageProvider, "file", StringComparison.OrdinalIgnoreCase)
+                || ContainsKey("storage.file.data.dir")
+                || ContainsKey("storage.file.segment.max.bytes")
+                || ContainsKey("storage.file.index.interval");
+
+            if (usesFileStorageSettings)
             {
                 if (string.IsNullOrWhiteSpace(GetString("storage.file.data.dir")))
-                    issues.Add("storage.provider=file requires storage.file.data.dir to be set.");
+                {
+                    if (string.Equals(storageProvider, "file", StringComparison.OrdinalIgnoreCase))
+                        issues.Add("storage.provider=file requires storage.file.data.dir to be set.");
+                    else
+                        issues.Add("File storage settings require storage.file.data.dir to be set.");
+                }
+
+                ValidatePositiveLong(issues, "storage.file.segment.max.bytes", GetString("storage.file.segment.max.bytes"));
+                ValidatePositiveInt(issues, "storage.file.index.interval", GetString("storage.file.index.interval"));
+
+                if (TryParsePositiveLong(GetString("storage.file.segment.max.bytes"), out var segmentMaxBytes)
+                    && TryParsePositiveInt(GetString("storage.file.index.interval"), out var indexInterval)
+                    && indexInterval > segmentMaxBytes)
+                {
+                    issues.Add($"storage.file.index.interval ({indexInterval}) must be less than or equal to storage.file.segment.max.bytes ({segmentMaxBytes}).");
+                }
             }
 
             // SQLite/LiteDB: connection string is required
@@ -229,6 +248,42 @@ namespace TheTechIdea.Beep.StreamandEvents
             var known = new[] { "filesystem", "beep", "objectstore", "beepobjectstore" };
             if (!known.Contains(providerName, StringComparer.OrdinalIgnoreCase))
                 issues.Add($"Unsupported {configKey} '{rawProviderName}'. Supported values: filesystem, beep, objectstore.");
+        }
+
+        private static void ValidatePositiveLong(List<string> issues, string configKey, string? rawValue)
+        {
+            if (string.IsNullOrWhiteSpace(rawValue))
+                return;
+
+            if (!TryParsePositiveLong(rawValue, out _))
+                issues.Add($"{configKey} must be a positive integer.");
+        }
+
+        private static void ValidatePositiveInt(List<string> issues, string configKey, string? rawValue)
+        {
+            if (string.IsNullOrWhiteSpace(rawValue))
+                return;
+
+            if (!TryParsePositiveInt(rawValue, out _))
+                issues.Add($"{configKey} must be a positive integer.");
+        }
+
+        private static bool TryParsePositiveLong(string? rawValue, out long value)
+        {
+            if (long.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out value) && value > 0)
+                return true;
+
+            value = 0;
+            return false;
+        }
+
+        private static bool TryParsePositiveInt(string? rawValue, out int value)
+        {
+            if (int.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out value) && value > 0)
+                return true;
+
+            value = 0;
+            return false;
         }
 
         public string GetString(string key, string defaultValue = null)
@@ -440,7 +495,9 @@ namespace TheTechIdea.Beep.StreamandEvents
                 ClusterId = GetString("cluster.id"),
                 Role = GetEnum("node.role", NodeRole.ControllerBroker),
                 // storage.provider takes precedence; fall back to legacy storage.type
-                StorageProviderName = GetString("storage.provider") ?? GetString("storage.type"),
+                StorageProviderName = GetString("storage.provider")
+                    ?? GetString("storage.type")
+                    ?? (ContainsKey("storage.file.data.dir") ? "file" : null),
                 IdempotencyProviderName = GetString("idempotency.provider"),
                 DeadLetterProviderName = GetString("dlq.provider"),
                 OutboxProviderName = GetString("outbox.provider"),

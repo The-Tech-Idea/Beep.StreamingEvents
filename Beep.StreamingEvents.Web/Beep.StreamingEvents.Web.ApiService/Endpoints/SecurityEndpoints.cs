@@ -70,7 +70,7 @@ public static class SecurityEndpoints
         // Audit log
         group.MapGet("/audit", async (
             IStreamingAdminService svc,
-            string? principal, string? action, string? result,
+            string? principal, string? action, string? resource, string? result,
             DateTimeOffset? from, DateTimeOffset? to,
             int page = 1, int pageSize = 50,
             CancellationToken ct = default) =>
@@ -79,6 +79,7 @@ public static class SecurityEndpoints
             {
                 Principal = principal,
                 Action    = action,
+                Resource  = resource,
                 Result    = result,
                 From      = from,
                 To        = to,
@@ -87,9 +88,22 @@ public static class SecurityEndpoints
             return r.IsSuccess ? Results.Ok(r.Value) : Results.Problem(r.ErrorMessage, statusCode: r.StatusCode);
         }).WithName("GetAuditLogs").WithSummary("Query the audit log (paginated, filterable)");
 
-        group.MapGet("/audit/count", async (IStreamingAdminService svc, CancellationToken ct) =>
+        group.MapGet("/audit/count", async (
+            IStreamingAdminService svc,
+            string? principal, string? action, string? resource, string? result,
+            DateTimeOffset? from, DateTimeOffset? to,
+            CancellationToken ct) =>
         {
-            var r = await svc.GetAuditLogTotalCountAsync(new AuditLogFilter(), ct);
+            var filter = new AuditLogFilter
+            {
+                Principal = principal,
+                Action = action,
+                Resource = resource,
+                Result = result,
+                From = from,
+                To = to,
+            };
+            var r = await svc.GetAuditLogTotalCountAsync(filter, ct);
             return r.IsSuccess ? Results.Ok(r.Value) : Results.Problem(r.ErrorMessage, statusCode: r.StatusCode);
         }).WithName("GetAuditLogCount").WithSummary("Total count of audit log entries");
 

@@ -1,0 +1,14 @@
+@using MudBlazor
+
+@if (Visible)
+{
+    <MudProgressCircular Size="@Size"
+                         Indeterminate="true"
+                         Class="@CssClass" />
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public Size Size { get; set; } = Size.Small;
+    [Parameter] public string CssClass { get; set; } = "mr-2";
+}

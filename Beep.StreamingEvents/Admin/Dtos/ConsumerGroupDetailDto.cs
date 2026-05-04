@@ -11,4 +11,5 @@ public sealed record ConsumerGroupDetailDto
     public IReadOnlyList<string>              Topics        { get; init; } = [];
     public IReadOnlyList<ConsumerMemberDto>   Members       { get; init; } = [];
     public IReadOnlyList<PartitionLagDto>     PartitionLags { get; init; } = [];
+    public IReadOnlyList<ConsumerGroupStateTransitionDto> StateHistory  { get; init; } = [];
 }

@@ -1,6 +1,7 @@
 using Beep.StreamingEvents.Web.Contracts.Constants;
 using TheTechIdea.Beep.StreamandEvents;
 using TheTechIdea.Beep.StreamandEvents.Admin;
+using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,6 +24,22 @@ public static class ClusterEndpoints
         .WithName("GetClusterSummary")
         .WithSummary("Get cluster summary");
 
+        group.MapGet("/config", async (IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.GetClusterConfigAsync(ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("GetClusterConfig")
+        .WithSummary("Get the editable cluster configuration projected from persisted node configs");
+
+        group.MapPut("/config", async (ClusterConfigUpdateDto config, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.UpdateClusterConfigAsync(config, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("UpdateClusterConfig")
+        .WithSummary("Persist shared cluster defaults across the node configs that back the active cluster");
+
         group.MapGet("/nodes", async (IStreamingAdminService service, CancellationToken ct) =>
         {
             var result = await service.GetNodesAsync(ct);
@@ -30,6 +47,14 @@ public static class ClusterEndpoints
         })
         .WithName("GetNodes")
         .WithSummary("List broker nodes");
+
+        group.MapGet("/nodes/health", async (IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.GetNodeHealthAsync(ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("GetNodeHealth")
+        .WithSummary("List node health snapshots");
 
         // ── Node Administration ───────────────────────────────────────────────
 
@@ -86,6 +111,15 @@ public static class ClusterEndpoints
         })
         .WithName("RestartLiveNode")
         .WithSummary("Gracefully restart a live node while preserving its stable identity");
+
+        group.MapPost("/nodes/{nodeId}/live/reassign-partitions", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
+        {
+            var result = await service.AdminReassignNodePartitionsAsync(nodeId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value)
+                                    : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
+        })
+        .WithName("ReassignNodePartitions")
+        .WithSummary("Trigger a cluster-wide rebalance to refresh partition placement for the selected node");
 
         group.MapPatch("/nodes/{nodeId}/role", async (string nodeId, RoleUpdateRequest req, IStreamingAdminService service, CancellationToken ct) =>
         {

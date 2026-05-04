@@ -1,66 +1,182 @@
-@page "/connectors"
+@page "/platform/connectors"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Connectors
 
 <PageTitle>Connectors — Beep Streaming Admin</PageTitle>
 
-<div class="d-flex justify-space-between align-center mb-4">
-    <MudText Typo="Typo.h4">Connectors</MudText>
-    <MudButton Variant="Variant.Filled"
-               Color="Color.Primary"
-               StartIcon="@Icons.Material.Filled.Add"
-               OnClick="OpenCreateDialog">
-        Deploy Connector
-    </MudButton>
-</div>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Connectors</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Connectors</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Connectors move data between Beep Streaming and external systems. Use this page to review deployment health,
+                    direction, and throughput before moving into functions, query tooling, or geo-replication.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenCreateDialog">
+                        Deploy connector
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="LoadConnectorsAsync">
+                        Refresh
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Functions"
+                               StartIcon="@Icons.Material.Filled.Functions">
+                        Functions
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Query"
+                               StartIcon="@Icons.Material.Filled.Terminal">
+                        BeepQL
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.GeoReplication"
+                               StartIcon="@Icons.Material.Filled.Public">
+                        Geo-replication
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-@if (_error is not null)
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered connectors</MudText>
+                        <MudText Typo="Typo.h6">@FilteredItems.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Running</MudText>
+                        <MudText Typo="Typo.h6">@RunningConnectorCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Source connectors</MudText>
+                        <MudText Typo="Typo.h6">@SourceConnectorCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Failed records</MudText>
+                        <MudText Typo="Typo.h6">@FilteredFailedRecordCount.ToString("N0")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            CssClass="mb-3"
+            OnRetry="LoadConnectorsAsync" />
+
+<MudPaper Class="pa-4 mb-4" Elevation="1">
+    <MudGrid Spacing="2" AlignItems="AlignItems.Center">
+        <MudItem xs="12" md="6">
+            <MudTextField @bind-Value="_searchText"
+                          Placeholder="Search connectors by name, topic, type, or status..."
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          DebounceInterval="250"
+                          Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="string" Label="Status" @bind-Value="_statusFilter">
+                <MudSelectItem T="string" Value="@string.Empty">All statuses</MudSelectItem>
+                @foreach (var status in AvailableStatuses)
+                {
+                    <MudSelectItem T="string" Value="@status">@status</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="string" Label="Direction" @bind-Value="_directionFilter">
+                <MudSelectItem T="string" Value="@string.Empty">All directions</MudSelectItem>
+                @foreach (var direction in AvailableDirections)
+                {
+                    <MudSelectItem T="string" Value="@direction">@direction</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-2 flex-wrap gap-2">
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Showing @FilteredItems.Count of @_items.Count connector(s). Exports use the filtered result set.
+        </MudText>
+        <TableExportActions OnExportCsv="ExportConnectorsCsvAsync"
+                            OnExportJson="ExportConnectorsJsonAsync"
+                            Disabled="@(_isLoading || ExportService.IsExporting || FilteredItems.Count == 0)" />
+    </MudStack>
+</MudPaper>
+
+@if (_isLoading && !_items.Any())
 {
-    <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
+    <TableLoadingSkeleton Rows="6" Columns="8" />
 }
-
-<MudTable T="ConnectorSummaryDto"
-          Items="_items"
-          Loading="@_isLoading"
-          Hover="true" Dense="true" Striped="true"
-          OnRowClick="@((TableRowClickEventArgs<ConnectorSummaryDto> e) => ViewDetail(e.Item))">
-    <HeaderContent>
-        <MudTh>Name</MudTh>
-        <MudTh>Type</MudTh>
-        <MudTh>Direction</MudTh>
-        <MudTh>Topic</MudTh>
-        <MudTh>Status</MudTh>
-        <MudTh>Records</MudTh>
-        <MudTh>Failed</MudTh>
-        <MudTh></MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd DataLabel="Name">@context.Name</MudTd>
-        <MudTd DataLabel="Type">@context.Type</MudTd>
-        <MudTd DataLabel="Direction">
-            <MudChip T="string" Size="Size.Small"
-                     Color="@(context.Direction == "Source" ? Color.Info : Color.Warning)"
-                     Variant="Variant.Outlined">
-                @context.Direction
-            </MudChip>
-        </MudTd>
-        <MudTd DataLabel="Topic">@context.Topic</MudTd>
-        <MudTd DataLabel="Status">
-            <MudChip T="string" Size="Size.Small"
-                     Color="@GetStatusColor(context.Status)"
-                     Variant="Variant.Filled">
-                @context.Status
-            </MudChip>
-        </MudTd>
-        <MudTd DataLabel="Records">@context.RecordsProcessed.ToString("N0")</MudTd>
-        <MudTd DataLabel="Failed">@context.RecordsFailed.ToString("N0")</MudTd>
-        <MudTd>
-            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small">
-                <MudMenuItem OnClick="@(() => Pause(context.Name))">Pause</MudMenuItem>
-                <MudMenuItem OnClick="@(() => Resume(context.Name))">Resume</MudMenuItem>
-                <MudMenuItem OnClick="@(() => Restart(context.Name))">Restart</MudMenuItem>
-                <MudMenuItem OnClick="@(() => Delete(context.Name))">Delete</MudMenuItem>
-            </MudMenu>
-        </MudTd>
-    </RowTemplate>
-</MudTable>
+else
+{
+    <MudTable T="ConnectorSummaryDto"
+              Items="FilteredItems"
+              Loading="@_isLoading"
+              Hover="true" Dense="true" Striped="true"
+              OnRowClick="@((TableRowClickEventArgs<ConnectorSummaryDto> e) => ViewDetail(e.Item))">
+        <HeaderContent>
+            <MudTh>Name</MudTh>
+            <MudTh>Type</MudTh>
+            <MudTh>Direction</MudTh>
+            <MudTh>Topic</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Records</MudTh>
+            <MudTh>Failed</MudTh>
+            <MudTh></MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Name">@context.Name</MudTd>
+            <MudTd DataLabel="Type">@context.Type</MudTd>
+            <MudTd DataLabel="Direction">
+                <MudChip T="string" Size="Size.Small"
+                         Color="@(context.Direction == "Source" ? Color.Info : Color.Warning)"
+                         Variant="Variant.Outlined">
+                    @context.Direction
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="Topic">@context.Topic</MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Size="Size.Small"
+                         Color="@GetStatusColor(context.Status)"
+                         Variant="Variant.Filled">
+                    @context.Status
+                </MudChip>
+            </MudTd>
+            <MudTd DataLabel="Records">@context.RecordsProcessed.ToString("N0")</MudTd>
+            <MudTd DataLabel="Failed">@context.RecordsFailed.ToString("N0")</MudTd>
+            <MudTd>
+                <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small">
+                    <MudMenuItem OnClick="@(() => Pause(context.Name))">Pause</MudMenuItem>
+                    <MudMenuItem OnClick="@(() => Resume(context.Name))">Resume</MudMenuItem>
+                    <MudMenuItem OnClick="@(() => Restart(context.Name))">Restart</MudMenuItem>
+                    <MudMenuItem OnClick="@(() => Delete(context.Name))">Delete</MudMenuItem>
+                </MudMenu>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Color="Color.Secondary" Class="pa-4">@EmptyStateMessage</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}

@@ -103,6 +103,62 @@ public sealed class NodeRuntimeProfileHttpClientTest
         Assert.Equal("Node ID is required.", response.ValidationIssues[0].Message);
     }
 
+    [Fact]
+    public async Task SwitchStorageProviderAsync_PostsHotMigrationRequest()
+    {
+        using var handler = new StubHttpMessageHandler(_ => CreateJsonResponse(new NodeRuntimeProfileActionResponse(
+            true,
+            false,
+            "Switched storage provider.",
+            null,
+            "None",
+            new[] { "Live data migration completed before the config update." },
+            Array.Empty<OperatorValidationIssue>(),
+            new NodeRuntimeProfileSnapshot(
+                "api-node-1",
+                "Local ApiService Node",
+                "Broker",
+                "file",
+                "./beep-data",
+                false,
+                Array.Empty<string>(),
+                1,
+                true,
+                9091,
+                true,
+                @"C:\runtime\beepstream.json",
+                null,
+                true,
+                new[] { @"C:\runtime\beepstream.json" }))));
+
+        using var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://apiservice")
+        };
+
+        var client = new NodeRuntimeProfileHttpClient(httpClient);
+        var response = await client.SwitchStorageProviderAsync(new NodeRuntimeProfileStorageSwitchRequest(
+            "file",
+            "./beep-data",
+            Hot: true,
+            ConfigPath: @"C:\runtime\beepstream.json"));
+
+        Assert.True(response.IsSuccess);
+        Assert.NotNull(handler.LastRequest);
+        Assert.Equal(HttpMethod.Post, handler.LastRequest!.Method);
+        Assert.Equal("/api/v1/node-config/storage/switch", handler.LastRequest.RequestUri!.PathAndQuery);
+
+        using var payload = JsonDocument.Parse(handler.LastRequestBody!);
+        Assert.True(TryGetPropertyIgnoreCase(payload.RootElement, "provider", out var provider));
+        Assert.Equal("file", provider.GetString());
+        Assert.True(TryGetPropertyIgnoreCase(payload.RootElement, "connection", out var connection));
+        Assert.Equal("./beep-data", connection.GetString());
+        Assert.True(TryGetPropertyIgnoreCase(payload.RootElement, "hot", out var hot));
+        Assert.True(hot.GetBoolean());
+        Assert.True(TryGetPropertyIgnoreCase(payload.RootElement, "configPath", out var configPath));
+        Assert.Equal(@"C:\runtime\beepstream.json", configPath.GetString());
+    }
+
     private static HttpResponseMessage CreateJsonResponse<T>(T payload, HttpStatusCode statusCode = HttpStatusCode.OK)
         => new(statusCode)
         {
@@ -112,6 +168,21 @@ public sealed class NodeRuntimeProfileHttpClientTest
                 "application/json")
         };
 
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
     private sealed class StubHttpMessageHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, HttpResponseMessage> _handler;
@@ -120,11 +191,15 @@ public sealed class NodeRuntimeProfileHttpClientTest
             => _handler = handler;
 
         public HttpRequestMessage? LastRequest { get; private set; }
+        public string? LastRequestBody { get; private set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastRequest = request;
-            return Task.FromResult(_handler(request));
+            LastRequestBody = request.Content is null
+                ? null
+                : await request.Content.ReadAsStringAsync(cancellationToken);
+            return _handler(request);
         }
     }
 }

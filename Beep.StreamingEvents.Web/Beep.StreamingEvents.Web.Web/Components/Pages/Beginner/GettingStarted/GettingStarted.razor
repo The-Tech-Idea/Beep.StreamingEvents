@@ -1,0 +1,237 @@
+@page "/beginner/getting-started"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@inject IUIModeService ModeService
+@inject NavigationManager Nav
+
+<div class="beep-beginner-home">
+    <MudPaper Elevation="0" Class="beep-beginner-hero mb-6">
+        <MudGrid Spacing="4">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Guided Tour</MudChip>
+                    <MudText Typo="Typo.h3">Learn the flow before you build</MudText>
+                    <MudText Typo="Typo.body1" Color="Color.Secondary">
+                        This walkthrough turns event-streaming concepts into the six practical checkpoints most teams need first:
+                        understand the flow, create a topic, send a message, add a consumer, check health, and only then branch into advanced tools.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Class="mt-2 beep-beginner-hero-actions">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
+                            Start with a topic
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
+                            Back to simple home
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudPaper Elevation="0" Class="beep-beginner-focus-card">
+                    <MudText Typo="Typo.caption" Class="beep-kicker">What you will finish with</MudText>
+                    <MudText Typo="Typo.h5" Class="mt-3 mb-1">A usable first workflow</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        By the end of this page you should know which page to open next, what each core term means, and when the advanced workspace becomes worth the extra detail.
+                    </MudText>
+
+                    <MudStack Spacing="2" Class="mt-4">
+                        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                            <MudIcon Icon="@Icons.Material.Filled.Topic" Color="Color.Primary" Size="Size.Small" />
+                            <MudText Typo="Typo.body2">Topics hold the messages your apps publish.</MudText>
+                        </MudStack>
+                        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                            <MudIcon Icon="@Icons.Material.Filled.Send" Color="Color.Secondary" Size="Size.Small" />
+                            <MudText Typo="Typo.body2">Messages prove the flow works end to end.</MudText>
+                        </MudStack>
+                        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                            <MudIcon Icon="@Icons.Material.Filled.Group" Color="Color.Success" Size="Size.Small" />
+                            <MudText Typo="Typo.body2">Consumers read messages and turn them into work.</MudText>
+                        </MudStack>
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudGrid Spacing="3" Class="mb-6">
+        <MudItem xs="12" md="4">
+            <div class="beep-admin-inline-stat">
+                <span>Tour size</span>
+                <strong>6 checkpoints</strong>
+            </div>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <div class="beep-admin-inline-stat">
+                <span>Best for</span>
+                <strong>First operator session</strong>
+            </div>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <div class="beep-admin-inline-stat">
+                <span>Advanced mode</span>
+                <strong>Optional later</strong>
+            </div>
+        </MudItem>
+    </MudGrid>
+
+    <MudText Typo="Typo.h5" Class="mb-1">Follow the simple path</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        Move through these checkpoints in order. They map directly to the beginner pages you already have available.
+    </MudText>
+
+    <MudGrid Spacing="3" Class="mb-6">
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">Step 1</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Understand the basics</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h6">Think of Beep Streaming as the delivery layer between apps</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Publishers send messages into topics, and consumers read those messages independently. That is the core mental model behind almost every page in the beginner workspace.
+                    </MudText>
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                        Topic = message channel, Message = the event payload, Consumer = the app or worker reading the stream.
+                    </MudAlert>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
+                        Open simple home
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">Step 2</MudChip>
+                        <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">First build action</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h6">Create your first topic</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Topics are the named channels where messages land. Start with one clear topic for one workflow rather than modeling everything up front.
+                    </MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
+                        Create a topic
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">Step 3</MudChip>
+                        <MudChip T="string" Color="Color.Secondary" Variant="Variant.Outlined" Size="Size.Small">Prove the flow</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h6">Send a test message</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        A test message confirms the topic exists, the payload looks right, and your team can see the flow end to end before consumers depend on it.
+                    </MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSendMessage)">
+                        Send a message
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">Step 4</MudChip>
+                        <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Add a reader</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h6">Create a consumer group</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Consumers read from topics and turn messages into work. Consumer groups let multiple workers share that load without duplicating effort.
+                    </MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateConsumer)">
+                        Set up a consumer
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">Step 5</MudChip>
+                        <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small">Check health</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h6">Review reliability before scaling up</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Once messages are moving, check the reliability view for failed deliveries or lag. Switch to advanced metrics only when you need deeper throughput and latency analysis.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerReliability)">
+                            Open reliability
+                        </MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Metrics)">
+                            Open advanced metrics
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">Step 6</MudChip>
+                        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Expand only when needed</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h6">Move to advanced mode when the simple path feels too narrow</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Advanced mode is for grouped admin navigation, detailed observability, connectors, security, and deeper cluster operations. You do not need it to finish a first working message flow.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SwitchToAdvancedAsync">
+                            Switch to advanced mode
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSettings)">
+                            Compare both modes
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudPaper Elevation="0" Class="beep-beginner-callout">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="8">
+                <MudText Typo="Typo.h6" Class="mb-1">Prefer the shortest path?</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    If you already understand the terms, skip straight to create-topic, send-message, and create-consumer. Come back here any time when a teammate needs the beginner explanation.
+                </MudText>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudStack Class="beep-beginner-callout-action">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
+                        Jump to create topic
+                    </MudButton>
+                </MudStack>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+</div>
+
+@code {
+    private async Task SwitchToAdvancedAsync()
+    {
+        await ModeService.SetModeAsync(UIMode.Advanced);
+        Nav.NavigateTo(NavConstants.Dashboard);
+    }
+
+    private async Task OpenAdvancedAsync(string route)
+    {
+        await ModeService.SetModeAsync(UIMode.Advanced);
+        Nav.NavigateTo(route);
+    }
+}

@@ -1,4 +1,4 @@
-@page "/topics/{TopicName}"
+@page "/streams/topics/{TopicName}"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics
 
@@ -7,41 +7,112 @@
 @* Breadcrumb *@
 <MudBreadcrumbs Items="@_breadcrumbs" Class="mb-2 px-0" />
 
+<RetryAlert Message="@(_topic is null ? _error : null)"
+            OnRetry="LoadTopicAsync" />
+
 @if (_isLoading && _topic is null)
 {
-    <MudProgressLinear Indeterminate="true" Class="mb-4" />
+    <TableLoadingSkeleton Rows="7" Columns="6" />
 }
-else if (_error is not null && _topic is null)
+else if (_topic is { } topic)
 {
-    <MudAlert Severity="Severity.Error">@_error</MudAlert>
-}
-else
-{
-    var topic = _topic;
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Topic Detail</MudChip>
+                        @if (topic.IsInternal)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined">Internal</MudChip>
+                        }
+                    </MudStack>
+                    <MudText Typo="Typo.h4">@TopicName</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Review partition distribution, edit topic configuration, and branch into message browsing when the issue is payload-level instead of topic-level.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Topics"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            All topics
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.MessagesForTopic(TopicName)"
+                                   StartIcon="@Icons.Material.Filled.Message">
+                            Browse messages
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Error"
+                                   StartIcon="@Icons.Material.Filled.Delete"
+                                   Disabled="@topic.IsInternal"
+                                   OnClick="ConfirmDelete">
+                            Delete
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
 
-    <div class="d-flex justify-space-between align-center mb-4">
-        <div class="d-flex align-center gap-2">
-            <MudText Typo="Typo.h4">@TopicName</MudText>
-            @if (topic?.IsInternal == true)
-            {
-                <MudChip T="string" Size="Size.Small" Color="Color.Default" Variant="Variant.Outlined" Label="true">
-                    internal
-                </MudChip>
-            }
-        </div>
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Error"
-                   StartIcon="@Icons.Material.Filled.Delete"
-                   Disabled="@(topic?.IsInternal == true)"
-                   OnClick="ConfirmDelete">
-            Delete
-        </MudButton>
-    </div>
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Partitions</MudText>
+                            <MudText Typo="Typo.h6">@topic.PartitionCount</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Messages</MudText>
+                            <MudText Typo="Typo.h6">@topic.MessageCount.ToString("N0")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Config values</MudText>
+                            <MudText Typo="Typo.h6">@topic.Config.Count</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Busiest</MudText>
+                            <MudText Typo="Typo.h6">@(BusiestPartition is null ? "N/A" : $"P{BusiestPartition.PartitionId}")</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
 
     <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" Class="mb-4">
 
         @* ── Partitions Tab ──────────────────────────────────────────── *@
         <MudTabPanel Text="Partitions" Icon="@Icons.Material.Filled.AccountTree">
+            @if (topic is not null)
+            {
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4 mt-3 mb-3">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                            <MudText Typo="Typo.h6">Partition Distribution</MudText>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@topic.PartitionCount partitions</MudChip>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@topic.MessageCount.ToString("N0") messages</MudChip>
+                            @if (BusiestPartition is not null)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">
+                                    Busiest P@BusiestPartition.PartitionId: @BusiestPartition.MessageCount.ToString("N0")
+                                </MudChip>
+                            }
+                        </MudStack>
+                        <TableExportActions OnExportCsv="ExportPartitionsCsvAsync"
+                                            OnExportJson="ExportPartitionsJsonAsync"
+                                            Disabled="@(_isLoading || _isExportingPartitions || topic.Partitions.Count == 0)" />
+                    </MudStack>
+
+                    <PartitionDistributionChart Partitions="@topic.Partitions" />
+                </MudPaper>
+            }
+
             <MudTable T="PartitionInfoDto"
                       Items="@(topic?.Partitions ?? [])"
                       Dense="true"
@@ -69,8 +140,7 @@ else
                     <MudTd>
                         <PartitionBar PartitionId="@context.PartitionId"
                                       StartOffset="@context.StartOffset"
-                                      EndOffset="@context.EndOffset"
-                                      IsLeader="@(context.LeaderNodeId == _topic?.Name)" />
+                                      EndOffset="@context.EndOffset" />
                     </MudTd>
                 </RowTemplate>
                 <NoRecordsContent>
@@ -89,6 +159,14 @@ else
             {
                 <MudAlert Severity="Severity.Error" Class="mb-2">@_error</MudAlert>
             }
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Spacing="2" Class="mt-3">
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Showing @_editableConfig.Count configuration value(s)
+                </MudText>
+                <TableExportActions OnExportCsv="ExportConfigCsvAsync"
+                                    OnExportJson="ExportConfigJsonAsync"
+                                    Disabled="@(_isSavingConfig || _isExportingConfig || _editableConfig.Count == 0)" />
+            </MudStack>
             <MudTable T="KeyValuePair<string,string>"
                       Items="@_editableConfig"
                       Dense="true"
@@ -130,7 +208,7 @@ else
                 </MudText>
                 <MudButton Variant="Variant.Outlined"
                            Color="Color.Primary"
-                           Href="@($"/messages?topic={Uri.EscapeDataString(TopicName)}")">
+                           Href="@NavConstants.MessagesForTopic(TopicName)">
                     Browse Messages
                 </MudButton>
             </div>
@@ -139,20 +217,3 @@ else
     </MudTabs>
 }
 
-@if (_confirmDeleteVisible)
-{
-    <MudDialog Visible="true" Options="@(new DialogOptions { CloseButton = false, MaxWidth = MaxWidth.ExtraSmall })">
-        <TitleContent>
-            <MudText Typo="Typo.h6">Delete Topic</MudText>
-        </TitleContent>
-        <DialogContent>
-            <MudText>
-                Are you sure you want to delete <strong>@TopicName</strong>? This action cannot be undone.
-            </MudText>
-        </DialogContent>
-        <DialogActions>
-            <MudButton OnClick="CancelDelete">Cancel</MudButton>
-            <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="ExecuteDelete">Delete</MudButton>
-        </DialogActions>
-    </MudDialog>
-}

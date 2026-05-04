@@ -64,6 +64,14 @@ public sealed class FunctionConfig
     /// <summary>Consumer group name used for this function. Defaults to "func-{Name}".</summary>
     public string? ConsumerGroup { get; set; }
 
+    /// <summary>
+    /// Partition to consume from. Defaults to 0 (single-partition consumption).
+    /// <para><b>P6-01 G-3:</b> Only one partition is consumed per function instance.
+    /// For multi-partition topics, deploy multiple function instances with different partition values,
+    /// or use a future fan-out consumer.</para>
+    /// </summary>
+    public int Partition { get; set; } = 0;
+
     /// <summary>Maximum retry count before sending to DLQ.</summary>
     public int MaxRetries { get; set; } = 3;
 

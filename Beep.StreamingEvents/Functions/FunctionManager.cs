@@ -247,17 +247,18 @@ public sealed class FunctionManager : IFunctionManager
         var consumerGroup = config.ConsumerGroup ?? $"func-{config.Name}";
         var ct = reg.CancellationSource.Token;
         const int batchSize = 100;
+        var partition = config.Partition;
 
         try
         {
             // Get committed offset to resume from
-            var offset = await _storage.GetCommittedOffsetAsync(consumerGroup, config.InputTopic, 0, ct);
+            var offset = await _storage.GetCommittedOffsetAsync(consumerGroup, config.InputTopic, partition, ct);
             if (offset < 0) offset = 0;
             else offset++; // start after last committed
 
             while (!ct.IsCancellationRequested)
             {
-                var messages = await _storage.ReadAsync(config.InputTopic, 0, offset, batchSize, ct);
+                var messages = await _storage.ReadAsync(config.InputTopic, partition, offset, batchSize, ct);
                 if (messages.Count == 0)
                 {
                     // No new messages — poll with backoff
@@ -306,7 +307,7 @@ public sealed class FunctionManager : IFunctionManager
                                     EventId = msg.EventId,
                                     Timestamp = msg.Timestamp
                                 };
-                                await _storage.AppendAsync(config.DeadLetterTopic, 0, dlqMsg, ct);
+                                await _storage.AppendAsync(config.DeadLetterTopic, partition, dlqMsg, ct);
                             }
                             catch (Exception dlqEx)
                             {
@@ -334,7 +335,7 @@ public sealed class FunctionManager : IFunctionManager
                     break;
 
                 // Commit offset after batch
-                await _storage.CommitOffsetAsync(consumerGroup, config.InputTopic, 0, offset - 1, ct);
+                await _storage.CommitOffsetAsync(consumerGroup, config.InputTopic, partition, offset - 1, ct);
             }
         }
         catch (OperationCanceledException)

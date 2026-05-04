@@ -36,6 +36,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             _offsetStore = offsetStore;
         }
 
+        public IStreamStorageProvider StorageProvider => _storage;
+
         // ── IBrokerAdapter.BrokerType ─────────────────────────────────────────
 
         public string BrokerType => "StorageBacked";

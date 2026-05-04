@@ -1,16 +1,79 @@
-@page "/dlq"
+@page "/reliability/dlq"
 @layout AdminLayout
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>Dead Letter Queue</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Dead Letter Queue</MudText>
-    <MudSpacer />
-    <MudButton Variant="Variant.Outlined"
-               Color="Color.Warning"
-               StartIcon="@Icons.Material.Filled.DeleteSweep"
-               OnClick="ConfirmPurge">Purge All</MudButton>
-</MudStack>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small">Reliability</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Dead Letter Queue</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Dead Letter Queue</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    The DLQ captures messages that could not be processed successfully. Review failure patterns here, replay recoverable messages,
+                    and move to sagas or outbox when the issue belongs to broader workflow reliability.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="LoadDlqAsync">
+                        Refresh
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Warning"
+                               StartIcon="@Icons.Material.Filled.DeleteSweep"
+                               OnClick="ConfirmPurge">
+                        Purge all
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Sagas"
+                               StartIcon="@Icons.Material.Filled.AccountTree">
+                        Sagas
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Outbox"
+                               StartIcon="@Icons.Material.Filled.Outbox">
+                        Outbox
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered entries</MudText>
+                        <MudText Typo="Typo.h6">@FilteredEntryCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Affected topics</MudText>
+                        <MudText Typo="Typo.h6">@AffectedTopicCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Error types</MudText>
+                        <MudText Typo="Typo.h6">@DistinctErrorTypeCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Highest retry count</MudText>
+                        <MudText Typo="Typo.h6">@HighestRetryCount</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 @if (_error is { } err)
 {
@@ -25,6 +88,14 @@
                   Immediate="true"
                   DebounceInterval="300"
                   Clearable="true" />
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Showing @FilteredEntryCount of @_entries.Count DLQ entr@(FilteredEntryCount == 1 ? "y" : "ies"). Exports use the filtered result set.
+        </MudText>
+        <TableExportActions OnExportCsv="ExportDlqCsvAsync"
+                            OnExportJson="ExportDlqJsonAsync"
+                            Disabled="@(_isLoading || _isExporting || FilteredEntryCount == 0)" />
+    </MudStack>
 </MudPaper>
 
 <MudMessageBox @ref="_purgeBox" Title="Purge all DLQ entries?"

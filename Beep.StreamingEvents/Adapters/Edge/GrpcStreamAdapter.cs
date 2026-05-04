@@ -252,7 +252,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             var respBytes  = await InvokeUnaryAsync(_topicExistsMethod,
                 JsonSerializer.SerializeToUtf8Bytes(req, _jsonOpts), ct).ConfigureAwait(false);
             var response   = Deserialize<BoolResponse>(respBytes, "TopicExists");
-            return response?.Result ?? false;
+            return response is { Result: true };
         }
 
         public async Task EnsureTopicAsync(TopicDescriptor descriptor, CancellationToken ct = default)

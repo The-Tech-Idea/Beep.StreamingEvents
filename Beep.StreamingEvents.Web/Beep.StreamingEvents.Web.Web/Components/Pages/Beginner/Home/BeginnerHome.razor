@@ -1,0 +1,327 @@
+@page "/beginner"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@inject IStreamingAdminClient AdminClient
+@inject IUIModeService ModeService
+@inject NavigationManager Nav
+
+<div class="beep-beginner-home">
+    <MudPaper Elevation="0" Class="beep-beginner-hero mb-6">
+        <MudGrid Spacing="4">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Simple View</MudChip>
+                    <MudText Typo="Typo.h3">Start with the basics</MudText>
+                    <MudText Typo="Typo.body1" Color="Color.Secondary">
+                        Create a topic, send a message, and add a consumer without digging through the full admin workspace.
+                        Advanced tools stay one switch away until you need them.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Class="mt-2 beep-beginner-hero-actions">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerGettingStarted)">
+                            Take guided tour
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="OpenRecommendedAction">
+                            @RecommendedActionText
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudPaper Elevation="0" Class="beep-beginner-focus-card">
+                    @if (_loading)
+                    {
+                        <MudStack Spacing="2" AlignItems="AlignItems.Center" Justify="Justify.Center" Class="beep-beginner-focus-loading">
+                            <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Checking your workspace...</MudText>
+                        </MudStack>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption" Class="beep-kicker">Recommended next step</MudText>
+                        <MudChip T="string" Color="@RecommendedColor" Variant="Variant.Outlined" Size="Size.Small" Class="mt-3">
+                            @RecommendedLabel
+                        </MudChip>
+                        <MudText Typo="Typo.h5" Class="mt-3 mb-1">@RecommendedTitle</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@RecommendedDescription</MudText>
+                        <MudButton Variant="Variant.Filled" Color="@RecommendedColor" Class="mt-4" OnClick="OpenRecommendedAction">
+                            @RecommendedActionText
+                        </MudButton>
+                    }
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <MudText Typo="Typo.h5" Class="mb-1">Your workspace at a glance</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        A quick summary of what you already have running.
+    </MudText>
+
+    @if (_loading)
+    {
+        <MudGrid Spacing="4" Class="mb-6">
+            @for (int i = 0; i < 4; i++)
+            {
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSkeleton Width="100%" Height="96px" AnimationType="AnimationType.Wave" />
+                </MudItem>
+            }
+        </MudGrid>
+    }
+    else
+    {
+        <MudGrid Spacing="4" Class="mb-6">
+            <MudItem xs="12" sm="6" md="3">
+                <SimpleMetricCard Label="Topics created" Value="@_topicCount.ToString()" StatusColor="@Color.Primary" HelpText="Topics are the channels where your messages flow" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <SimpleMetricCard Label="Consumers running" Value="@_consumerCount.ToString()" StatusColor="@Color.Success" HelpText="Consumers are the apps reading messages from topics" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <SimpleMetricCard Label="Messages to review" Value="@_dlqCount.ToString()" StatusColor="@(_dlqCount > 0 ? Color.Warning : Color.Success)" HelpText="These are messages that failed processing and may need retry" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <SimpleMetricCard Label="Workspace status" Value="@_systemStatus" StatusColor="@_systemStatusColor" HelpText="Overall health of your simple workspace" />
+            </MudItem>
+        </MudGrid>
+    }
+
+    <MudGrid Spacing="4" Class="mb-6">
+        <MudItem xs="12" lg="8">
+            <MudText Typo="Typo.h5" Class="mb-1">Simple path</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                Follow these steps in order. They cover the core workflow most teams need first.
+            </MudText>
+
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="4">
+                    <TaskCard Icon="@Icons.Material.Filled.AddCircle"
+                              Title="Create your first topic"
+                              Description="Set up the message channel your applications will use"
+                              ActionText="Create topic"
+                              Difficulty="CardDifficulty.Beginner"
+                              OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <TaskCard Icon="@Icons.Material.Filled.Send"
+                              Title="Send a test message"
+                              Description="Publish a message so you can see the flow working end to end"
+                              ActionText="Send message"
+                              Difficulty="CardDifficulty.Intermediate"
+                              OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSendMessage)" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <TaskCard Icon="@Icons.Material.Filled.GroupAdd"
+                              Title="Add a consumer"
+                              Description="Set up a reader so another app can receive your messages"
+                              ActionText="Create consumer"
+                              Difficulty="CardDifficulty.Intermediate"
+                              OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateConsumer)" />
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+
+        <MudItem xs="12" lg="4">
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                @if (_loading)
+                {
+                    <MudStack Spacing="2" AlignItems="AlignItems.Center" Justify="Justify.Center" Class="beep-beginner-focus-loading">
+                        <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Checking system health...</MudText>
+                    </MudStack>
+                }
+                else if (_dlqCount > 0)
+                {
+                    <MudText Typo="Typo.caption" Class="beep-kicker">Needs attention</MudText>
+                    <MudText Typo="Typo.h6" Class="mt-3 mb-1">Failed messages need review</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        @_dlqCount message(s) are waiting in the Dead Letter Queue. Review them before moving on.
+                    </MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning" Class="mt-4" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerDlq)">
+                        Open DLQ
+                    </MudButton>
+                }
+                else
+                {
+                    <MudText Typo="Typo.caption" Class="beep-kicker">Healthy</MudText>
+                    <MudText Typo="Typo.h6" Class="mt-3 mb-1">Nothing is blocked right now</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Your simple workspace has no failed messages. Keep building, or check reliability details for extra confidence.
+                    </MudText>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Success" Class="mt-4" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerReliability)">
+                        Open reliability view
+                    </MudButton>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudText Typo="Typo.h5" Class="mb-1">Explore your workspace</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        Use these shortcuts when you want to review what you already set up.
+    </MudText>
+
+    <MudGrid Spacing="3" Class="mb-6">
+        <MudItem xs="12" sm="6" lg="3">
+            <QuickActionCard Icon="@Icons.Material.Filled.Topic"
+                             Title="My Topics"
+                             Description="Review the channels you have already created"
+                             NavigationUrl="@NavConstants.BeginnerMyTopics" />
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <QuickActionCard Icon="@Icons.Material.Filled.Group"
+                             Title="My Consumers"
+                             Description="See which apps are reading from your topics"
+                             NavigationUrl="@NavConstants.BeginnerMyConsumers" />
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <QuickActionCard Icon="@Icons.Material.Filled.School"
+                             Title="Guided Tour"
+                             Description="Revisit the beginner walkthrough any time"
+                             NavigationUrl="@NavConstants.BeginnerGettingStarted" />
+        </MudItem>
+        <MudItem xs="12" sm="6" lg="3">
+            <QuickActionCard Icon="@Icons.Material.Filled.BarChart"
+                             Title="Advanced Metrics"
+                             Description="Switch when you need the full monitoring dashboard"
+                             OnClick="()=>OpenAdvancedAsync(NavConstants.Metrics)" />
+        </MudItem>
+    </MudGrid>
+
+    <MudPaper Elevation="0" Class="beep-beginner-callout">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="8">
+                <MudText Typo="Typo.h6" Class="mb-1">Need more control later?</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Advanced view unlocks detailed metrics, connectors, functions, and full cluster administration.
+                    You can switch any time from the top bar or settings.
+                </MudText>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudStack Class="beep-beginner-callout-action">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSettings)">
+                        Review simple vs advanced
+                    </MudButton>
+                </MudStack>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+</div>
+
+@code {
+    private int _topicCount;
+    private int _consumerCount;
+    private int _dlqCount;
+    private string _systemStatus = "Loading...";
+    private Color _systemStatusColor = Color.Default;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tasks = new[]
+            {
+                LoadTopicCount(),
+                LoadConsumerCount(),
+                LoadDlqCount()
+            };
+            await Task.WhenAll(tasks);
+            _systemStatus = _dlqCount == 0 ? "All Good" : "Needs Attention";
+            _systemStatusColor = _dlqCount == 0 ? Color.Success : Color.Warning;
+        }
+        catch
+        {
+            _systemStatus = "Unknown";
+            _systemStatusColor = Color.Warning;
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadTopicCount()
+    {
+        var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 1);
+        if (result.IsSuccess) _topicCount = (int)result.Value.TotalCount;
+    }
+
+    private async Task LoadConsumerCount()
+    {
+        var result = await AdminClient.GetConsumerGroupsAsync(page: 1, pageSize: 1);
+        if (result.IsSuccess) _consumerCount = (int)result.Value.TotalCount;
+    }
+
+    private async Task LoadDlqCount()
+    {
+        var result = await AdminClient.GetDlqEntriesAsync(page: 1, pageSize: 1);
+        if (result.IsSuccess) _dlqCount = (int)result.Value.TotalCount;
+    }
+
+    private string RecommendedLabel => _topicCount == 0
+        ? "Start here"
+        : _consumerCount == 0
+            ? "Next step"
+            : _dlqCount > 0
+                ? "Needs attention"
+                : "Try it now";
+
+    private string RecommendedTitle => _topicCount == 0
+        ? "Create your first topic"
+        : _consumerCount == 0
+            ? "Add a consumer"
+            : _dlqCount > 0
+                ? "Review failed messages"
+                : "Send a test message";
+
+    private string RecommendedDescription => _topicCount == 0
+        ? "Topics are the channels that carry your messages. Start by creating one simple channel."
+        : _consumerCount == 0
+            ? "Now that you have topics, add a consumer so another app can start reading from them."
+            : _dlqCount > 0
+                ? "A few messages need attention before you keep expanding your setup."
+                : "Your basics are in place. Send a message to confirm the flow is working the way you expect.";
+
+    private string RecommendedActionText => _topicCount == 0
+        ? "Create topic"
+        : _consumerCount == 0
+            ? "Create consumer"
+            : _dlqCount > 0
+                ? "Open DLQ"
+                : "Send message";
+
+    private Color RecommendedColor => _topicCount == 0
+        ? Color.Success
+        : _consumerCount == 0
+            ? Color.Info
+            : _dlqCount > 0
+                ? Color.Warning
+                : Color.Primary;
+
+    private void OpenRecommendedAction()
+    {
+        if (_topicCount == 0)
+        {
+            Nav.NavigateTo(NavConstants.BeginnerCreateTopic);
+        }
+        else if (_consumerCount == 0)
+        {
+            Nav.NavigateTo(NavConstants.BeginnerCreateConsumer);
+        }
+        else if (_dlqCount > 0)
+        {
+            Nav.NavigateTo(NavConstants.BeginnerDlq);
+        }
+        else
+        {
+            Nav.NavigateTo(NavConstants.BeginnerSendMessage);
+        }
+    }
+
+    private async Task OpenAdvancedAsync(string route)
+    {
+        await ModeService.SetModeAsync(UIMode.Advanced);
+        Nav.NavigateTo(route);
+    }
+}

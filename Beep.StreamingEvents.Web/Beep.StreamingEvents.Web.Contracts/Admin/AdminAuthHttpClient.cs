@@ -15,14 +15,29 @@ public sealed class AdminAuthHttpClient
     /// </summary>
     public async Task<string?> LoginAsync(string email, string password, CancellationToken ct = default)
     {
-        var resp = await _http.PostAsJsonAsync(
-            "/api/admin/auth/login",
-            new AdminLoginRequest(email, password),
-            ct);
+        try
+        {
+            var resp = await _http.PostAsJsonAsync(
+                "/api/admin/auth/login",
+                new AdminLoginRequest(email, password),
+                ct);
 
-        if (!resp.IsSuccessStatusCode) return null;
-        var body = await resp.Content.ReadFromJsonAsync<AdminLoginResponse>(ct);
-        return body?.AccessToken;
+            if (!resp.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var body = await resp.Content.ReadFromJsonAsync<AdminLoginResponse>(ct);
+            return body?.AccessToken;
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -31,12 +46,38 @@ public sealed class AdminAuthHttpClient
     /// </summary>
     public async Task<string?> RefreshAsync(CancellationToken ct = default)
     {
-        var resp = await _http.PostAsync("/api/admin/auth/refresh", null, ct);
-        if (!resp.IsSuccessStatusCode) return null;
-        var body = await resp.Content.ReadFromJsonAsync<AdminLoginResponse>(ct);
-        return body?.AccessToken;
+        try
+        {
+            var resp = await _http.PostAsync("/api/admin/auth/refresh", null, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var body = await resp.Content.ReadFromJsonAsync<AdminLoginResponse>(ct);
+            return body?.AccessToken;
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     public async Task LogoutAsync(CancellationToken ct = default)
-        => await _http.PostAsync("/api/admin/auth/logout", null, ct);
+    {
+        try
+        {
+            await _http.PostAsync("/api/admin/auth/logout", null, ct);
+        }
+        catch (HttpRequestException)
+        {
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+        }
+    }
 }

@@ -1,0 +1,180 @@
+@page "/beginner/send-message"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
+@using Beep.StreamingEvents.Web.Contracts.Models.ViewModels
+@inject IStreamingAdminClient AdminClient
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<WizardBase Title="Send Message"
+            Steps="@_steps"
+            CurrentStep="@_currentStep"
+            CompletedSteps="@_completedSteps"
+            IsValid="@_isValid"
+            CompleteButtonText="Send Message"
+            OnStepChanged="OnStepChanged"
+            OnCompleteAction="OnSend"
+            OnCancelAction="OnCancel">
+
+    @if (_currentStep == 0)
+    {
+        <WizardStep Title="Select Topic" Description="Choose which topic to send the message to">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudSelect T="string" @bind-Value="_selectedTopic" Label="Topic" Disabled="@(_loadingTopics || _topics.Count == 0)">
+                        @if (_topics.Count == 0 && !_loadingTopics)
+                        {
+                            <MudSelectItem T="string" Value="@("none")">No topics available</MudSelectItem>
+                        }
+                        else
+                        {
+                            @foreach (var topic in _topics)
+                            {
+                                <MudSelectItem T="string" Value="@topic.Name">@topic.Name (@topic.PartitionCount partitions)</MudSelectItem>
+                            }
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudLink OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
+                        <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Create a new topic
+                    </MudLink>
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 1)
+    {
+        <WizardStep Title="Compose Message" Description="Write your message content">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudTextField T="string" @bind-Value="_key" Label="Message Key (optional)" Placeholder="e.g., user-123" HelperText="Keys ensure related messages go to the same partition" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField T="string" @bind-Value="_value" Label="Message Value" Placeholder="{&quot;event&quot;: &quot;order.created&quot;, &quot;data&quot;: {...}}" HelperText="Enter JSON or text" Lines="6" Immediate="true" />
+                    @if (!string.IsNullOrEmpty(_value) && !IsValidJson(_value))
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Warning">Note: This doesn't appear to be valid JSON</MudText>
+                    }
+                </MudItem>
+                <MudItem xs="12">
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.FormatAlignLeft" OnClick="FormatJson" Disabled="@string.IsNullOrEmpty(_value)">Format JSON</MudButton>
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 2)
+    {
+        <WizardStep Title="Send & Confirm" Description="Review and send your message">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudSimpleTable Dense="true" Striped="true">
+                    <thead>
+                        <tr>
+                            <th>Property</th>
+                            <th>Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Topic</td><td>@_selectedTopic</td></tr>
+                        @if (!string.IsNullOrEmpty(_key)) { <tr><td>Key</td><td>@_key</td></tr> }
+                        <tr><td>Value</td><td><MudText Typo="Typo.body2" Class="beep-mono">@(_value.Length > 200 ? _value[..200] + "..." : _value)</MudText></td></tr>
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+            }
+        </WizardStep>
+    }
+</WizardBase>
+
+@code {
+    private readonly List<string> _steps = new() { "Select Topic", "Compose Message", "Send & Confirm" };
+    private int _currentStep;
+    private readonly HashSet<int> _completedSteps = new();
+    private string? _error;
+    private bool _loadingTopics;
+    private List<TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicSummaryDto> _topics = new();
+    private string _selectedTopic = "";
+    private string _key = "";
+    private string _value = "";
+    private bool _isValid => _currentStep switch
+    {
+        0 => !string.IsNullOrWhiteSpace(_selectedTopic),
+        1 => !string.IsNullOrWhiteSpace(_value),
+        2 => true,
+        _ => false
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _loadingTopics = true;
+        try
+        {
+            var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100);
+            if (result.IsSuccess) _topics = result.Value.Items.ToList();
+        }
+        catch { }
+        finally { _loadingTopics = false; }
+    }
+
+    private async Task OnStepChanged(int newStep)
+    {
+        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
+        _currentStep = newStep;
+        _error = null;
+    }
+
+    private async Task OnSend()
+    {
+        _error = null;
+        try
+        {
+            var vm = new ProduceMessageViewModel
+            {
+                Topic = _selectedTopic,
+                Key = string.IsNullOrWhiteSpace(_key) ? null : _key,
+                Value = _value
+            };
+
+            var result = await AdminClient.ProduceMessageAsync(vm);
+            if (result.IsSuccess)
+            {
+                Snackbar.Add("Message sent successfully!", Severity.Success);
+                Nav.NavigateTo(NavConstants.BeginnerMyTopics);
+            }
+            else
+            {
+                _error = result.ErrorMessage ?? "Failed to send message";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error: {ex.Message}";
+        }
+    }
+
+    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerHome);
+    private void FormatJson()
+    {
+        try
+        {
+            var doc = System.Text.Json.JsonDocument.Parse(_value);
+            var options = new System.Text.Json.JsonSerializerOptions { WriteIndented = true };
+            var element = System.Text.Json.JsonSerializer.Deserialize<object>(_value, options);
+            _value = System.Text.Json.JsonSerializer.Serialize(element, options);
+        }
+        catch { }
+    }
+
+    private static bool IsValidJson(string value)
+    {
+        try { System.Text.Json.JsonDocument.Parse(value); return true; }
+        catch { return false; }
+    }
+}

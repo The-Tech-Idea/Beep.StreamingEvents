@@ -63,7 +63,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 else
                 {
                     var existingInstance = TryToInstance(existing, path, "save");
-                    if (expectedVersion == -1 || expectedVersion == 0)
+                    if (expectedVersion == -1)
                     {
                         if (existingInstance is not null)
                             throw new SagaConcurrencyException(instance.SagaId, expectedVersion, existing.Version);

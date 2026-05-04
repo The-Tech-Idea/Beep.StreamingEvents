@@ -1,0 +1,67 @@
+@using MudBlazor
+<MudPaper Elevation="3" Class="pa-4 wizard-container">
+    @* ── Header ──────────────────────────────────────────────────── *@
+    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4">
+        <MudText Typo="Typo.h5">@Title</MudText>
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="OnCancel" />
+    </MudStack>
+
+    @* ── Step Indicator ─────────────────────────────────────────── *@
+    <StepIndicator Steps="@Steps" CurrentStep="@CurrentStep" CompletedSteps="@CompletedSteps" />
+
+    @* ── Step Content ───────────────────────────────────────────── *@
+    <MudPaper Elevation="0" Class="pa-4 mt-4" Style="min-height:200px">
+        @ChildContent
+    </MudPaper>
+
+    @* ── Footer ─────────────────────────────────────────────────── *@
+    <MudDivider Class="my-4" />
+    <MudStack Row="true" Justify="Justify.SpaceBetween">
+        <MudButton Variant="Variant.Text" Disabled="@(_currentStep == 0)" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="OnBack">Back</MudButton>
+        <MudStack Row="true" Spacing="2">
+            <MudButton Variant="Variant.Text" OnClick="OnCancel">Cancel</MudButton>
+            @if (CurrentStep < Steps.Count - 1)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward" Disabled="!IsValid" OnClick="OnNext">Next</MudButton>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Success" EndIcon="@Icons.Material.Filled.Check" Disabled="!IsValid" OnClick="OnComplete">@CompleteButtonText</MudButton>
+            }
+        </MudStack>
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "Wizard";
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public EventCallback<int> OnStepChanged { get; set; }
+    [Parameter] public EventCallback OnCompleteAction { get; set; }
+    [Parameter] public EventCallback OnCancelAction { get; set; }
+    [Parameter] public string CompleteButtonText { get; set; } = "Complete";
+    [Parameter, EditorRequired] public List<string> Steps { get; set; } = new();
+    [Parameter] public bool IsValid { get; set; } = true;
+    [Parameter] public int CurrentStep { get; set; }
+    [Parameter] public HashSet<int> CompletedSteps { get; set; } = new();
+
+    private int _currentStep => CurrentStep;
+
+    private async Task OnNext()
+    {
+        if (CurrentStep < Steps.Count - 1)
+        {
+            await OnStepChanged.InvokeAsync(CurrentStep + 1);
+        }
+    }
+
+    private async Task OnBack()
+    {
+        if (CurrentStep > 0)
+        {
+            await OnStepChanged.InvokeAsync(CurrentStep - 1);
+        }
+    }
+
+    private async Task OnComplete() => await OnCompleteAction.InvokeAsync();
+    private async Task OnCancel() => await OnCancelAction.InvokeAsync();
+}

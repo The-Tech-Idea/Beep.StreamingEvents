@@ -1,28 +1,36 @@
 using Microsoft.AspNetCore.Components;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
+using Beep.StreamingEvents.Web.Web.Components.Shared;
+using Beep.StreamingEvents.Web.Web.Services.Export;
 using Beep.StreamingEvents.Web.Web.Store.Reliability;
 using Fluxor;
 using Fluxor.Blazor.Web.Components;
+using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Reliability;
 
 public sealed partial class SagaTracker : FluxorComponent
 {
+    private static readonly IReadOnlyList<TableExportColumn<SagaInstanceDto>> _sagaExportColumns =
+        SagaColumnRegistry.Columns;
+
     [Inject] private IState<ReliabilityState> _state { get; set; } = default!;
     [Inject] private IDispatcher Dispatcher { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     private string _searchTerm = string.Empty;
     private string _statusFilter = string.Empty;
     private readonly HashSet<string> _expanded = [];
     private SagaInstanceDto? _compensateSaga;
     private MudMessageBox? _compensateBox;
+    private bool _isExporting;
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        Dispatcher.Dispatch(new LoadSagasAction());
+        RefreshSagas();
     }
 
     private IEnumerable<SagaInstanceDto> FilteredSagas =>
@@ -31,6 +39,17 @@ public sealed partial class SagaTracker : FluxorComponent
             (string.IsNullOrWhiteSpace(_searchTerm) ||
              s.SagaType.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase) ||
              s.SagaId.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)));
+
+    private int FilteredSagaCount => FilteredSagas.Count();
+    private int RunningSagaCount => FilteredSagas.Count(saga => string.Equals(saga.Status, "Running", StringComparison.OrdinalIgnoreCase));
+    private int FailedSagaCount => FilteredSagas.Count(saga => string.Equals(saga.Status, "Failed", StringComparison.OrdinalIgnoreCase));
+    private int DistinctSagaTypeCount => FilteredSagas
+        .Select(saga => saga.SagaType)
+        .Where(sagaType => !string.IsNullOrWhiteSpace(sagaType))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Count();
+
+    private void RefreshSagas() => Dispatcher.Dispatch(new LoadSagasAction());
 
     private bool IsExpanded(string sagaId) => _expanded.Contains(sagaId);
 
@@ -58,6 +77,58 @@ public sealed partial class SagaTracker : FluxorComponent
         }
 
         _compensateSaga = null;
+    }
+
+    private Task ExportSagasCsvAsync()
+        => ExportSagasAsync(
+            "csv",
+            "text/csv;charset=utf-8",
+            items => TableExportHelpers.ToCsv(items, _sagaExportColumns),
+            count => $"Exported {count} filtered saga instance(s) as CSV.");
+
+    private Task ExportSagasJsonAsync()
+        => ExportSagasAsync(
+            "json",
+            "application/json;charset=utf-8",
+            items => TableExportHelpers.ToJson(items, _sagaExportColumns),
+            count => $"Exported {count} filtered saga instance(s) as JSON.");
+
+    private async Task ExportSagasAsync(
+        string extension,
+        string contentType,
+        Func<IReadOnlyList<SagaInstanceDto>, string> contentFactory,
+        Func<int, string> successMessageFactory)
+    {
+        var items = FilteredSagas.ToList();
+        if (items.Count == 0)
+            return;
+
+        _isExporting = true;
+        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+
+        try
+        {
+            var content = contentFactory(items);
+            var fileName = TableExportHelpers.BuildFileName("saga-instances", extension);
+
+            await JS.InvokeVoidAsync("fileDownloads.downloadText", fileName, content, contentType).ConfigureAwait(false);
+            Snackbar.Add(successMessageFactory(items.Count), Severity.Success);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _isExporting = false;
+            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+        }
     }
 
     private static MudBlazor.Color StatusColor(string status) => status switch

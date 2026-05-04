@@ -44,7 +44,15 @@ namespace TheTechIdea.Beep.StreamandEvents
         /// </summary>
         public static IBeepStreamNode CreateInMemory(BeepStreamingOptions options)
         {
-            return CreateSingleNode(options);
+            options ??= new BeepStreamingOptions();
+            EnsureInstanceId(options);
+
+            if (HasExplicitStorageBackedBootstrap(options))
+                return CreateSingleNode(options);
+
+            var broker = new InMemoryBrokerAdapter();
+            var coordinator = BuildCoordinator(broker, adminClient: null, options);
+            return CreateNode(coordinator, options);
         }
 
         /// <summary>
@@ -124,6 +132,23 @@ namespace TheTechIdea.Beep.StreamandEvents
 
             options ??= new BeepStreamingOptions();
             options.StorageProvider = storageProvider;
+
+            return CreateSingleNode(options);
+        }
+
+        /// <summary>
+        /// Create a single-node streaming instance backed by the built-in file provider.
+        /// This is the explicit durable local-development path when you want the data directory
+        /// to be controlled directly instead of relying on <c>BEEP_DATA_DIR</c> or the default app-data location.
+        /// </summary>
+        public static IBeepStreamNode CreateFromFile(string dataDirectory, BeepStreamingOptions options = null)
+        {
+            if (string.IsNullOrWhiteSpace(dataDirectory))
+                throw new ArgumentException("A file-backed data directory is required.", nameof(dataDirectory));
+
+            options ??= new BeepStreamingOptions();
+            options.StorageProviderName = "file";
+            options.StorageProvider = new FileBasedStorageProvider(dataDirectory);
 
             return CreateSingleNode(options);
         }
@@ -306,7 +331,36 @@ namespace TheTechIdea.Beep.StreamandEvents
         }
 
         private static bool UsesStorageBackedBootstrap(BeepStreamingOptions options)
-            => options.StorageProvider is not null || options.TieredStorage is { Enabled: true };
+        {
+            if (options is null)
+                return true;
+
+            if (options.StorageProvider is not null)
+                return true;
+
+            if (options.TieredStorage is { Enabled: true })
+                return true;
+
+            if (string.IsNullOrWhiteSpace(options.StorageProviderName))
+                return true;
+
+            return NormalizeProviderName(options.StorageProviderName) != "memory";
+        }
+
+        private static bool HasExplicitStorageBackedBootstrap(BeepStreamingOptions options)
+        {
+            if (options is null)
+                return false;
+
+            if (options.StorageProvider is not null)
+                return true;
+
+            if (options.TieredStorage is { Enabled: true })
+                return true;
+
+            return !string.IsNullOrWhiteSpace(options.StorageProviderName)
+                && NormalizeProviderName(options.StorageProviderName) != "memory";
+        }
 
         private static void EnsureInstanceId(BeepStreamingOptions options)
             => options.InstanceId ??= $"beep-{Guid.NewGuid():N}"[..12];

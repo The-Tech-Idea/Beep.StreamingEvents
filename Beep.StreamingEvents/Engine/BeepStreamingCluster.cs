@@ -146,7 +146,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             _watchdog = new BeepStreamingWatchdog(
                 _metadata, Config,
                 nodeId => HandleNodeFailureAsync(nodeId, CancellationToken.None));
-            await _watchdog.StartAsync(cancellationToken).ConfigureAwait(false);
+            await _watchdog.StartAsync(this, cancellationToken).ConfigureAwait(false);
 
             // 13. Running
             Status = ClusterStatus.Running;

@@ -1,4 +1,6 @@
 @inherits LayoutComponentBase
+@inject NavigationManager Nav
+@using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
 
 <MudThemeProvider />
 <MudPopoverProvider />
@@ -11,14 +13,53 @@
     </MudAppBar>
 
     <MudMainContent Class="pt-10">
-        <MudContainer MaxWidth="MaxWidth.Small" Class="mt-8">
-            <!-- Progress stepper -->
-            <MudStepper @ref="_stepper" Linear="false" Color="Color.Primary" Class="mb-6">
-                <MudStep Title="Storage"   />
-                <MudStep Title="Admin account" />
-                <MudStep Title="Auth mode" />
-                <MudStep Title="Review"    />
-            </MudStepper>
+        <MudContainer MaxWidth="MaxWidth.Medium" Class="mt-8">
+            <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" md="8">
+                        <MudStack Spacing="2">
+                            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                                <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Setup</MudChip>
+                                <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">@CurrentStep.Badge</MudChip>
+                            </MudStack>
+                            <MudText Typo="Typo.h4">First-time setup</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                @CurrentStep.Description
+                            </MudText>
+                        </MudStack>
+                    </MudItem>
+
+                    <MudItem xs="12" md="4">
+                        <MudGrid Spacing="2">
+                            <MudItem xs="6">
+                                <div class="beep-admin-inline-stat">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Step</MudText>
+                                    <MudText Typo="Typo.h6">@CurrentStep.StepNumber of 4</MudText>
+                                </div>
+                            </MudItem>
+                            <MudItem xs="6">
+                                <div class="beep-admin-inline-stat">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">Focus</MudText>
+                                    <MudText Typo="Typo.h6">@CurrentStep.Title</MudText>
+                                </div>
+                            </MudItem>
+                        </MudGrid>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel mb-6">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle2">Setup progress</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Finish the steps in order. Each one sets the minimum configuration needed to get the workspace online.
+                    </MudText>
+                </MudStack>
+
+                <StepIndicator Steps="_steps"
+                               CurrentStep="@CurrentStepIndex"
+                               CompletedSteps="CompletedSteps" />
+            </MudPaper>
 
             <MudPaper Elevation="2" Class="pa-6">
                 @Body
@@ -28,5 +69,27 @@
 </MudLayout>
 
 @code {
-    private MudStepper _stepper = default!;
+    private readonly List<string> _steps = ["Storage", "Admin account", "Auth mode", "Review"];
+
+                    private int CurrentStepIndex => CurrentStep.StepNumber - 1;
+
+    private HashSet<int> CompletedSteps => Enumerable.Range(0, CurrentStepIndex).ToHashSet();
+
+    private SetupStepDefinition CurrentStep
+    {
+        get
+        {
+            var path = "/" + Nav.ToBaseRelativePath(Nav.Uri).TrimStart('/');
+
+            return path switch
+            {
+                "/admin/setup/step2" => new SetupStepDefinition(2, "Admin Account", "Create admin account", "Create the first administrator who will own the workspace and sign in after setup completes."),
+                "/admin/setup/step3" => new SetupStepDefinition(3, "Auth Mode", "Choose authentication", "Select the simplest authentication model that matches your deployment and security requirements."),
+                "/admin/setup/step4" => new SetupStepDefinition(4, "Review", "Review and finish", "Confirm the key choices, apply configuration, and finish first-run setup."),
+                _ => new SetupStepDefinition(1, "Storage", "Choose storage", "Pick where Beep Streaming stores its admin metadata. Start with the simplest option that fits your environment."),
+            };
+        }
+    }
+
+    private sealed record SetupStepDefinition(int StepNumber, string Badge, string Title, string Description);
 }

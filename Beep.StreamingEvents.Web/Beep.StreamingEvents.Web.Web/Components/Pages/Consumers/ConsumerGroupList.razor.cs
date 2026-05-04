@@ -11,6 +11,8 @@ public sealed partial class ConsumerGroupList
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
     private MudTable<ConsumerGroupSummaryDto>? _table;
+    private int _lastLoadedCount;
+    private int _lastTotalItems;
     private string _searchText = string.Empty;
     private string? _stateFilter;
     private bool _isLoading;
@@ -27,6 +29,8 @@ public sealed partial class ConsumerGroupList
             var result = await AdminClient.GetConsumerGroupsAsync(state.Page + 1, state.PageSize, _searchText, _stateFilter, ct);
             if (!result.IsSuccess || result.Value is null)
             {
+                _lastLoadedCount = 0;
+                _lastTotalItems = 0;
                 _loadError = result.ErrorMessage ?? "Failed to load consumer groups";
                 return new TableData<ConsumerGroupSummaryDto>
                 {
@@ -34,6 +38,9 @@ public sealed partial class ConsumerGroupList
                     TotalItems = 0
                 };
             }
+
+            _lastLoadedCount = result.Value.Items.Count;
+            _lastTotalItems = result.Value.TotalCount;
 
             return new TableData<ConsumerGroupSummaryDto>
             {
@@ -61,14 +68,15 @@ public sealed partial class ConsumerGroupList
             await _table.ReloadServerData();
     }
 
-    private static Color StateColor(string state) => state switch
+    private async Task ReloadAsync()
     {
-        "Stable" => Color.Success,
-        "Rebalancing" => Color.Warning,
-        "Dead" => Color.Error,
-        "Empty" => Color.Default,
-        _ => Color.Default
-    };
+        if (_table is not null)
+            await _table.ReloadServerData();
+    }
+
+    private static Color StateColor(string state) => ConsumerGroupPageHelpers.StateColor(state);
+
+    private static string DisplayState(string state) => ConsumerGroupPageHelpers.DisplayState(state);
 
     private static Color LagTextColor(long lag) =>
         lag == 0 ? Color.Success : lag <= 1_000 ? Color.Warning : Color.Error;

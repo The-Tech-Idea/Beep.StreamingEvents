@@ -1,0 +1,35 @@
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@inject IDemoModeService DemoService
+@attribute [StreamRendering(false)]
+
+@if (DemoService.IsDemoMode)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.Warning" Size="Size.Small" />
+            <MudText Typo="Typo.body2">
+                <strong>Demo Mode</strong> — changes are not real. Scenario: @DemoService.ActiveScenario
+            </MudText>
+            <MudSpacer />
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="OnReset">Reset</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" OnClick="OnExit">Exit Demo</MudButton>
+        </MudStack>
+    </MudAlert>
+}
+
+@code {
+    [Parameter] public EventCallback OnDemoExited { get; set; }
+
+    private async Task OnExit()
+    {
+        await DemoService.DisableDemoAsync();
+        await OnDemoExited.InvokeAsync();
+        StateHasChanged();
+    }
+
+    private async Task OnReset()
+    {
+        await DemoService.ResetDemoAsync();
+        StateHasChanged();
+    }
+}

@@ -12,8 +12,17 @@ public sealed partial class StreamingAdminHttpClient
     public Task<OperationResult<ClusterSummaryDto>> GetClusterSummaryAsync(CancellationToken ct = default)
         => GetAsync<ClusterSummaryDto>(ClusterRoute, ct);
 
+    public Task<OperationResult<ClusterConfigDto>> GetClusterConfigAsync(CancellationToken ct = default)
+        => GetAsync<ClusterConfigDto>($"{ClusterRoute}/config", ct);
+
+    public Task<OperationResult<ClusterConfigDto>> UpdateClusterConfigAsync(ClusterConfigUpdateDto config, CancellationToken ct = default)
+        => PutAsync<ClusterConfigUpdateDto, ClusterConfigDto>($"{ClusterRoute}/config", config, ct);
+
     public Task<OperationResult<IReadOnlyList<NodeSummaryDto>>> GetNodesAsync(CancellationToken ct = default)
         => GetAsync<IReadOnlyList<NodeSummaryDto>>($"{ClusterRoute}/nodes", ct);
+
+    public Task<OperationResult<IReadOnlyList<NodeHealthDto>>> GetNodeHealthAsync(CancellationToken ct = default)
+        => GetAsync<IReadOnlyList<NodeHealthDto>>($"{ClusterRoute}/nodes/health", ct);
 
     public Task<OperationResult<NodeDiscoveryResult>> DiscoverNodesAsync(NodeDiscoveryRequest request, CancellationToken ct = default)
         => PostAsync<NodeDiscoveryRequest, NodeDiscoveryResult>($"{ClusterRoute}/nodes/discover", request, ct);
@@ -32,6 +41,9 @@ public sealed partial class StreamingAdminHttpClient
 
     public Task<OperationResult<NodeAdminResult>> AdminRestartLiveNodeAsync(string nodeId, CancellationToken ct = default)
         => PostAsync<object, NodeAdminResult>($"{ClusterRoute}/nodes/{Uri.EscapeDataString(nodeId)}/live/restart", new { }, ct);
+
+    public Task<OperationResult<NodeAdminResult>> AdminReassignNodePartitionsAsync(string nodeId, CancellationToken ct = default)
+        => PostAsync<object, NodeAdminResult>($"{ClusterRoute}/nodes/{Uri.EscapeDataString(nodeId)}/live/reassign-partitions", new { }, ct);
 
     public Task<OperationResult<NodeAdminResult>> AdminSetNodeRoleAsync(string nodeId, string role, CancellationToken ct = default)
         => PatchAsync<object, NodeAdminResult>($"{ClusterRoute}/nodes/{Uri.EscapeDataString(nodeId)}/role",

@@ -1,81 +1,183 @@
-@page "/kv-store"
+@page "/platform/kv-store"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.KvObjectStore
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>KV / Object Store</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-4">KV / Object Store</MudText>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">KV / Object Store</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">KV / Object Store</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Use this page for lightweight key-value buckets and object storage used by the runtime. The tabs keep storage types separate, while this shell summarizes capacity and links back to the rest of the platform toolset.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="ReloadActiveTabAsync">
+                        Refresh current view
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Query"
+                               StartIcon="@Icons.Material.Filled.Terminal">
+                        BeepQL
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Connectors"
+                               StartIcon="@Icons.Material.Filled.Cable">
+                        Connectors
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Functions"
+                               StartIcon="@Icons.Material.Filled.Functions">
+                        Functions
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-@if (!string.IsNullOrEmpty(_error))
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">KV buckets</MudText>
+                        <MudText Typo="Typo.h6">@_kvBuckets.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">KV keys</MudText>
+                        <MudText Typo="Typo.h6">@TotalKvKeys.ToString("N0")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Object buckets</MudText>
+                        <MudText Typo="Typo.h6">@_objBuckets.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Object size</MudText>
+                        <MudText Typo="Typo.h6">@FormatBytes(TotalObjectBytes)</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="ReloadActiveTabAsync" />
+
+@if (_isLoading && !_kvBuckets.Any() && !_objBuckets.Any())
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true"
-              CloseIconClicked="() => _error = null">@_error</MudAlert>
+    <TableLoadingSkeleton Rows="5" Columns="4" />
 }
+else
+{
+    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" Class="mt-2"
+             ActivePanelIndexChanged="OnTabChanged">
 
-<MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" Class="mt-2"
-         ActivePanelIndexChanged="OnTabChanged">
+        @* ── KV Buckets Tab ─────────────────────────────────────────────── *@
+        <MudTabPanel Text="KV Buckets" Icon="@Icons.Material.Filled.Key">
+            <MudToolBar Dense="true" Class="mb-2">
+                <MudTextField @bind-Value="_kvSearchText"
+                              Placeholder="Search KV buckets..."
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              DebounceInterval="250"
+                              Clearable="true"
+                              Style="max-width:320px" />
+                <MudSpacer />
+                <TableExportActions OnExportCsv="ExportKvBucketsCsvAsync"
+                                    OnExportJson="ExportKvBucketsJsonAsync"
+                                    Disabled="@(_isLoading || _isExportingKv || FilteredKvBuckets.Count == 0)"
+                                    Class="mr-2" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="OpenCreateKvDialog">Create KV Bucket</MudButton>
+            </MudToolBar>
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2 d-block">
+                Showing @FilteredKvBuckets.Count of @_kvBuckets.Count KV bucket(s).
+            </MudText>
 
-    @* ── KV Buckets Tab ─────────────────────────────────────────────── *@
-    <MudTabPanel Text="KV Buckets" Icon="@Icons.Material.Filled.Key">
-        <MudToolBar Dense="true" Class="mb-2">
-            <MudSpacer />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                       OnClick="OpenCreateKvDialog">Create KV Bucket</MudButton>
-        </MudToolBar>
+            <MudTable Items="FilteredKvBuckets" Loading="_isLoading" Hover="true" Dense="true"
+                      Striped="true" Breakpoint="Breakpoint.Sm">
+                <HeaderContent>
+                    <MudTh>Bucket</MudTh>
+                    <MudTh>Keys</MudTh>
+                    <MudTh>Revisions</MudTh>
+                    <MudTh>Size</MudTh>
+                    <MudTh Style="width:100px">Actions</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Bucket">@context.BucketName</MudTd>
+                    <MudTd DataLabel="Keys">@context.KeyCount.ToString("N0")</MudTd>
+                    <MudTd DataLabel="Revisions">@context.TotalRevisions.ToString("N0")</MudTd>
+                    <MudTd DataLabel="Size">@FormatBytes(context.SizeBytes)</MudTd>
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                       OnClick="() => DeleteKv(context.BucketName)" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Color="Color.Secondary" Class="pa-4">@KvEmptyStateMessage</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
 
-        <MudTable Items="_kvBuckets" Loading="_isLoading" Hover="true" Dense="true"
-                  Striped="true" Breakpoint="Breakpoint.Sm">
-            <HeaderContent>
-                <MudTh>Bucket</MudTh>
-                <MudTh>Keys</MudTh>
-                <MudTh>Revisions</MudTh>
-                <MudTh>Size</MudTh>
-                <MudTh Style="width:100px">Actions</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="Bucket">@context.BucketName</MudTd>
-                <MudTd DataLabel="Keys">@context.KeyCount.ToString("N0")</MudTd>
-                <MudTd DataLabel="Revisions">@context.TotalRevisions.ToString("N0")</MudTd>
-                <MudTd DataLabel="Size">@FormatBytes(context.SizeBytes)</MudTd>
-                <MudTd>
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                   OnClick="() => DeleteKv(context.BucketName)" />
-                </MudTd>
-            </RowTemplate>
-            <NoRecordsContent>
-                <MudText>No KV buckets found.</MudText>
-            </NoRecordsContent>
-        </MudTable>
-    </MudTabPanel>
+        @* ── Object Buckets Tab ─────────────────────────────────────────── *@
+        <MudTabPanel Text="Object Buckets" Icon="@Icons.Material.Filled.Inventory2">
+            <MudToolBar Dense="true" Class="mb-2">
+                <MudTextField @bind-Value="_objectSearchText"
+                              Placeholder="Search object buckets..."
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              DebounceInterval="250"
+                              Clearable="true"
+                              Style="max-width:320px" />
+                <MudSpacer />
+                <TableExportActions OnExportCsv="ExportObjectBucketsCsvAsync"
+                                    OnExportJson="ExportObjectBucketsJsonAsync"
+                                    Disabled="@(_isLoading || _isExportingObjects || FilteredObjectBuckets.Count == 0)"
+                                    Class="mr-2" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="OpenCreateObjDialog">Create Object Bucket</MudButton>
+            </MudToolBar>
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2 d-block">
+                Showing @FilteredObjectBuckets.Count of @_objBuckets.Count object bucket(s).
+            </MudText>
 
-    @* ── Object Buckets Tab ─────────────────────────────────────────── *@
-    <MudTabPanel Text="Object Buckets" Icon="@Icons.Material.Filled.Inventory2">
-        <MudToolBar Dense="true" Class="mb-2">
-            <MudSpacer />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                       OnClick="OpenCreateObjDialog">Create Object Bucket</MudButton>
-        </MudToolBar>
-
-        <MudTable Items="_objBuckets" Loading="_isLoading" Hover="true" Dense="true"
-                  Striped="true" Breakpoint="Breakpoint.Sm">
-            <HeaderContent>
-                <MudTh>Bucket</MudTh>
-                <MudTh>Objects</MudTh>
-                <MudTh>Size</MudTh>
-                <MudTh Style="width:100px">Actions</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="Bucket">@context.BucketName</MudTd>
-                <MudTd DataLabel="Objects">@context.ObjectCount.ToString("N0")</MudTd>
-                <MudTd DataLabel="Size">@FormatBytes(context.TotalSizeBytes)</MudTd>
-                <MudTd>
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                   OnClick="() => DeleteObj(context.BucketName)" />
-                </MudTd>
-            </RowTemplate>
-            <NoRecordsContent>
-                <MudText>No object buckets found.</MudText>
-            </NoRecordsContent>
-        </MudTable>
-    </MudTabPanel>
-</MudTabs>
+            <MudTable Items="FilteredObjectBuckets" Loading="_isLoading" Hover="true" Dense="true"
+                      Striped="true" Breakpoint="Breakpoint.Sm">
+                <HeaderContent>
+                    <MudTh>Bucket</MudTh>
+                    <MudTh>Objects</MudTh>
+                    <MudTh>Size</MudTh>
+                    <MudTh Style="width:100px">Actions</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Bucket">@context.BucketName</MudTd>
+                    <MudTd DataLabel="Objects">@context.ObjectCount.ToString("N0")</MudTd>
+                    <MudTd DataLabel="Size">@FormatBytes(context.TotalSizeBytes)</MudTd>
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                       OnClick="() => DeleteObj(context.BucketName)" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Color="Color.Secondary" Class="pa-4">@ObjectEmptyStateMessage</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+    </MudTabs>
+}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using TheTechIdea.Beep.StreamandEvents;
 using TheTechIdea.Beep.StreamandEvents.Testing;
@@ -20,6 +21,9 @@ sealed class PlaceOrderCommand
 {
     public string OrderId { get; init; } = Guid.NewGuid().ToString();
 }
+
+sealed class OrderAcceptedReply;
+sealed class ShipmentRejectedReply;
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  SagaRegressionTest
@@ -172,5 +176,70 @@ public sealed class SagaRegressionTest : IAsyncLifetime
         Assert.Equal(2, running.Count);
         Assert.Single(completed);
         Assert.Equal(completedId, completed[0].SagaId);
+    }
+
+    [Fact]
+    public async Task HandleEventAsync_StepFailure_CompensatesCompletedSteps()
+    {
+        // Arrange
+        var steps = new List<SagaStep<TestSagaState, object>>
+        {
+            new()
+            {
+                StepName = "AcceptOrder",
+                ExpectedReplyTopic = "orders.accepted",
+                ExpectedReplyType = typeof(OrderAcceptedReply).FullName!,
+                Handle = (state, _, _) =>
+                {
+                    state.OrderId = "order-42";
+                    return Task.FromResult(state);
+                },
+                Compensate = (state, _) =>
+                {
+                    state.OrderId = "order-42-compensated";
+                    return Task.CompletedTask;
+                }
+            },
+            new()
+            {
+                StepName = "DispatchShipment",
+                ExpectedReplyTopic = "shipping.rejected",
+                ExpectedReplyType = typeof(ShipmentRejectedReply).FullName!,
+                Handle = (_, _, _) => throw new InvalidOperationException("shipping failed")
+            }
+        };
+
+        var orch = BuildOrchestrator(steps);
+        var sagaId = Guid.NewGuid().ToString();
+        var correlationId = Guid.NewGuid().ToString();
+
+        await orch.StartAsync<PlaceOrderCommand>(
+            sagaId,
+            correlationId,
+            "orders.commands",
+            new PlaceOrderCommand());
+
+        // Act
+        await orch.HandleEventAsync(correlationId, WrapReply(new OrderAcceptedReply()));
+        await orch.HandleEventAsync(correlationId, WrapReply(new ShipmentRejectedReply()));
+
+        // Assert
+        var final = await _store.LoadAsync(sagaId);
+        Assert.NotNull(final);
+        Assert.Equal(SagaStatus.Compensated, final!.Status);
+        Assert.Equal("order-42-compensated", final.State.OrderId);
+        Assert.Contains("DispatchShipment", final.FailureReason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static ReceivedEvent<T> WrapReply<T>(T payload) => new()
+    {
+        Envelope = new EventEnvelope<T> { Payload = payload, EventType = typeof(T).FullName ?? typeof(T).Name },
+        AckContext = new NoOpAckContext()
+    };
+
+    private sealed class NoOpAckContext : IAckContext
+    {
+        public Task AckAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NackAsync(bool requeue = true, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

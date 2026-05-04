@@ -4,10 +4,8 @@
 <MudPaper Class="pa-6" Style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;min-width:520px;" Elevation="8">
     <MudText Typo="Typo.h6" Class="mb-4">Live Storage Migration</MudText>
 
-    @if (_error is not null)
-    {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
-    }
+    <RetryAlert Message="@_error"
+                CssClass="mb-4" />
 
     <MudGrid>
         <MudItem xs="6">
@@ -56,14 +54,14 @@
             <MudButton Variant="Variant.Filled" Color="Color.Secondary"
                        OnClick="StartMigration"
                        Disabled="@(!CanStart || _isBusy)">
-                @if (_isBusy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                <BusyButtonSpinner Visible="@_isBusy" />
                 Start Migration
             </MudButton>
         }
         else
         {
             <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="AbortMigration" Disabled="_isBusy">
-                @if (_isBusy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                <BusyButtonSpinner Visible="@_isBusy" />
                 Abort
             </MudButton>
         }

@@ -1,0 +1,212 @@
+@page "/beginner/create-topic"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@inject IStreamingAdminClient AdminClient
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<WizardBase Title="Create Topic"
+            Steps="@_steps"
+            CurrentStep="@_currentStep"
+            CompletedSteps="@_completedSteps"
+            IsValid="@_isValid"
+            CompleteButtonText="Create Topic"
+            OnStepChanged="OnStepChanged"
+            OnCompleteAction="OnCreate"
+            OnCancelAction="OnCancel">
+
+    @if (_currentStep == 0)
+    {
+        <WizardStep Title="Purpose & Naming" Description="What will you use this topic for?">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2">Choose a purpose:</MudText>
+                    <MudGrid Spacing="2">
+                        @foreach (var purpose in _purposes)
+                        {
+                            <MudItem xs="12" sm="6">
+                                <MudPaper Elevation="@(_purpose == purpose.Id ? 3 : 1)" Class="pa-3" Style="cursor:pointer" OnClick="@(() => { _purpose = purpose.Id; ApplyPurposeDefaults(); })">
+                                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
+                                        <MudIcon Icon="@purpose.Icon" Color="@(_purpose == purpose.Id ? Color.Primary : Color.Secondary)" />
+                                        <MudStack Spacing="0">
+                                            <MudText Typo="Typo.subtitle2">@purpose.Name</MudText>
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@purpose.Description</MudText>
+                                        </MudStack>
+                                    </MudStack>
+                                </MudPaper>
+                            </MudItem>
+                        }
+                    </MudGrid>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string" @bind-Value="_topicName" Label="Topic Name" Placeholder="e.g., order-events" HelperText="Letters, numbers, hyphens, and underscores only" Immediate="true" Required="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string" @bind-Value="_description" Label="Description (optional)" Placeholder="What this topic is for" Lines="2" />
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 1)
+    {
+        <WizardStep Title="Basic Configuration" Description="Configure your topic settings">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle2">Partitions: @_partitions</MudText>
+                    <MudSlider T="int" @bind-Value="_partitions" Min="1" Max="12" Step="1" />
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">More partitions = more parallel processing</MudText>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="_retention" Label="Retention Period">
+                        <MudSelectItem T="string" Value="@("1h")">1 Hour</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("1d")">1 Day</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("7d")">7 Days</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("30d")">30 Days</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("90d")">90 Days</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="int" @bind-Value="_replication" Label="Replication Factor">
+                        <MudSelectItem T="int" Value="1">1 (Single Node)</MudSelectItem>
+                        <MudSelectItem T="int" Value="2">2</MudSelectItem>
+                        <MudSelectItem T="int" Value="3">3</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSwitch T="bool" @bind-Value="_enableSchema" Label="Enable Schema Validation" />
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Validate message format before accepting</MudText>
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 2)
+    {
+        <WizardStep Title="Review & Create" Description="Confirm your settings before creating the topic">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudSimpleTable Dense="true" Striped="true">
+                    <thead>
+                        <tr>
+                            <th>Setting</th>
+                            <th>Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Topic Name</td><td>@_topicName</td></tr>
+                        <tr><td>Purpose</td><td>@_purposes.FirstOrDefault(p => p.Id == _purpose)?.Name</td></tr>
+                        @if (!string.IsNullOrEmpty(_description))
+                        {
+                            <tr><td>Description</td><td>@_description</td></tr>
+                        }
+                        <tr><td>Partitions</td><td>@_partitions</td></tr>
+                        <tr><td>Retention</td><td>@_retention</td></tr>
+                        <tr><td>Replication Factor</td><td>@_replication</td></tr>
+                        <tr><td>Schema Validation</td><td>@(_enableSchema ? "Enabled" : "Disabled")</td></tr>
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+            }
+        </WizardStep>
+    }
+</WizardBase>
+
+@code {
+    private readonly List<string> _steps = new() { "Purpose & Naming", "Configuration", "Review & Create" };
+    private int _currentStep;
+    private readonly HashSet<int> _completedSteps = new();
+    private string? _error;
+    private string _topicName = "";
+    private string? _description;
+    private string _purpose = "events";
+    private int _partitions = 3;
+    private string _retention = "7d";
+    private int _replication = 1;
+    private bool _enableSchema;
+
+    private bool _isValid => _currentStep switch
+    {
+        0 => !string.IsNullOrWhiteSpace(_topicName) && IsValidTopicName(_topicName),
+        1 => _partitions >= 1 && _partitions <= 12,
+        2 => true,
+        _ => false
+    };
+
+    private static readonly List<PurposeOption> _purposes = new()
+    {
+        new("events", "Simple Events", "Notifications, logs, basic events", Icons.Material.Filled.Notifications, 1, "7d"),
+        new("orders", "Order Processing", "Business transactions, orders", Icons.Material.Filled.ShoppingCart, 4, "30d"),
+        new("iot", "IoT Data Stream", "Sensor data, telemetry, analytics", Icons.Material.Filled.SensorWindow, 8, "30d"),
+        new("custom", "Custom", "I know exactly what I need", Icons.Material.Filled.Tune, 3, "7d")
+    };
+
+    private async Task OnStepChanged(int newStep)
+    {
+        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
+        _currentStep = newStep;
+        _error = null;
+    }
+
+    private async Task OnCreate()
+    {
+        _error = null;
+        try
+        {
+            var vm = new TopicCreateViewModel
+            {
+                TopicName = _topicName.Trim(),
+                PartitionCount = _partitions,
+                ReplicationFactor = _replication,
+                RetentionMs = ParseRetentionToMs(_retention),
+                Config = new Dictionary<string, string>
+                {
+                    ["beep.ui.purpose"] = _purpose,
+                    ["beep.ui.schema_validation"] = _enableSchema.ToString().ToLowerInvariant()
+                }
+            };
+
+            var result = await AdminClient.CreateTopicAsync(vm);
+            if (result.IsSuccess)
+            {
+                Snackbar.Add($"Topic '{_topicName}' created successfully!", Severity.Success);
+                Nav.NavigateTo(NavConstants.BeginnerMyTopics);
+            }
+            else
+            {
+                _error = result.ErrorMessage ?? "Failed to create topic";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error: {ex.Message}";
+        }
+    }
+
+    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerHome);
+    private void ApplyPurposeDefaults()
+    {
+        var p = _purposes.FirstOrDefault(x => x.Id == _purpose);
+        if (p != null) { _partitions = p.DefaultPartitions; _retention = p.DefaultRetention; }
+    }
+
+    private static bool IsValidTopicName(string name) =>
+        !string.IsNullOrWhiteSpace(name) && System.Text.RegularExpressions.Regex.IsMatch(name, @"^[a-zA-Z0-9_-]+$");
+
+    private static long? ParseRetentionToMs(string retention) => retention switch
+    {
+        "1h" => 3_600_000,
+        "1d" => 86_400_000,
+        "7d" => 604_800_000,
+        "30d" => 2_592_000_000,
+        "90d" => 7_776_000_000,
+        _ => 604_800_000
+    };
+
+    private record PurposeOption(string Id, string Name, string Description, string Icon, int DefaultPartitions, string DefaultRetention);
+}

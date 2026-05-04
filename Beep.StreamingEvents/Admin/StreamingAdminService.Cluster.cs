@@ -126,6 +126,10 @@ public sealed partial class StreamingAdminService
                 StoredBytes          = kvp.Value.StoredBytes,
                 ActiveConsumerGroups = kvp.Value.ActiveConsumerGroups,
                 ErrorMessage         = kvp.Value.ErrorMessage,
+                IngressBytes         = kvp.Value.IngressBytes,
+                EgressBytes          = kvp.Value.EgressBytes,
+                DiskCapacityBytes    = kvp.Value.DiskCapacityBytes,
+                DiskFreeBytes        = kvp.Value.DiskFreeBytes,
             }).ToList();
 
             return Task.FromResult(OperationResult<IReadOnlyList<NodeHealthDto>>.Ok(

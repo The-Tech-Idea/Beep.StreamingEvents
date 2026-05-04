@@ -17,19 +17,19 @@ public sealed class TopicCreateCommand : AsyncCommand<TopicCreateCommand.Setting
         public string Name { get; set; } = string.Empty;
 
         [CommandOption("-p|--partitions")]
-        [Description("Number of partitions (default: 1)")]
-        public int Partitions { get; set; } = 1;
+        [Description("Number of partitions (omit to use the cluster default)")]
+        public int Partitions { get; set; }
 
         [CommandOption("-r|--replication")]
-        [Description("Replication factor (default: 1)")]
-        public int Replication { get; set; } = 1;
+        [Description("Replication factor (omit to use the cluster default)")]
+        public int Replication { get; set; }
 
         [CommandOption("--retention-ms")]
-        [Description("Retention in milliseconds (omit for infinite)")]
+        [Description("Retention in milliseconds (omit to use the cluster default, -1 for infinite)")]
         public long? RetentionMs { get; set; }
 
         [CommandOption("--compacted")]
-        [Description("Enable log compaction")]
+        [Description("Override cleanup policy to compact (omit to use the cluster default)")]
         public bool Compacted { get; set; }
     }
 
@@ -40,10 +40,10 @@ public sealed class TopicCreateCommand : AsyncCommand<TopicCreateCommand.Setting
         var vm = new TopicCreateViewModel
         {
             TopicName         = settings.Name,
-            PartitionCount    = settings.Partitions,
-            ReplicationFactor = settings.Replication,
+            PartitionCount    = settings.Partitions > 0 ? settings.Partitions : null,
+            ReplicationFactor = settings.Replication > 0 ? settings.Replication : null,
             RetentionMs       = settings.RetentionMs,
-            IsCompacted       = settings.Compacted,
+            IsCompacted       = settings.Compacted ? true : null,
         };
 
         OperationResult<TopicSummaryDto>? result = null;
@@ -61,7 +61,7 @@ public sealed class TopicCreateCommand : AsyncCommand<TopicCreateCommand.Setting
         }
 
         AnsiConsole.MarkupLine($"[green]✓[/] Topic [cyan]{settings.Name}[/] created " +
-                               $"(partitions={settings.Partitions}, replication={settings.Replication}).");
+                               $"(partitions={result.Value!.PartitionCount}, replication={result.Value.ReplicationFactor}).");
         return 0;
     }
 }

@@ -1,12 +1,84 @@
-@page "/security/audit"
+@page "/admin/security/audit"
 @layout AdminLayout
 
+@using Beep.StreamingEvents.Web.Web.Constants
 @using TheTechIdea.Beep.StreamandEvents.Admin.Security
 @using MudBlazor
 
 <PageTitle>Audit Log</PageTitle>
 
-<MudText Typo="Typo.h5" Class="mb-4">Audit Log</MudText>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Audit</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Audit Log</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Inspect security activity, filter for principal or result, and move back to users, keys, or auth configuration when you need to change the policy behind the log entries.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Security"
+                               StartIcon="@Icons.Material.Filled.Shield">
+                        Security overview
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityUsers"
+                               StartIcon="@Icons.Material.Filled.People">
+                        Users &amp; roles
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityApiKeys"
+                               StartIcon="@Icons.Material.Filled.Key">
+                        API keys
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityAuth"
+                               StartIcon="@Icons.Material.Filled.LockOpen">
+                        Auth config
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="ReloadCurrentPageAsync">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Entries</MudText>
+                        <MudText Typo="Typo.h6">@_auditLogTotalCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Current page</MudText>
+                        <MudText Typo="Typo.h6">@_auditPage / @TotalPages</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Rows loaded</MudText>
+                        <MudText Typo="Typo.h6">@_auditLog.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filters</MudText>
+                        <MudText Typo="Typo.h6">@((string.IsNullOrWhiteSpace(_filter.Principal) && string.IsNullOrWhiteSpace(_filter.Action) && string.IsNullOrWhiteSpace(_filter.Result)) ? "Off" : "Active")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 <MudExpansionPanels Class="mb-4">
     <MudExpansionPanel Text="Filters" Icon="@Icons.Material.Filled.FilterList">
@@ -44,52 +116,52 @@
     </MudExpansionPanel>
 </MudExpansionPanels>
 
-@if (_isLoading)
-{
-    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
-}
+<RetryAlert Message="@_error"
+            OnRetry="ReloadCurrentPageAsync" />
 
-@if (_error is not null)
+@if (_isLoading && !_auditLog.Any())
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    <TableLoadingSkeleton Rows="6" Columns="7" />
 }
-
-<MudTable T="AuditLogEntryDto"
-          Items="@_auditLog"
-          Dense="true"
-          Hover="true"
-          Elevation="2"
-          Loading="_isLoading">
-    <HeaderContent>
-        <MudTh>Timestamp</MudTh>
-        <MudTh>Principal</MudTh>
-        <MudTh>Action</MudTh>
-        <MudTh>Resource</MudTh>
-        <MudTh>Tenant</MudTh>
-        <MudTh>IP</MudTh>
-        <MudTh>Result</MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd DataLabel="Timestamp">
-            <MudText Typo="Typo.caption">@context.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")</MudText>
-        </MudTd>
-        <MudTd DataLabel="Principal">@context.Principal</MudTd>
-        <MudTd DataLabel="Action">
-            <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@context.Action</MudChip>
-        </MudTd>
-        <MudTd DataLabel="Resource">
-            <MudText Typo="Typo.caption" Style="font-family:monospace">@context.Resource</MudText>
-        </MudTd>
-        <MudTd DataLabel="Tenant">@(string.IsNullOrWhiteSpace(context.Tenant) ? "-" : context.Tenant)</MudTd>
-        <MudTd DataLabel="IP">@context.IpAddress</MudTd>
-        <MudTd DataLabel="Result">
-            <MudChip T="string" Size="Size.Small" Color="@ResultColor(context.Result)">@context.Result</MudChip>
-        </MudTd>
-    </RowTemplate>
-    <NoRecordsContent>
-        <MudText>No audit log entries.</MudText>
-    </NoRecordsContent>
-</MudTable>
+else
+{
+    <MudTable T="AuditLogEntryDto"
+              Items="@_auditLog"
+              Dense="true"
+              Hover="true"
+              Elevation="2"
+              Loading="_isLoading">
+        <HeaderContent>
+            <MudTh>Timestamp</MudTh>
+            <MudTh>Principal</MudTh>
+            <MudTh>Action</MudTh>
+            <MudTh>Resource</MudTh>
+            <MudTh>Tenant</MudTh>
+            <MudTh>IP</MudTh>
+            <MudTh>Result</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Timestamp">
+                <MudText Typo="Typo.caption">@context.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")</MudText>
+            </MudTd>
+            <MudTd DataLabel="Principal">@context.Principal</MudTd>
+            <MudTd DataLabel="Action">
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@context.Action</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Resource">
+                <MudText Typo="Typo.caption" Style="font-family:monospace">@context.Resource</MudText>
+            </MudTd>
+            <MudTd DataLabel="Tenant">@(string.IsNullOrWhiteSpace(context.Tenant) ? "-" : context.Tenant)</MudTd>
+            <MudTd DataLabel="IP">@context.IpAddress</MudTd>
+            <MudTd DataLabel="Result">
+                <MudChip T="string" Size="Size.Small" Color="@ResultColor(context.Result)">@context.Result</MudChip>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText>No audit log entries.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.Center" Class="mt-4" Spacing="2">
     <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft"

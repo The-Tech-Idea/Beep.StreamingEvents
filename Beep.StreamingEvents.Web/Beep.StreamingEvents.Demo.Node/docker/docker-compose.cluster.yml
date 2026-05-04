@@ -1,0 +1,55 @@
+x-demo-node: &demo-node
+  build:
+    context: ../../../..
+    dockerfile: Beep.StreamingEvents/Beep.StreamingEvents.Web/Beep.StreamingEvents.Demo.Node/Dockerfile
+  command: cluster
+
+services:
+  node-01:
+    <<: *demo-node
+    container_name: beep-demo-node-01
+    environment:
+      BEEP_demoExample: cluster
+      BEEP_configFile: config/beep-node-leader.json
+      BEEP_adminHost: 0.0.0.0
+      BEEP_cluster__seeds: http://node-01:9091,http://node-02:9092,http://node-03:9093
+    ports:
+      - "9091:9091"
+    volumes:
+      - cluster-data:/app/beep-shared-data
+    restart: unless-stopped
+
+  node-02:
+    <<: *demo-node
+    container_name: beep-demo-node-02
+    environment:
+      BEEP_demoExample: cluster
+      BEEP_configFile: config/beep-node-follower-1.json
+      BEEP_adminHost: 0.0.0.0
+      BEEP_cluster__seeds: http://node-01:9091,http://node-02:9092,http://node-03:9093
+    ports:
+      - "9092:9092"
+    volumes:
+      - cluster-data:/app/beep-shared-data
+    depends_on:
+      - node-01
+    restart: unless-stopped
+
+  node-03:
+    <<: *demo-node
+    container_name: beep-demo-node-03
+    environment:
+      BEEP_demoExample: cluster
+      BEEP_configFile: config/beep-node-follower-2.json
+      BEEP_adminHost: 0.0.0.0
+      BEEP_cluster__seeds: http://node-01:9091,http://node-02:9092,http://node-03:9093
+    ports:
+      - "9093:9093"
+    volumes:
+      - cluster-data:/app/beep-shared-data
+    depends_on:
+      - node-01
+    restart: unless-stopped
+
+volumes:
+  cluster-data:

@@ -13,14 +13,26 @@ public static class MessageEndpoints
         group.MapGet("/{topic}", async (
             string topic,
             IStreamingAdminService service,
-            int maxMessages = 50, long fromOffset = 0, string? key = null,
+            int? pageSize = null,
+            int? maxMessages = null,
+            long fromOffset = 0,
+            DateTimeOffset? fromTimestamp = null,
+            DateTimeOffset? toTimestamp = null,
+            string? keyFilter = null,
+            string? key = null,
+            string? valueFilter = null,
+            string? headerFilter = null,
             CancellationToken ct = default) =>
         {
             var filter = new MessageFilterViewModel
             {
-                PageSize    = maxMessages,
-                FromOffset  = fromOffset,
-                KeyFilter   = key
+                PageSize = pageSize ?? maxMessages ?? 50,
+                FromOffset = fromOffset,
+                FromTimestamp = fromTimestamp,
+                ToTimestamp = toTimestamp,
+                KeyFilter = keyFilter ?? key,
+                ValueFilter = valueFilter,
+                HeaderFilter = headerFilter,
             };
             var result = await service.GetMessagesAsync(topic, filter, ct);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);

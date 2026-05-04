@@ -1,0 +1,197 @@
+@page "/admin/services"
+@layout Layout.AdminLayout
+@rendermode InteractiveServer
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+
+@using Beep.StreamingEvents.Web.Web.Services
+@using Beep.StreamingEvents.Web.Web.Store.Connectivity
+@using Beep.StreamingEvents.Web.Web.Constants
+@using Fluxor
+@using MudBlazor
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Services</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Service Control</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Start, stop, and monitor the shared background services that keep dashboards and real-time administration working.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Dashboard"
+                               StartIcon="@Icons.Material.Filled.Dashboard">
+                        Overview
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Metrics"
+                               StartIcon="@Icons.Material.Filled.BarChart">
+                        Metrics
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.ClusterConfig"
+                               StartIcon="@Icons.Material.Filled.Settings">
+                        Cluster config
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Hub status</MudText>
+                        <MudText Typo="Typo.h6">@HubStatusLabel</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Polling</MudText>
+                        <MudText Typo="Typo.h6">@(Connectivity.Value.PollingEnabled ? "Active" : "Paused")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Busy state</MudText>
+                        <MudText Typo="Typo.h6">@(Connectivity.Value.IsBusy ? "Busy" : "Idle")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Realtime</MudText>
+                        <MudText Typo="Typo.h6">@(Connectivity.Value.HubStatus == ServiceState.Running ? "Online" : "Offline")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudGrid Spacing="3">
+
+    @* ── Streaming Hub ────────────────────────────────────────────────────── *@
+    <MudItem xs="12" md="6">
+        <MudPaper Elevation="2" Class="pa-4" Style="height:100%">
+            <MudStack Spacing="3">
+
+                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                        <MudIcon Icon="@Icons.Material.Filled.Cable" Color="Color.Primary" />
+                        <MudText Typo="Typo.h6">Streaming Hub</MudText>
+                    </MudStack>
+                    <MudChip T="string"
+                             Color="@HubChipColor"
+                             Size="Size.Small"
+                             Icon="@HubChipIcon">@HubStatusLabel</MudChip>
+                </MudStack>
+
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    SignalR connection to the API service. Provides real-time metrics, node status,
+                    DLQ alerts, and schema change notifications.
+                </MudText>
+
+                @if (Connectivity.Value.HubStatus == ServiceState.Error &&
+                     Connectivity.Value.HubErrorMessage is not null)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true">
+                        @Connectivity.Value.HubErrorMessage
+                    </MudAlert>
+                }
+
+                @if (Connectivity.Value.IsBusy)
+                {
+                    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+                }
+
+                <MudStack Row="true" Spacing="2">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Success"
+                               StartIcon="@Icons.Material.Filled.PlayArrow"
+                               Disabled="@CannotStart"
+                               OnClick="@(() => Dispatcher.Dispatch(new StartHubAction()))">
+                        Connect
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@CannotReconnect"
+                               OnClick="@(() => Dispatcher.Dispatch(new ReconnectHubAction()))">
+                        Reconnect
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Warning"
+                               StartIcon="@Icons.Material.Filled.Pause"
+                               Disabled="@CannotSuspend"
+                               OnClick="@(() => Dispatcher.Dispatch(new SuspendHubAction()))">
+                        Suspend
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Info"
+                               StartIcon="@Icons.Material.Filled.PlayArrow"
+                               Disabled="@CannotResume"
+                               OnClick="@(() => Dispatcher.Dispatch(new ResumeHubAction()))">
+                        Resume
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Error"
+                               StartIcon="@Icons.Material.Filled.Stop"
+                               Disabled="@CannotStop"
+                               OnClick="@(() => Dispatcher.Dispatch(new StopHubAction()))">
+                        Disconnect
+                    </MudButton>
+                </MudStack>
+
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+
+    @* ── Dashboard Polling ────────────────────────────────────────────────── *@
+    <MudItem xs="12" md="6">
+        <MudPaper Elevation="2" Class="pa-4" Style="height:100%">
+            <MudStack Spacing="3">
+
+                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                        <MudIcon Icon="@Icons.Material.Filled.Timer" Color="Color.Primary" />
+                        <MudText Typo="Typo.h6">Dashboard Polling</MudText>
+                    </MudStack>
+                    <MudChip T="string"
+                             Color="@(Connectivity.Value.PollingEnabled ? Color.Success : Color.Warning)"
+                             Size="Size.Small"
+                             Icon="@(Connectivity.Value.PollingEnabled ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.PauseCircle)">
+                        @(Connectivity.Value.PollingEnabled ? "Active" : "Paused")
+                    </MudChip>
+                </MudStack>
+
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Periodic HTTP requests that refresh the Overview and Metrics dashboards.
+                    Pause polling to reduce API load during maintenance windows.
+                </MudText>
+
+                <MudStack Row="true" Spacing="2">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.PlayArrow"
+                               Disabled="@Connectivity.Value.PollingEnabled"
+                               OnClick="@(() => Dispatcher.Dispatch(new SetPollingEnabledAction(true)))">
+                        Enable Polling
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Warning"
+                               StartIcon="@Icons.Material.Filled.Pause"
+                               Disabled="@(!Connectivity.Value.PollingEnabled)"
+                               OnClick="@(() => Dispatcher.Dispatch(new SetPollingEnabledAction(false)))">
+                        Pause Polling
+                    </MudButton>
+                </MudStack>
+
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+
+</MudGrid>

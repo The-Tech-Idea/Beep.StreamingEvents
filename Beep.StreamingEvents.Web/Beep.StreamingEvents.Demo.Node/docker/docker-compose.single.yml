@@ -1,0 +1,22 @@
+x-demo-node: &demo-node
+  build:
+    context: ../../../..
+    dockerfile: Beep.StreamingEvents/Beep.StreamingEvents.Web/Beep.StreamingEvents.Demo.Node/Dockerfile
+
+services:
+  single-node:
+    <<: *demo-node
+    container_name: beep-demo-single-node
+    command: quickstart
+    environment:
+      BEEP_demoExample: quickstart
+      BEEP_configFile: config/single-node.json
+      BEEP_adminHost: 0.0.0.0
+    ports:
+      - "9094:9094"
+    volumes:
+      - single-node-data:/app/beep-single-node-data
+    restart: "no"
+
+volumes:
+  single-node-data:

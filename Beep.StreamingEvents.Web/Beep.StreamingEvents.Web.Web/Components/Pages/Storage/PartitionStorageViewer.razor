@@ -1,8 +1,78 @@
-@page "/storage/partitions"
+@page "/admin/storage/partitions"
+@layout AdminLayout
+
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>Partition Storage</PageTitle>
 
-<MudText Typo="Typo.h5" Class="mb-4">Partition Storage Viewer</MudText>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Partitions</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Partition Storage Viewer</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Inspect segment files for a topic partition and clean up old storage when needed. Jump back to storage administration or backup workflows when the issue is broader than one partition.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Storage"
+                               StartIcon="@Icons.Material.Filled.Storage">
+                        Storage
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.StorageBackup"
+                               StartIcon="@Icons.Material.Filled.Backup">
+                        Backup / Restore
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Topics"
+                               StartIcon="@Icons.Material.Filled.Topic">
+                        Topics
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="LoadSegments"
+                               Disabled="@string.IsNullOrEmpty(_topic)">
+                        Load segments
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Topic</MudText>
+                        <MudText Typo="Typo.h6">@(string.IsNullOrWhiteSpace(_topic) ? "—" : _topic)</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Partition</MudText>
+                        <MudText Typo="Typo.h6">@_partition</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Segments</MudText>
+                        <MudText Typo="Typo.h6">@_segments.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Total size</MudText>
+                        <MudText Typo="Typo.h6">@FormatBytes(_segments.Sum(segment => segment.SizeBytes))</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 <MudGrid Class="mb-4">
     <MudItem xs="12" sm="4">
@@ -23,38 +93,38 @@
     </MudItem>
 </MudGrid>
 
-@if (_isLoading)
-{
-    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
-}
+<RetryAlert Message="@_error"
+            OnRetry="LoadSegments" />
 
-@if (_error is not null)
+@if (_isLoading && !_segments.Any() && !string.IsNullOrWhiteSpace(_topic))
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    <TableLoadingSkeleton Rows="5" Columns="4" />
 }
-
-<MudTable Items="_segments" Hover="true" Dense="true" Striped="true" Loading="_isLoading">
-    <HeaderContent>
-        <MudTh>Segment File</MudTh>
-        <MudTh>Size</MudTh>
-        <MudTh>Oldest Message</MudTh>
-        <MudTh>Newest Message</MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd><MudText Typo="Typo.body2" Style="font-family:monospace">@context.FileName</MudText></MudTd>
-        <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
-        <MudTd>@FormatDate(context.OldestMessageAt)</MudTd>
-        <MudTd>@FormatDate(context.NewestMessageAt)</MudTd>
-    </RowTemplate>
-    <FooterContent>
-        <MudTd colspan="4">
-            <MudText Typo="Typo.caption">
-                Total: @_segments.Count segments,
-                @FormatBytes(_segments.Sum(s => s.SizeBytes))
-            </MudText>
-        </MudTd>
-    </FooterContent>
-    <NoRecordsContent>
-        <MudText>Enter a topic name and click Load Segments.</MudText>
-    </NoRecordsContent>
-</MudTable>
+else
+{
+    <MudTable Items="_segments" Hover="true" Dense="true" Striped="true" Loading="_isLoading">
+        <HeaderContent>
+            <MudTh>Segment File</MudTh>
+            <MudTh>Size</MudTh>
+            <MudTh>Oldest Message</MudTh>
+            <MudTh>Newest Message</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><MudText Typo="Typo.body2" Style="font-family:monospace">@context.FileName</MudText></MudTd>
+            <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
+            <MudTd>@FormatDate(context.OldestMessageAt)</MudTd>
+            <MudTd>@FormatDate(context.NewestMessageAt)</MudTd>
+        </RowTemplate>
+        <FooterContent>
+            <MudTd colspan="4">
+                <MudText Typo="Typo.caption">
+                    Total: @_segments.Count segments,
+                    @FormatBytes(_segments.Sum(s => s.SizeBytes))
+                </MudText>
+            </MudTd>
+        </FooterContent>
+        <NoRecordsContent>
+            <MudText>Enter a topic name and click Load Segments.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}

@@ -1,0 +1,14 @@
+@using MudBlazor
+
+@if (Visible)
+{
+    <MudProgressLinear Indeterminate="true"
+                       Color="@Color"
+                       Class="@CssClass" />
+}
+
+@code {
+    [Parameter] public bool Visible { get; set; }
+    [Parameter] public Color Color { get; set; } = Color.Primary;
+    [Parameter] public string CssClass { get; set; } = "mt-3";
+}

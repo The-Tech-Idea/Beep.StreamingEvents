@@ -483,6 +483,11 @@ public sealed class JsonAdminDbContext : IAdminDbContext
             query = query.Where(entry => entry.Action.Contains(filter.Action, StringComparison.OrdinalIgnoreCase));
         }
 
+        if (!string.IsNullOrWhiteSpace(filter.Resource))
+        {
+            query = query.Where(entry => entry.Resource.Contains(filter.Resource, StringComparison.OrdinalIgnoreCase));
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.Result))
         {
             query = query.Where(entry => string.Equals(entry.Result, filter.Result, StringComparison.OrdinalIgnoreCase));

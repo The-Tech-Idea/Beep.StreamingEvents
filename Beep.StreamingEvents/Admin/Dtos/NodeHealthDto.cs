@@ -15,4 +15,8 @@ public sealed record NodeHealthDto
     public long     StoredBytes          { get; init; }
     public int      ActiveConsumerGroups { get; init; }
     public string?  ErrorMessage         { get; init; }
+    public long     IngressBytes         { get; init; }
+    public long     EgressBytes          { get; init; }
+    public long     DiskCapacityBytes    { get; init; }
+    public long     DiskFreeBytes        { get; init; }
 }

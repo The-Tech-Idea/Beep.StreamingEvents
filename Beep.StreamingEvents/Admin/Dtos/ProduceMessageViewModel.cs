@@ -8,5 +8,6 @@ public sealed record ProduceMessageViewModel
     public int?                       PartitionId { get; set; }
     public string?                    Key         { get; set; }
     public string                     Value       { get; set; } = string.Empty;
+    public string                     ValueEncoding { get; set; } = "utf8";
     public Dictionary<string, string> Headers     { get; set; } = [];
 }

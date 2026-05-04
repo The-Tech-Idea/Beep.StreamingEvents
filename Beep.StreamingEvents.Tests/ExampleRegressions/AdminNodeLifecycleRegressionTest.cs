@@ -61,4 +61,29 @@ public sealed class AdminNodeLifecycleRegressionTest
             await cluster.DisposeAsync();
         }
     }
+
+    [Fact]
+    public async Task ReassignNodePartitionsAsync_ReturnsSuccess_ForExistingNode()
+    {
+        var cluster = Assert.IsType<BeepStreamingCluster>(
+            BeepStreaming.CreateInMemoryCluster(nodeCount: 2, replicationFactor: 1, clusterId: "cluster-admin-reassign"));
+
+        try
+        {
+            await cluster.StartAsync();
+
+            var targetNode = Assert.IsType<BeepStreamingNode>(cluster.Nodes[1]);
+            var service = new StreamingAdminNodeLifecycleService(cluster);
+
+            var result = await service.ReassignNodePartitionsAsync(targetNode.NodeId);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(targetNode.NodeId, result.Value?.NodeId);
+            Assert.Equal(ClusterStatus.Running, cluster.Status);
+        }
+        finally
+        {
+            await cluster.DisposeAsync();
+        }
+    }
 }

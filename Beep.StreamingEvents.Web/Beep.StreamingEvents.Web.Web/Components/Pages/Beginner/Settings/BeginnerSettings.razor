@@ -1,0 +1,174 @@
+@page "/beginner/settings"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@inject IUIModeService ModeService
+@inject IDemoModeService DemoService
+@inject NavigationManager Nav
+
+<MudPaper Elevation="0" Class="beep-beginner-hero mb-6">
+    <MudGrid Spacing="4">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Settings</MudChip>
+                <MudText Typo="Typo.h3">Keep things simple</MudText>
+                <MudText Typo="Typo.body1" Color="Color.Secondary">
+                    Beginner settings focus on the choices that matter most at the start: whether you want the simple or advanced workspace,
+                    whether you want safe demo data, and where to go when you need help.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Class="mt-2 beep-beginner-hero-actions">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerGettingStarted)">
+                        Retake guided tour
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
+                        Back to home
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudPaper Elevation="0" Class="beep-beginner-focus-card">
+                <MudText Typo="Typo.caption" Class="beep-kicker">Current workspace mode</MudText>
+                <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small" Class="mt-3">
+                    Simple View Active
+                </MudChip>
+                <MudText Typo="Typo.h5" Class="mt-3 mb-1">You are using the beginner workspace</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    This view keeps the core workflow front and center. Switch only when you want detailed metrics, connectors,
+                    functions, and full cluster administration.
+                </MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudGrid Spacing="4" Class="mb-6">
+    <MudItem xs="12" lg="8">
+        <MudPaper Elevation="0" Class="beep-beginner-focus-card">
+            <MudText Typo="Typo.h5" Class="mb-1">Choose how much control you need</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                Stay in Simple View while you are learning the basics. Move to Advanced View when you want deeper monitoring and administration tools.
+            </MudText>
+
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="6">
+                    <MudPaper Elevation="0" Class="beep-beginner-mode-option is-active">
+                        <MudStack Spacing="2">
+                            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                                <MudText Typo="Typo.h6">Simple View</MudText>
+                                <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Current</MudChip>
+                            </MudStack>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                Best for learning the workflow: create topics, send messages, add consumers, and review problems without the full admin menu.
+                            </MudText>
+                            <MudStack Spacing="1" Class="beep-beginner-mode-list mt-2">
+                                <MudText Typo="Typo.body2">Create topics and consumers with guided pages.</MudText>
+                                <MudText Typo="Typo.body2">See only the beginner menu and simplified actions.</MudText>
+                                <MudText Typo="Typo.body2">Switch later when you need more control.</MudText>
+                            </MudStack>
+                        </MudStack>
+                    </MudPaper>
+                </MudItem>
+
+                <MudItem xs="12" md="6">
+                    <MudPaper Elevation="0" Class="beep-beginner-mode-option is-upgrade">
+                        <MudStack Spacing="2">
+                            <MudText Typo="Typo.h6">Advanced View</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                Use this when you want the full platform: grouped admin navigation, deep metrics, connectors, functions, security, and cluster operations.
+                            </MudText>
+                            <MudStack Spacing="1" Class="beep-beginner-mode-list mt-2">
+                                <MudText Typo="Typo.body2">Detailed metrics and observability dashboards.</MudText>
+                                <MudText Typo="Typo.body2">Connectors, functions, queries, and geo-replication.</MudText>
+                                <MudText Typo="Typo.body2">Storage, security, and cluster administration.</MudText>
+                            </MudStack>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" OnClick="SwitchToAdvancedAsync">
+                                Switch to Advanced View
+                            </MudButton>
+                        </MudStack>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" lg="4">
+        <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+            <MudText Typo="Typo.h5" Class="mb-1">Demo mode</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Explore safely with sample data. Changes do not affect your real setup.
+            </MudText>
+            <MudChip T="string" Color="@DemoStatusColor" Variant="Variant.Outlined" Size="Size.Small" Class="mt-3">
+                @DemoStatusText
+            </MudChip>
+            <MudStack Spacing="2" Class="mt-4">
+                <MudButton Variant="Variant.Outlined" Disabled="@(DemoService.IsDemoMode)" OnClick="EnableDemo">Enable Demo</MudButton>
+                <MudButton Variant="Variant.Outlined" Disabled="@(!DemoService.IsDemoMode)" OnClick="ResetDemo">Reset Demo Data</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@(!DemoService.IsDemoMode)" OnClick="DisableDemo">Exit Demo</MudButton>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+<MudGrid Spacing="4" Class="mb-6">
+    <MudItem xs="12" md="6">
+        <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+            <MudText Typo="Typo.h6" Class="mb-1">Theme and appearance</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Use the sun or moon button in the top bar whenever you want to change between light and dark theme.
+                The simple workspace does not hide that control.
+            </MudText>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="6">
+        <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+            <MudText Typo="Typo.h6" Class="mb-1">Help and support</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                Revisit the walkthrough or jump back to the beginner home whenever you want to reset your bearings.
+            </MudText>
+            <MudStack Spacing="2">
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.School" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerGettingStarted)">
+                    Retake guided tour
+                </MudButton>
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Home" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
+                    Go to beginner home
+                </MudButton>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+<MudPaper Elevation="0" Class="beep-beginner-callout">
+    <MudText Typo="Typo.caption" Class="beep-kicker">About</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">Beep Streaming Events v@UiConstants.AppVersion</MudText>
+</MudPaper>
+
+@code {
+    private string DemoStatusText => DemoService.IsDemoMode ? "Demo mode is on" : "Demo mode is off";
+    private Color DemoStatusColor => DemoService.IsDemoMode ? Color.Warning : Color.Success;
+
+    private async Task SwitchToAdvancedAsync()
+    {
+        await ModeService.SetModeAsync(UIMode.Advanced);
+    }
+
+    private async Task EnableDemo()
+    {
+        await DemoService.EnableDemoAsync();
+        StateHasChanged();
+    }
+
+    private async Task ResetDemo()
+    {
+        await DemoService.ResetDemoAsync();
+        StateHasChanged();
+    }
+
+    private async Task DisableDemo()
+    {
+        await DemoService.DisableDemoAsync();
+        StateHasChanged();
+    }
+}

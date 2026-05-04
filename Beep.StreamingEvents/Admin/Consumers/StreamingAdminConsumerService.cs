@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using TheTechIdea.Beep.StreamandEvents.Services;
+using System.Collections.Concurrent;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin.Consumers;
 
@@ -19,18 +20,23 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
 {
     private readonly IBrokerAdminClient            _brokerAdminClient;
     private readonly ILogger<StreamingAdminService> _logger;
+    private readonly IStreamStorageProvider?         _storageProvider;
+    private readonly ConcurrentDictionary<string, List<ConsumerGroupStateTransitionDto>> _stateHistory = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, object> _stateHistoryLocks = new(StringComparer.Ordinal);
 
     private LagCalculatorService? _lagCalculator;
 
     public StreamingAdminConsumerService(
         IBrokerAdminClient             brokerAdminClient,
-        ILogger<StreamingAdminService> logger)
+        ILogger<StreamingAdminService> logger,
+        IStreamStorageProvider?        storageProvider = null)
     {
         ArgumentNullException.ThrowIfNull(brokerAdminClient);
         ArgumentNullException.ThrowIfNull(logger);
 
         _brokerAdminClient = brokerAdminClient;
         _logger            = logger;
+        _storageProvider   = storageProvider;
     }
 
     public bool HasLagCalculator => _lagCalculator is not null;
@@ -39,7 +45,7 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
         => _lagCalculator = service ?? throw new ArgumentNullException(nameof(service));
 
     public async Task<OperationResult<PagedResult<ConsumerGroupSummaryDto>>> GetConsumerGroupsAsync(
-        PaginationRequest pagination, CancellationToken ct = default)
+        PaginationRequest pagination, CancellationToken ct = default, string? search = null, string? stateFilter = null)
     {
         try
         {
@@ -57,18 +63,30 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
                     PagedResult<ConsumerGroupSummaryDto>.Empty(pagination.Page, pagination.PageSize));
             }
 
-            var dtos = groups.Select(g => new ConsumerGroupSummaryDto
-            {
-                GroupId     = g.GroupId,
-                State       = g.State ?? "Unknown",
-                MemberCount = g.MemberCount,
-                TotalLag    = 0,
-                Topics      = g.AssignedTopics?.ToArray() ?? [],
-            }).ToList();
+            var filtered = groups
+                .Where(group => MatchesSearch(group, search) && MatchesStateFilter(group.State, stateFilter))
+                .OrderBy(group => group.GroupId, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
-            var paged = dtos.Skip(pagination.Skip).Take(pagination.PageSize).ToList();
+            var pagedGroups = filtered.Skip(pagination.Skip).Take(pagination.PageSize).ToList();
+            var paged = new List<ConsumerGroupSummaryDto>(pagedGroups.Count);
+            foreach (var group in pagedGroups)
+            {
+                var totalLag = await TryGetTotalLagAsync(group.GroupId, ct).ConfigureAwait(false);
+                ObserveState(group.GroupId, group.State, group.MemberCount, totalLag);
+
+                paged.Add(new ConsumerGroupSummaryDto
+                {
+                    GroupId     = group.GroupId,
+                    State       = group.State ?? "Unknown",
+                    MemberCount = group.MemberCount,
+                    TotalLag    = totalLag,
+                    Topics      = group.AssignedTopics?.ToArray() ?? [],
+                });
+            }
+
             return OperationResult<PagedResult<ConsumerGroupSummaryDto>>.Ok(
-                PagedResult<ConsumerGroupSummaryDto>.From(paged, dtos.Count, pagination.Page, pagination.PageSize));
+                PagedResult<ConsumerGroupSummaryDto>.From(paged, filtered.Count, pagination.Page, pagination.PageSize));
         }
         catch (Exception ex)
         {
@@ -89,7 +107,7 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
             {
                 MemberId       = m.MemberId,
                 ClientId       = m.ClientId,
-                Host           = string.Empty,
+                Host           = m.ClientHost ?? string.Empty,
                 AssignedTopics = m.PartitionAssignments.Select(p => p.Topic).Distinct().ToList(),
             }).ToList();
 
@@ -107,14 +125,18 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
                         .GetCommittedOffsetsAsync(groupId, topic, ct)
                         .ConfigureAwait(false);
 
-                    partitionLags.AddRange(topicOffsets.Select(o => new PartitionLagDto
+                    foreach (var offset in topicOffsets)
                     {
-                        Topic         = topic,
-                        Partition     = o.Partition,
-                        CurrentOffset = o.CommittedOffset,
-                        EndOffset     = o.HighWatermark,
-                        Lag           = o.Lag,
-                    }));
+                        partitionLags.Add(new PartitionLagDto
+                        {
+                            Topic         = topic,
+                            Partition     = offset.Partition,
+                            StartOffset   = await TryGetStartOffsetAsync(topic, offset.Partition, ct).ConfigureAwait(false),
+                            CurrentOffset = offset.CommittedOffset,
+                            EndOffset     = offset.HighWatermark,
+                            Lag           = offset.Lag,
+                        });
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -125,15 +147,24 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
                 }
             }
 
+            var orderedLags = partitionLags
+                .OrderBy(lag => lag.Topic, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(lag => lag.Partition)
+                .ToList();
+            var totalLag = orderedLags.Sum(offset => offset.Lag);
+
+            ObserveState(info.GroupId, info.State, members.Count, totalLag);
+
             return OperationResult<ConsumerGroupDetailDto>.Ok(new ConsumerGroupDetailDto
             {
                 GroupId       = info.GroupId,
                 State         = info.State ?? "Unknown",
                 MemberCount   = members.Count,
-                TotalLag      = partitionLags.Sum(o => o.Lag),
+                TotalLag      = totalLag,
                 Topics        = allTopics,
                 Members       = members,
-                PartitionLags = partitionLags,
+                PartitionLags = orderedLags,
+                StateHistory  = GetStateHistory(info.GroupId),
             });
         }
         catch (Exception ex)
@@ -207,6 +238,7 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
                 {
                     Topic         = p.TopicName,
                     Partition     = p.Partition,
+                    StartOffset   = await TryGetStartOffsetAsync(p.TopicName, p.Partition, ct).ConfigureAwait(false),
                     CurrentOffset = p.Committed,
                     EndOffset     = p.Hwm,
                     Lag           = p.Lag,
@@ -221,6 +253,108 @@ public sealed class StreamingAdminConsumerService : IStreamingAdminConsumerServi
             _logger.LogError(ex, "Failed to get lag detail for group {GroupId}", groupId);
             return OperationResult<ConsumerGroupLagDetailDto>.Fail(
                 $"Failed to get consumer group lag detail: {ex.Message}", 500);
+        }
+    }
+
+    private static bool MatchesSearch(ConsumerGroupSummary group, string? search)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+            return true;
+
+        return group.GroupId.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || (group.State?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (group.AssignedTopics?.Any(topic => topic.Contains(search, StringComparison.OrdinalIgnoreCase)) ?? false);
+    }
+
+    private static bool MatchesStateFilter(string? state, string? stateFilter)
+    {
+        if (string.IsNullOrWhiteSpace(stateFilter))
+            return true;
+
+        return string.Equals(NormalizeState(state), NormalizeState(stateFilter), StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(state) && state.Contains(stateFilter, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string NormalizeState(string? state)
+    {
+        if (string.IsNullOrWhiteSpace(state))
+            return "Unknown";
+
+        if (state.Contains("rebalanc", StringComparison.OrdinalIgnoreCase))
+            return "Rebalancing";
+
+        return state;
+    }
+
+    private async Task<long> TryGetTotalLagAsync(string groupId, CancellationToken ct)
+    {
+        if (_lagCalculator is null)
+            return 0;
+
+        try
+        {
+            return await _lagCalculator.TotalLagAsync(groupId, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Failed to compute total lag for consumer group {GroupId}; falling back to zero on the list page",
+                groupId);
+            return 0;
+        }
+    }
+
+    private async Task<long> TryGetStartOffsetAsync(string topic, int partition, CancellationToken ct)
+    {
+        if (_storageProvider is null)
+            return 0;
+
+        try
+        {
+            return await _storageProvider.GetEarliestOffsetAsync(topic, partition, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex,
+                "Failed to resolve earliest offset for {Topic}[{Partition}] while building consumer lag detail",
+                topic,
+                partition);
+            return 0;
+        }
+    }
+
+    private void ObserveState(string groupId, string? state, int memberCount, long totalLag)
+    {
+        var normalizedState = string.IsNullOrWhiteSpace(state) ? "Unknown" : state;
+        var observedAt = DateTimeOffset.UtcNow;
+        var stateLock = _stateHistoryLocks.GetOrAdd(groupId, static _ => new object());
+
+        lock (stateLock)
+        {
+            var history = _stateHistory.GetOrAdd(groupId, static _ => []);
+            var last = history.Count > 0 ? history[^1] : null;
+            if (last is not null && string.Equals(last.State, normalizedState, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            history.Add(new ConsumerGroupStateTransitionDto
+            {
+                State = normalizedState,
+                ObservedAt = observedAt,
+                MemberCount = memberCount,
+                TotalLag = totalLag,
+            });
+        }
+    }
+
+    private IReadOnlyList<ConsumerGroupStateTransitionDto> GetStateHistory(string groupId)
+    {
+        if (!_stateHistory.TryGetValue(groupId, out var history) || history.Count == 0)
+            return [];
+
+        var stateLock = _stateHistoryLocks.GetOrAdd(groupId, static _ => new object());
+        lock (stateLock)
+        {
+            return history.ToArray();
         }
     }
 }

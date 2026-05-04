@@ -1,47 +1,116 @@
-@page "/tenants/{TenantId}"
+@page "/admin/tenants/{TenantId}"
 @layout AdminLayout
 
+@using Beep.StreamingEvents.Web.Web.Constants
 @using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
 
 <PageTitle>Tenant — @(Tenant?.Name ?? TenantId)</PageTitle>
 
 <MudBreadcrumbs Items="_breadcrumbs" Class="pa-0 mb-4" />
 
+<RetryAlert Message="@(Tenant is null ? _error : null)"
+            OnRetry="LoadTenantAsync" />
+
 @if (_isLoading && Tenant is null)
 {
-    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+    <StatCardLoadingSkeleton Cards="4" />
+    <TableLoadingSkeleton Rows="6" Columns="2" />
 }
-else if (Tenant is null)
+else if (Tenant is null && string.IsNullOrWhiteSpace(_error))
 {
-    <MudAlert Severity="Severity.Warning" Class="mb-4">@(_error ?? $"Tenant '{TenantId}' not found.")</MudAlert>
-    <MudButton Href="/tenants" StartIcon="@Icons.Material.Filled.ArrowBack" Variant="Variant.Text">
+    <MudAlert Severity="Severity.Warning" Class="mb-4">@($"Tenant '{TenantId}' not found.")</MudAlert>
+    <MudButton Href="@NavConstants.Tenants" StartIcon="@Icons.Material.Filled.ArrowBack" Variant="Variant.Text">
         Back to Tenants
     </MudButton>
 }
 else
 {
-    <!-- Header -->
-    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-        <MudAvatar Color="MudBlazor.Color.Primary" Size="Size.Large">
-            @Tenant.Name[0]
-        </MudAvatar>
-        <MudStack Spacing="0">
-            <MudText Typo="Typo.h5">@Tenant.Name</MudText>
-            <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">
-                Namespace: @Tenant.Namespace
-            </MudText>
-        </MudStack>
-        <MudSpacer />
-        <MudChip T="string" Color="@StatusColor(Tenant.IsActive)" Size="Size.Medium">
-            @(Tenant.IsActive ? "Active" : "Suspended")
-        </MudChip>
-        <MudButton Variant="Variant.Outlined"
-                   StartIcon="@Icons.Material.Filled.Edit"
-                   Color="MudBlazor.Color.Primary"
-                   OnClick="OpenEdit">
-            Edit
-        </MudButton>
-    </MudStack>
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Tenant Detail</MudChip>
+                        <MudChip T="string" Color="@StatusColor(Tenant.IsActive)" Size="Size.Small">
+                            @(Tenant.IsActive ? "Active" : "Suspended")
+                        </MudChip>
+                    </MudStack>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                        <MudAvatar Color="MudBlazor.Color.Primary" Size="Size.Large">
+                            @Tenant.Name[0]
+                        </MudAvatar>
+                        <MudStack Spacing="0">
+                            <MudText Typo="Typo.h4">@Tenant.Name</MudText>
+                            <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">
+                                Namespace: @Tenant.Namespace
+                            </MudText>
+                        </MudStack>
+                    </MudStack>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Review one tenant’s quota, throughput, and assigned topics. Use this page when the question is tenant-specific rather than platform-wide governance.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Edit"
+                                   OnClick="OpenEdit">
+                            Edit tenant
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Tenants"
+                                   StartIcon="@Icons.Material.Filled.Business">
+                            All tenants
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.RateLimits"
+                                   StartIcon="@Icons.Material.Filled.Speed">
+                            Rate limits
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Storage"
+                                   StartIcon="@Icons.Material.Filled.Storage">
+                            Storage
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Security"
+                                   StartIcon="@Icons.Material.Filled.Lock">
+                            Security
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Namespace</MudText>
+                            <MudText Typo="Typo.h6">@Tenant.Namespace</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Topics</MudText>
+                            <MudText Typo="Typo.h6">@Tenant.AssignedTopicCount</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Quota</MudText>
+                            <MudText Typo="Typo.h6">@FormatBytes(Tenant.QuotaBytesPerSec)</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Current usage</MudText>
+                            <MudText Typo="Typo.h6">@FormatBytes(Tenant.CurrentUsageBytesPerSec)</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
 
     <!-- Stats row -->
     <MudGrid Class="mb-4">
@@ -88,7 +157,7 @@ else
             <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">
                 Topic management for this tenant is available on the Topics page.
             </MudText>
-            <MudButton Href="/topics" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.OpenInNew" Class="mt-2">
+            <MudButton Href="@NavConstants.Topics" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.OpenInNew" Class="mt-2">
                 Go to Topics
             </MudButton>
         </MudTabPanel>

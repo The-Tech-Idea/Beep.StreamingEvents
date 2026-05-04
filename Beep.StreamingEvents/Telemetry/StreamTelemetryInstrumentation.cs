@@ -138,7 +138,11 @@ namespace TheTechIdea.Beep.StreamandEvents
             IReadOnlyList<ConsumerGroupLagReport>? reports = null;
             try
             {
-                reports = _lagMonitor.GetAllLagsAsync().GetAwaiter().GetResult();
+                reports = _lagMonitor switch
+                {
+                    InMemoryLagMonitor inMemory => inMemory.GetAllLags(),
+                    _ => _lagMonitor.GetAllLagsAsync().GetAwaiter().GetResult()
+                };
             }
             catch
             {

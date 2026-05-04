@@ -7,20 +7,49 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics;
 
 public sealed partial class CreateTopicDialog
 {
-    [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+    private const string DefaultCleanupPolicyValue = "cluster-default";
+    private const string DeleteCleanupPolicyValue = "delete";
+    private const string CompactCleanupPolicyValue = "compact";
 
-    /// <summary>Called when the dialog should close (success or cancel).</summary>
-    [Parameter, EditorRequired] public EventCallback OnClose { get; set; }
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
 
     private MudForm?            _form;
     private TopicCreateViewModel Model { get; set; } = new();
+    private ClusterConfigDto? _clusterDefaults;
     private bool _isSubmitting;
     private string? _error;
+    private string _cleanupPolicy = DefaultCleanupPolicyValue;
     private bool IsSubmitting => _isSubmitting;
+    private string PartitionCountHelperText => _clusterDefaults is null
+        ? "Leave blank to use the cluster default."
+        : $"Leave blank to use the cluster default: {_clusterDefaults.DefaultPartitionCount}.";
+    private string ReplicationFactorHelperText => _clusterDefaults is null
+        ? "Leave blank to use the cluster default."
+        : $"Leave blank to use the cluster default: {_clusterDefaults.DefaultTopicReplicationFactor}.";
+    private string RetentionHelperText => _clusterDefaults is null
+        ? "Leave blank to use the cluster default; use -1 for infinite retention."
+        : $"Leave blank to use the cluster default ({_clusterDefaults.DefaultTopicRetentionPeriod}); use -1 for infinite retention.";
+    private string CleanupPolicyHelperText => _clusterDefaults is null
+        ? "Choose delete or compact, or leave this on the cluster default."
+        : $"Choose delete or compact, or leave this on the cluster default ({GetCleanupPolicyLabel(_clusterDefaults.DefaultTopicIsCompacted)}).";
 
-    // Parallel lists to back the dynamic config rows
     private List<string> _configKeys   = [];
     private List<string> _configValues = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var clusterDefaultsResult = await AdminClient.GetClusterConfigAsync();
+            if (clusterDefaultsResult.IsSuccess && clusterDefaultsResult.Value is not null)
+                _clusterDefaults = clusterDefaultsResult.Value;
+        }
+        catch
+        {
+            _clusterDefaults = null;
+        }
+    }
 
     private void AddConfigRow()
     {
@@ -47,10 +76,16 @@ public sealed partial class CreateTopicDialog
     private async Task Submit()
     {
         if (_form is null) return;
-        await _form.Validate();
+        await _form.ValidateAsync();
         if (!_form.IsValid) return;
 
-        // Merge dynamic config rows into the model
+        Model.IsCompacted = _cleanupPolicy switch
+        {
+            CompactCleanupPolicyValue => true,
+            DeleteCleanupPolicyValue => false,
+            _ => null,
+        };
+
         Model.Config.Clear();
         for (var i = 0; i < _configKeys.Count; i++)
         {
@@ -67,7 +102,11 @@ public sealed partial class CreateTopicDialog
             var result = await AdminClient.CreateTopicAsync(Model);
             if (result.IsSuccess)
             {
-                await OnClose.InvokeAsync();
+                var createdTopicName = string.IsNullOrWhiteSpace(Model.TopicName)
+                    ? result.Value?.Name
+                    : Model.TopicName.Trim();
+
+                MudDialog.Close(DialogResult.Ok(createdTopicName));
                 return;
             }
 
@@ -79,5 +118,8 @@ public sealed partial class CreateTopicDialog
         }
     }
 
-    private async Task Cancel() => await OnClose.InvokeAsync();
+    private void Cancel() => MudDialog.Cancel();
+
+    private static string GetCleanupPolicyLabel(bool isCompacted)
+        => isCompacted ? "compact" : "delete";
 }

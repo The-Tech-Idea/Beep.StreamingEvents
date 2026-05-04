@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using MudBlazor;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Tenant;
@@ -19,11 +20,8 @@ public sealed partial class TenantDetail
 
     private TenantDto? Tenant => _tenant;
 
-    private List<BreadcrumbItem> _breadcrumbs => [
-        new("Home",    href: "/",        icon: Icons.Material.Filled.Home),
-        new("Tenants", href: "/tenants", icon: Icons.Material.Filled.Groups),
-        new(Tenant?.Name ?? TenantId, href: null, disabled: true)
-    ];
+    private List<BreadcrumbItem> _breadcrumbs =>
+        BreadcrumbFactory.TenantDetail(TenantId, Tenant?.Name);
 
     protected override async Task OnParametersSetAsync()
     {

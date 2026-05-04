@@ -8,7 +8,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Admin;
 
 public sealed partial class StreamingAdminService
 {
-    public async Task<OperationResult<IReadOnlyList<MessageDto>>> GetMessagesAsync(
+    public async Task<OperationResult<PagedResult<MessageDto>>> GetMessagesAsync(
         string topic, MessageFilterViewModel filter, CancellationToken ct = default)
         => await _messageService.GetMessagesAsync(topic, filter, ct).ConfigureAwait(false);
 

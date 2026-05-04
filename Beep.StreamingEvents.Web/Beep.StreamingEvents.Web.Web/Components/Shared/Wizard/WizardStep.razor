@@ -1,0 +1,22 @@
+@using MudBlazor
+<MudStack Spacing="2">
+    @if (!string.IsNullOrEmpty(Description))
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">@Description</MudText>
+    }
+
+    @ChildContent
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@ErrorMessage</MudAlert>
+    }
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "Step";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public RenderFragment ChildContent { get; set; } = default!;
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public bool IsValid { get; set; } = true;
+}

@@ -112,6 +112,8 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             Remove("storage.provider");
             Remove("storage.file.data.dir");
+            Remove("storage.file.segment.max.bytes");
+            Remove("storage.file.index.interval");
             Remove("storage.sqlite.connection.string");
             Remove("storage.litedb.connection.string");
             Remove("storage.postgres.connection.string");
@@ -152,6 +154,8 @@ namespace TheTechIdea.Beep.StreamandEvents
                 "storageprovider" or "storage.provider" => "storage.provider",
                 "storage.file.connectionstring" or "storage.file.connection.string" => "storage.file.data.dir",
                 "storage.file.datadir" or "storage.file.data.dir" => "storage.file.data.dir",
+                "storage.file.segmentmaxbytes" or "storage.file.segment.max.bytes" or "storage.file.segmentsizebytes" or "storage.file.segment.size.bytes" => "storage.file.segment.max.bytes",
+                "storage.file.indexinterval" or "storage.file.index.interval" or "storage.file.indexintervalbytes" or "storage.file.index.interval.bytes" => "storage.file.index.interval",
                 "storage.sqlite.connectionstring" or "storage.sqlite.connection.string" => "storage.sqlite.connection.string",
                 "storage.litedb.connectionstring" or "storage.litedb.connection.string" => "storage.litedb.connection.string",
                 "storage.postgres.connectionstring" or "storage.postgres.connection.string" => "storage.postgres.connection.string",
@@ -241,6 +245,27 @@ namespace TheTechIdea.Beep.StreamandEvents
 
             if (TryGetProperty(root, "storage", out var storageElement) && storageElement.ValueKind == JsonValueKind.Object)
             {
+                if (TryGetProperty(storageElement, "provider", out var storageSectionProviderElement))
+                    config.Set("storage.provider", NormalizeProviderName(ConvertJsonValueToString(storageSectionProviderElement)) ?? "memory");
+
+                if (TryGetProperty(storageElement, "dataDirectory", out var dataDirectoryElement)
+                    || TryGetProperty(storageElement, "dataDir", out dataDirectoryElement))
+                {
+                    config.SetNormalized("storage:file:dataDir", ConvertJsonValueToString(dataDirectoryElement));
+                }
+
+                if (TryGetProperty(storageElement, "segmentSizeBytes", out var segmentSizeElement)
+                    || TryGetProperty(storageElement, "segmentMaxBytes", out segmentSizeElement))
+                {
+                    config.SetNormalized("storage:file:segmentMaxBytes", ConvertJsonValueToString(segmentSizeElement));
+                }
+
+                if (TryGetProperty(storageElement, "indexIntervalBytes", out var indexIntervalElement)
+                    || TryGetProperty(storageElement, "indexInterval", out indexIntervalElement))
+                {
+                    config.SetNormalized("storage:file:indexInterval", ConvertJsonValueToString(indexIntervalElement));
+                }
+
                 ParseStorageConnection(storageElement, config, "file", "dataDir");
                 ParseStorageConnection(storageElement, config, "sqlite", "connectionString");
                 ParseStorageConnection(storageElement, config, "litedb", "connectionString");
@@ -483,7 +508,12 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             var storage = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
 
-            AddStorageSection(storage, "file", "dataDir", config.GetString("storage.file.data.dir"));
+            AddIfNotNull(storage, "provider", NormalizeProviderName(config.GetString("storage.provider") ?? config.GetString("storage.type")));
+            AddIfNotNull(storage, "dataDirectory", config.GetString("storage.file.data.dir"));
+            AddStorageNumber(storage, "segmentSizeBytes", config.GetString("storage.file.segment.max.bytes"));
+            AddStorageNumber(storage, "indexIntervalBytes", config.GetString("storage.file.index.interval"));
+
+            AddFileStorageSection(storage, config);
             AddStorageSection(storage, "sqlite", "connectionString", config.GetString("storage.sqlite.connection.string"));
             AddStorageSection(storage, "litedb", "connectionString", config.GetString("storage.litedb.connection.string"));
             AddStorageSection(storage, "postgres", "connectionString", config.GetString("storage.postgres.connection.string"));
@@ -530,6 +560,27 @@ namespace TheTechIdea.Beep.StreamandEvents
             return http;
         }
 
+        private static void AddFileStorageSection(IDictionary<string, object?> storage, BeepStreamConfigFile config)
+        {
+            var file = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+
+            AddIfNotNull(file, "dataDir", config.GetString("storage.file.data.dir"));
+            AddStorageNumber(file, "segmentMaxBytes", config.GetString("storage.file.segment.max.bytes"));
+            AddStorageNumber(file, "indexInterval", config.GetString("storage.file.index.interval"));
+
+            if (file.Count > 0)
+                storage["file"] = file;
+        }
+
+        private static void AddStorageNumber(IDictionary<string, object?> storage, string field, string? rawValue)
+        {
+            if (string.IsNullOrWhiteSpace(rawValue))
+                return;
+
+            if (long.TryParse(rawValue, out var value))
+                storage[field] = value;
+        }
+
         private static void AddStorageSection(IDictionary<string, object?> storage, string provider, string field, string? value)
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -560,9 +611,24 @@ namespace TheTechIdea.Beep.StreamandEvents
                 return;
 
             if (provider.Equals("file", StringComparison.OrdinalIgnoreCase))
+            {
                 config.SetNormalized("storage:file:dataDir", value);
+                if (TryGetProperty(providerElement, "segmentMaxBytes", out var segmentMaxBytesElement)
+                    || TryGetProperty(providerElement, "segmentSizeBytes", out segmentMaxBytesElement))
+                {
+                    config.SetNormalized("storage:file:segmentMaxBytes", ConvertJsonValueToString(segmentMaxBytesElement));
+                }
+
+                if (TryGetProperty(providerElement, "indexInterval", out var indexIntervalElement)
+                    || TryGetProperty(providerElement, "indexIntervalBytes", out indexIntervalElement))
+                {
+                    config.SetNormalized("storage:file:indexInterval", ConvertJsonValueToString(indexIntervalElement));
+                }
+            }
             else
+            {
                 config.SetNormalized($"storage:{provider}:connectionString", value);
+            }
         }
 
         private static bool TryGetProperty(JsonElement element, string propertyName, out JsonElement value)

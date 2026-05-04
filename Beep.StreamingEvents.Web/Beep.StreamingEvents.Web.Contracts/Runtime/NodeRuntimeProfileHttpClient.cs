@@ -18,6 +18,9 @@ public sealed class NodeRuntimeProfileHttpClient
     public Task<NodeRuntimeProfileActionResponse> SaveProfileAsync(NodeRuntimeProfileApplyRequest request, CancellationToken ct = default)
         => SendAsync(HttpMethod.Post, $"/{ApiRouteConstants.NodeConfig}", request, ct);
 
+    public Task<NodeRuntimeProfileActionResponse> SwitchStorageProviderAsync(NodeRuntimeProfileStorageSwitchRequest request, CancellationToken ct = default)
+        => SendAsync(HttpMethod.Post, $"/{ApiRouteConstants.NodeConfig}/storage/switch", request, ct);
+
     private async Task<NodeRuntimeProfileActionResponse> SendAsync<TBody>(
         HttpMethod method,
         string url,
@@ -70,6 +73,12 @@ public sealed record NodeRuntimeProfileApplyRequest(
     bool HealthEnabled,
     string OutputPath,
     bool DryRun = false);
+
+public sealed record NodeRuntimeProfileStorageSwitchRequest(
+    string Provider,
+    string? Connection = null,
+    bool Hot = false,
+    string? ConfigPath = null);
 
 public sealed record NodeRuntimeProfileActionResponse(
     bool IsSuccess,

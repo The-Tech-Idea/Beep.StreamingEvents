@@ -1,0 +1,79 @@
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@implements IDisposable
+@inject IUIModeService ModeService
+@inject NavigationManager Nav
+
+@if (!_modeLoaded || _redirectPending)
+{
+    <MudStack AlignItems="AlignItems.Center" Justify="Justify.Center" Class="pa-8">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" Class="mb-3" />
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Loading your workspace...</MudText>
+    </MudStack>
+}
+else
+{
+    <RouteView RouteData="RouteData" DefaultLayout="typeof(Layout.AdminLayout)" />
+}
+
+@code {
+    [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
+
+    private bool _modeLoaded;
+    private bool _redirectPending;
+
+    protected override void OnInitialized()
+        => ModeService.ModeChanged += HandleModeChanged;
+
+    protected override void OnParametersSet()
+    {
+        if (_modeLoaded)
+        {
+            _redirectPending = TryRedirect();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        await ModeService.LoadModeAsync();
+        _modeLoaded = true;
+        _redirectPending = TryRedirect();
+
+        if (!_redirectPending)
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void HandleModeChanged(object? sender, UIMode mode)
+    {
+        if (!_modeLoaded)
+        {
+            return;
+        }
+
+        _redirectPending = TryRedirect();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private bool TryRedirect()
+    {
+        var currentPath = UIModeRoutePolicy.Normalize(Nav.ToBaseRelativePath(Nav.Uri));
+        var target = UIModeRoutePolicy.GetRedirectTarget(currentPath, ModeService.CurrentMode);
+
+        if (target is null || UIModeRoutePolicy.Normalize(target) == currentPath)
+        {
+            return false;
+        }
+
+        Nav.NavigateTo(target, replace: true);
+        return true;
+    }
+
+    public void Dispose()
+        => ModeService.ModeChanged -= HandleModeChanged;
+}

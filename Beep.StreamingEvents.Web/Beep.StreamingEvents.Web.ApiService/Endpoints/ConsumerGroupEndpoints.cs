@@ -13,9 +13,11 @@ public static class ConsumerGroupEndpoints
         group.MapGet("/", async (
             IStreamingAdminService service,
             int page = 1, int pageSize = 25,
+            string? search = null,
+            string? stateFilter = null,
             CancellationToken ct = default) =>
         {
-            var result = await service.GetConsumerGroupsAsync(new PaginationRequest { Page = page, PageSize = pageSize }, ct);
+            var result = await service.GetConsumerGroupsAsync(new PaginationRequest { Page = page, PageSize = pageSize }, ct, search, stateFilter);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetConsumerGroups")

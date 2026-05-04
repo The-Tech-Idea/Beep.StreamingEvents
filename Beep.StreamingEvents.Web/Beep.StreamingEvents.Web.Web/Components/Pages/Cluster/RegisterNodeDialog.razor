@@ -122,14 +122,10 @@
             </MudGrid>
         </MudForm>
 
-        @if (_isBusy)
-        {
-            <MudProgressLinear Indeterminate="true" Class="mt-3" />
-        }
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
-        }
+        <LinearBusyIndicator Visible="@_isBusy" />
+
+        <RetryAlert Message="@_error"
+                    CssClass="mt-3" />
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel">Cancel</MudButton>

@@ -1,0 +1,68 @@
+@inherits LayoutComponentBase
+@implements IAsyncDisposable
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@inject IDemoModeService DemoService
+
+<MudThemeProvider Theme="_theme" IsDarkMode="_darkMode" />
+<MudPopoverProvider />
+<MudDialogProvider FullWidth="true" MaxWidth="MaxWidth.Small" />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="2" Color="Color.Surface">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu"
+                       Edge="Edge.Start"
+                       OnClick="@ToggleDrawer"
+                       aria-label="Toggle navigation menu" />
+
+        @* ── Brand ─────────────────────────────────────────────────────── *@
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="ml-2 mr-4">
+            <MudIcon Icon="@Icons.Material.Filled.Stream" Color="Color.Primary" Size="Size.Medium" />
+            <MudText Typo="Typo.subtitle1" Style="font-weight:700;letter-spacing:.03em">
+                @UiConstants.AppName
+            </MudText>
+        </MudStack>
+
+        <MudSpacer />
+
+        @* ── Mode Toggle ──────────────────────────────────────────────── *@
+        <ModeSwitchToggle Class="mx-1" />
+        <MudIconButton Icon="@(_darkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                       OnClick="@ToggleDarkMode"
+                       aria-label="Toggle dark mode" />
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen"
+               Elevation="2"
+               Variant="DrawerVariant.Responsive">
+        <MudDrawerHeader Class="pa-0">
+            <div class="beep-drawer-logo">
+                <MudIcon Icon="@Icons.Material.Filled.School" Color="Color.Primary" Size="Size.Medium" />
+                <MudStack Spacing="0">
+                    <span class="logo-text beep-drawer-logo-title">Getting Started</span>
+                    <span class="logo-sub beep-drawer-logo-sub">Beginner Mode</span>
+                </MudStack>
+            </div>
+        </MudDrawerHeader>
+        <MudDivider />
+        <BeginnerNavMenu />
+    </MudDrawer>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.Large" Class="pt-4 pb-8">
+            <DemoModeBanner OnDemoExited="StateHasChanged" />
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+    private bool _darkMode;
+    private MudTheme _theme = new();
+
+    private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
+    private void ToggleDarkMode() => _darkMode = !_darkMode;
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}

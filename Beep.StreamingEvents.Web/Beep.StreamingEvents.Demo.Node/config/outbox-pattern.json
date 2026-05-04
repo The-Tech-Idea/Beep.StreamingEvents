@@ -1,0 +1,28 @@
+{
+  "nodeId": "beep-outbox-pattern-demo",
+  "role": "ControllerBroker",
+  "metricsPort": 9099,
+  "adminHost": "localhost",
+  "storageProvider": "file",
+
+  "storage": {
+    "file": {
+      "dataDir": "./beep-outbox-pattern-data"
+    }
+  },
+
+  "outbox": {
+    "sqlite": {
+      "connectionString": "Data Source=./beep-outbox-pattern/outbox-demo.db"
+    }
+  },
+
+  "cluster": {
+    "clusterName": "beep-outbox-demo",
+    "replicationFactor": 1
+  },
+
+  "http": {
+    "port": 9099
+  }
+}

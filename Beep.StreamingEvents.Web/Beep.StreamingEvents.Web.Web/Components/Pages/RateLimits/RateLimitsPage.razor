@@ -1,18 +1,83 @@
-@page "/rate-limits"
+@page "/admin/rate-limits"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.RateLimits
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>Rate Limits &amp; Quotas</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-4">Rate Limits &amp; Quotas</MudText>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Rate Limits</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Rate Limits &amp; Quotas</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    This page handles request throttling, tenant quotas, and scheduled delivery lookups. Use it when governance changes are tied to limits instead of tenancy, security, or encryption policy.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="RetryCurrentTabAsync">
+                        Refresh current view
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Tenants"
+                               StartIcon="@Icons.Material.Filled.Business">
+                        Tenants
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Security"
+                               StartIcon="@Icons.Material.Filled.Lock">
+                        Security
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Encryption"
+                               StartIcon="@Icons.Material.Filled.VpnKey">
+                        Encryption
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-@if (!string.IsNullOrEmpty(_error))
-{
-    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true"
-              CloseIconClicked="() => _error = null">@_error</MudAlert>
-}
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Rate limit loaded</MudText>
+                        <MudText Typo="Typo.h6">@SelectedRateLimitLabel</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Quota loaded</MudText>
+                        <MudText Typo="Typo.h6">@SelectedQuotaLabel</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Usage snapshot</MudText>
+                        <MudText Typo="Typo.h6">@SelectedUsageLabel</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Scheduled messages</MudText>
+                        <MudText Typo="Typo.h6">@ScheduledMessageCount</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
-<MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" Class="mt-2">
+<RetryAlert Message="@_error"
+            OnRetry="RetryCurrentTabAsync" />
+
+<MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" Class="mt-2" ActivePanelIndexChanged="OnTabChanged">
 
     @* ── Rate Limits Tab ──────────────────────────────────────────── *@
     <MudTabPanel Text="Rate Limits" Icon="@Icons.Material.Filled.Speed">
@@ -33,7 +98,11 @@
             </MudItem>
         </MudGrid>
 
-        @if (_selectedLimit is { } rl)
+        @if (_isLoading && _activeTabIndex == 0 && _selectedLimit is null && !string.IsNullOrWhiteSpace(_clientId) && !string.IsNullOrWhiteSpace(_rlTopic))
+        {
+            <TableLoadingSkeleton Rows="5" Columns="2" />
+        }
+        else if (_selectedLimit is { } rl)
         {
             <MudSimpleTable Class="mt-4" Dense="true" Striped="true" Hover="true">
                 <thead><tr><MudTh>Property</MudTh><MudTh>Value</MudTh></tr></thead>
@@ -65,7 +134,11 @@
             </MudItem>
         </MudGrid>
 
-        @if (_selectedQuota is { } q)
+        @if (_isLoading && _activeTabIndex == 1 && _selectedQuota is null && _selectedUsage is null && !string.IsNullOrWhiteSpace(_tenantId))
+        {
+            <TableLoadingSkeleton Rows="6" Columns="2" />
+        }
+        else if (_selectedQuota is { } q)
         {
             <MudSimpleTable Class="mt-4" Dense="true" Striped="true" Hover="true">
                 <thead><tr><MudTh>Property</MudTh><MudTh>Value</MudTh></tr></thead>
@@ -105,30 +178,37 @@
             </MudItem>
         </MudGrid>
 
-        <MudTable Items="_scheduledMessages" Loading="_isLoading" Hover="true" Dense="true"
-                  Striped="true" Class="mt-4" Breakpoint="Breakpoint.Sm">
-            <HeaderContent>
-                <MudTh>Schedule ID</MudTh>
-                <MudTh>Topic</MudTh>
-                <MudTh>Event ID</MudTh>
-                <MudTh>Deliver At</MudTh>
-                <MudTh>Status</MudTh>
-                <MudTh Style="width:80px">Actions</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="Schedule ID">@context.ScheduleId</MudTd>
-                <MudTd DataLabel="Topic">@context.Topic</MudTd>
-                <MudTd DataLabel="Event ID">@context.EventId</MudTd>
-                <MudTd DataLabel="Deliver At">@context.DeliverAt.ToString("g")</MudTd>
-                <MudTd DataLabel="Status">@context.Status</MudTd>
-                <MudTd>
-                    <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small"
-                                   OnClick="() => CancelScheduled(context.ScheduleId)" />
-                </MudTd>
-            </RowTemplate>
-            <NoRecordsContent>
-                <MudText>No scheduled messages. Enter a topic above to search.</MudText>
-            </NoRecordsContent>
-        </MudTable>
+        @if (_isLoading && _activeTabIndex == 2 && !_scheduledMessages.Any() && !string.IsNullOrWhiteSpace(_schedTopic))
+        {
+            <TableLoadingSkeleton Rows="5" Columns="6" />
+        }
+        else
+        {
+            <MudTable Items="_scheduledMessages" Loading="_isLoading" Hover="true" Dense="true"
+                      Striped="true" Class="mt-4" Breakpoint="Breakpoint.Sm">
+                <HeaderContent>
+                    <MudTh>Schedule ID</MudTh>
+                    <MudTh>Topic</MudTh>
+                    <MudTh>Event ID</MudTh>
+                    <MudTh>Deliver At</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh Style="width:80px">Actions</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Schedule ID">@context.ScheduleId</MudTd>
+                    <MudTd DataLabel="Topic">@context.Topic</MudTd>
+                    <MudTd DataLabel="Event ID">@context.EventId</MudTd>
+                    <MudTd DataLabel="Deliver At">@context.DeliverAt.ToString("g")</MudTd>
+                    <MudTd DataLabel="Status">@context.Status</MudTd>
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error" Size="Size.Small"
+                                       OnClick="() => CancelScheduled(context.ScheduleId)" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText>No scheduled messages. Enter a topic above to search.</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        }
     </MudTabPanel>
 </MudTabs>

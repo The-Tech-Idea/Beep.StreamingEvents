@@ -51,6 +51,14 @@ namespace TheTechIdea.Beep.StreamandEvents
                 ["storage:file:dataDir", "storage:file:data:dir", "storage.file.data.dir"],
                 IsJsonFriendly: true, IsNodeRecordStructured: true),
 
+            new("storage.file.segment.max.bytes",
+                ["storage:file:segmentMaxBytes", "storage:file:segmentSizeBytes", "storage:file:segment:max:bytes", "storage.file.segment.max.bytes"],
+                IsJsonFriendly: true, IsNodeRecordStructured: false),
+
+            new("storage.file.index.interval",
+                ["storage:file:indexInterval", "storage:file:indexIntervalBytes", "storage:file:index:interval", "storage.file.index.interval"],
+                IsJsonFriendly: true, IsNodeRecordStructured: false),
+
             new("storage.sqlite.connection.string",
                 ["storage:sqlite:connectionString", "storage.sqlite.connection.string"],
                 IsJsonFriendly: true, IsNodeRecordStructured: true),

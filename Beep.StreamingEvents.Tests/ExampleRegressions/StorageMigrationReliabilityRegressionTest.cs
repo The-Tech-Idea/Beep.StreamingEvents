@@ -135,6 +135,46 @@ public sealed class StorageMigrationReliabilityRegressionTest
                 checkpointDirectory.Delete(true);
         }
     }
+
+    [Fact]
+    public async Task CopyAsync_FileSourceWildcardOffsets_CopiesAllCommittedGroups()
+    {
+        var dataDir = Path.Combine(Path.GetTempPath(), $"migration-file-source-{Guid.NewGuid():N}");
+        var source = new FileBasedStorageProvider(dataDir);
+        var destination = new InMemoryStorageProvider();
+        await source.InitializeAsync();
+        await destination.InitializeAsync();
+
+        const string topic = "migration-file-wildcard";
+
+        try
+        {
+            await source.CreateTopicAsync(topic, 1, TopicStorageConfig.Default);
+            await source.AppendAsync(topic, 0, new StoredMessage
+            {
+                Key = "k1",
+                Value = Encoding.UTF8.GetBytes("payload"),
+                Timestamp = DateTime.UtcNow
+            });
+            await source.CommitOffsetAsync("group-a", topic, 0, 0);
+            await source.CommitOffsetAsync("group-b", topic, 0, 0);
+
+            var service = new StorageMigrationService();
+            var stats = await service.CopyAsync(source, destination);
+
+            Assert.Equal(2, stats.OffsetsCopied);
+            Assert.Equal(0, await destination.GetCommittedOffsetAsync("group-a", topic, 0));
+            Assert.Equal(0, await destination.GetCommittedOffsetAsync("group-b", topic, 0));
+        }
+        finally
+        {
+            await source.DisposeAsync();
+            await destination.DisposeAsync();
+
+            if (Directory.Exists(dataDir))
+                Directory.Delete(dataDir, true);
+        }
+    }
 }
 
 sealed class OffsetListingFaultStorageProvider : IStreamStorageProvider

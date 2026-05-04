@@ -107,6 +107,21 @@ public static class ClusterReducers
             existing[idx] = action.Status;
         else
             existing.Add(action.Status);
-        return state with { LiveNodeStatuses = existing.AsReadOnly() };
+
+        // Also update the Summary's Nodes list if it exists, so Overview sees live status
+        var updatedSummary = state.Summary;
+        if (updatedSummary is not null)
+        {
+            var summaryNodes = updatedSummary.Nodes.ToList();
+            var sIdx = summaryNodes.FindIndex(n => n.NodeId == action.Status.NodeId);
+            if (sIdx >= 0)
+            {
+                var node = summaryNodes[sIdx];
+                summaryNodes[sIdx] = node with { Status = action.Status.IsHealthy ? "Running" : "Degraded" };
+                updatedSummary = updatedSummary with { Nodes = summaryNodes.AsReadOnly() };
+            }
+        }
+
+        return state with { LiveNodeStatuses = existing.AsReadOnly(), Summary = updatedSummary };
     }
 }

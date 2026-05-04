@@ -1,40 +1,128 @@
 @layout SetupLayout
 @page "/admin/setup/step1"
 @using Beep.StreamingEvents.Web.Contracts.Admin
+@using Beep.StreamingEvents.Web.Web.Services.Setup
 @inject AdminSetupHttpClient SetupClient
 @inject NavigationManager Nav
+@inject AdminSetupDraftState SetupDraft
 
-<MudText Typo="Typo.h5" Class="mb-4">Step 1 — Choose Storage Provider</MudText>
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="8">
+        <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+            <MudStack Spacing="3">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle1">Choose a storage provider</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        This choice controls where admin configuration and setup data live. SQLite is the best default for most single-instance deployments.
+                    </MudText>
+                </MudStack>
 
-<MudRadioGroup @bind-Value="_provider">
-    <MudRadio Value="@("sqlite")" Color="Color.Primary">
-        <strong>SQLite</strong> — single file, no separate server, recommended for most deployments
-    </MudRadio>
-    <MudRadio Value="@("json")" Color="Color.Secondary">
-        <strong>JSON files</strong> — plain text, easy to inspect, suitable for development
-    </MudRadio>
-</MudRadioGroup>
+                <MudRadioGroup T="string" @bind-Value="_provider">
+                    <MudStack Spacing="2">
+                        <MudPaper Elevation="0" Class="@GetProviderOptionClass("sqlite")">
+                            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
+                                <MudRadio T="string" Value="@("sqlite")" Color="Color.Primary" />
+                                <MudStack Spacing="1">
+                                    <MudText Typo="Typo.subtitle2">SQLite</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">Store admin metadata in a single local file with no separate database server.</MudText>
+                                </MudStack>
+                            </MudStack>
+                        </MudPaper>
 
-@if (_provider == "sqlite")
-{
-    <MudTextField @bind-Value="_dbPath" Label="Database path" Placeholder="./beep-admin/admin.db"
-                  HelperText="Relative to the API service working directory"
-                  Class="mt-4" Variant="Variant.Outlined" />
-}
+                        <MudPaper Elevation="0" Class="@GetProviderOptionClass("json")">
+                            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
+                                <MudRadio T="string" Value="@("json")" Color="Color.Secondary" />
+                                <MudStack Spacing="1">
+                                    <MudText Typo="Typo.subtitle2">JSON files</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">Keep configuration in readable files that are easy to inspect during development and demos.</MudText>
+                                </MudStack>
+                            </MudStack>
+                        </MudPaper>
+                    </MudStack>
+                </MudRadioGroup>
 
-@if (_errors.Length > 0)
-{
-    <MudAlert Severity="Severity.Error" Class="mt-3">
-        @foreach (var e in _errors) { <div>@e</div> }
-    </MudAlert>
-}
+                @if (_provider == "sqlite")
+                {
+                    <MudPaper Elevation="0" Class="beep-beginner-callout">
+                        <MudStack Spacing="2">
+                            <MudText Typo="Typo.subtitle2">SQLite configuration</MudText>
+                            <MudTextField T="string"
+                                          @bind-Value="_dbPath"
+                                          Label="Database path"
+                                          Placeholder="./beep-admin/admin.db"
+                                          HelperText="Relative to the API service working directory. Leave blank to use the default path."
+                                          Variant="Variant.Outlined"
+                                          Disabled="_busy"
+                                          FullWidth="true" />
+                        </MudStack>
+                    </MudPaper>
+                }
 
-<MudStack Row="true" Class="mt-6" Justify="Justify.FlexEnd">
-    <MudButton Variant="Variant.Filled" Color="Color.Primary"
-               OnClick="NextAsync" Disabled="_busy">
-        @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> } else { <span>Next</span> }
-    </MudButton>
-</MudStack>
+                @if (_errors.Length > 0)
+                {
+                    <MudAlert Severity="Severity.Error">
+                        @foreach (var e in _errors)
+                        {
+                            <div>@e</div>
+                        }
+                    </MudAlert>
+                }
+
+                <MudStack Row="true" Class="mt-2" Justify="Justify.FlexEnd">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               EndIcon="@(_busy ? null : Icons.Material.Filled.ArrowForward)"
+                               OnClick="NextAsync"
+                               Disabled="_busy">
+                        @if (_busy)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <span>Saving storage choice...</span>
+                        }
+                        else
+                        {
+                            <span>Continue to admin account</span>
+                        }
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="4">
+        <MudStack Spacing="2">
+            <MudPaper Elevation="0" Class="beep-beginner-callout">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle1">Recommended starting point</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        SQLite is the easiest default for a single-instance beginner deployment. Switch later if you need a different storage strategy.
+                    </MudText>
+                </MudStack>
+            </MudPaper>
+
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudStack Spacing="2" Class="beep-beginner-tip-list">
+                    <MudText Typo="Typo.subtitle2">How to choose</MudText>
+
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Start">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">Use SQLite when this environment runs on one machine or a small admin host.</MudText>
+                    </MudStack>
+
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Start">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">Use JSON files when you want the simplest inspection and manual editing workflow during development.</MudText>
+                    </MudStack>
+
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Start">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">Pick a location that will remain available to the API service after deployment or restart.</MudText>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudStack>
+    </MudItem>
+</MudGrid>
 
 @code {
     private string _provider = "sqlite";
@@ -42,15 +130,35 @@
     private string[] _errors = [];
     private bool _busy;
 
+    protected override void OnInitialized()
+    {
+        if (!SetupDraft.HasStep1)
+        {
+            return;
+        }
+
+        _provider = SetupDraft.Provider;
+        _dbPath = SetupDraft.DbPath;
+    }
+
     private async Task NextAsync()
     {
+        var dbPath = string.IsNullOrWhiteSpace(_dbPath) ? null : _dbPath;
+        SetupDraft.SaveStep1(_provider, dbPath);
+
         _busy = true;
         _errors = [];
-        var errs = await SetupClient.PostStep1Async(new Step1Request(_provider, string.IsNullOrWhiteSpace(_dbPath) ? null : _dbPath));
+        var errs = await SetupClient.PostStep1Async(new Step1Request(_provider, dbPath));
         if (errs is null)
             Nav.NavigateTo("/admin/setup/step2");
         else
             _errors = errs;
         _busy = false;
+    }
+
+    private string GetProviderOptionClass(string provider)
+    {
+        var suffix = provider == _provider ? " is-active" : string.Empty;
+        return $"beep-beginner-mode-option{suffix}";
     }
 }

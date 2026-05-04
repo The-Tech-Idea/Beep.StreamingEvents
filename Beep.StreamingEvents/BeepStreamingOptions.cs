@@ -87,7 +87,8 @@ namespace TheTechIdea.Beep.StreamandEvents
         /// <summary>
         /// Storage provider name. Supported: <c>memory</c>, <c>file</c>, <c>sqlite</c>, <c>litedb</c>.
         /// Planned: <c>redis</c>, <c>sqlserver</c>, <c>postgres</c>.
-        /// Null or empty defaults to <c>memory</c>.
+        /// Null or empty preserves the bootstrap default. <see cref="BeepStreaming.CreateInMemory(string)"/>
+        /// is the explicit in-memory path; the generic single-node bootstrap defaults to durable file-backed storage.
         /// Backward-compatible with <c>storage.type</c> config key.
         /// </summary>
         public string StorageProviderName { get; set; }

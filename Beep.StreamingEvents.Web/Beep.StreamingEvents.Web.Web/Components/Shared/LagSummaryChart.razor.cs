@@ -8,14 +8,12 @@ public sealed partial class LagSummaryChart : ComponentBase
 {
     [Parameter] public IReadOnlyList<PartitionLagDto>? Lags { get; set; }
 
-    private List<ChartSeries> _series = [];
+    private List<ChartSeries<double>> _series = [];
     private string[] _labels = [];
 
-    private readonly ChartOptions _options = new()
+    private readonly BarChartOptions _options = new()
     {
         ChartPalette = ["#f59e0b"],
-        YAxisRequireZeroPoint = true,
-        MaxNumYAxisTicks = 6
     };
 
     protected override void OnParametersSet()
@@ -23,7 +21,7 @@ public sealed partial class LagSummaryChart : ComponentBase
         _labels = (Lags ?? []).Select(p => $"{p.Topic}:{p.Partition}").ToArray();
         var data = (Lags ?? []).Select(p => (double)p.Lag).ToArray();
         _series = data.Length > 0
-            ? [new ChartSeries { Name = "Lag", Data = data }]
+            ? [new ChartSeries<double> { Name = "Lag", Data = data.ToList() }]
             : [];
     }
 }

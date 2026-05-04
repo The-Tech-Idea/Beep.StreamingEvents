@@ -1,0 +1,47 @@
+@using MudBlazor
+<MudPaper Elevation="0" Class="pa-4 beginner-metric-card">
+    <MudStack Spacing="2">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+            <MudText Typo="Typo.caption" Class="beginner-metric-card-label">@Label</MudText>
+            @if (!string.IsNullOrEmpty(HelpText))
+            {
+                <MudTooltip Text="@HelpText">
+                    <MudIconButton Icon="@Icons.Material.Filled.Info" Size="Size.Small" Color="Color.Secondary" />
+                </MudTooltip>
+            }
+        </MudStack>
+
+        <MudText Typo="Typo.h4" Color="@StatusColor" Class="beginner-metric-card-value">@FormattedValue</MudText>
+
+        @if (TrendUp)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Success">Trending up</MudText>
+        }
+        else if (TrendDown)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Error">Trending down</MudText>
+        }
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter] public string Value { get; set; } = "0";
+    [Parameter] public string? HelpText { get; set; }
+    [Parameter] public bool TrendUp { get; set; }
+    [Parameter] public bool TrendDown { get; set; }
+    [Parameter] public Color StatusColor { get; set; } = Color.Default;
+
+    private string FormattedValue => FormatNumber(Value);
+
+    private static string FormatNumber(string value)
+    {
+        if (double.TryParse(value, out var num))
+        {
+            if (num >= 1_000_000) return $"{num / 1_000_000:F1}M";
+            if (num >= 1_000) return $"{num / 1_000:F1}K";
+            return num.ToString("N0");
+        }
+        return value;
+    }
+}

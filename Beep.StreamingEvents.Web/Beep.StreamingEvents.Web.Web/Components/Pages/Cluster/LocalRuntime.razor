@@ -1,38 +1,87 @@
 @using MudBlazor
-@page "/cluster/local-runtime"
+@page "/admin/cluster/local-runtime"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
 
 <PageTitle>Local Runtime — Beep Streaming Admin</PageTitle>
 
-<div class="d-flex justify-space-between align-center mb-4">
-    <div>
-        <MudText Typo="Typo.h4">Local Runtime</MudText>
-        <MudText Typo="Typo.body2">Manage the node-config file used by this ApiService host at startup. Registered cluster nodes are managed separately.</MudText>
-    </div>
-    <div class="d-flex gap-2">
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Secondary"
-                   StartIcon="@Icons.Material.Filled.Hub"
-                   Href="@NavConstants.Nodes">
-            Registered Nodes
-        </MudButton>
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Refresh"
-                   Disabled="@(_isLoading || _isSaving)"
-                   OnClick="ReloadAsync">
-            Reload
-        </MudButton>
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Save"
-                   Disabled="@(_isLoading || _isSaving)"
-                   OnClick="SaveAsync">
-            Save Runtime Config
-        </MudButton>
-    </div>
-</div>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Local Runtime</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Local Runtime</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Manage the node-config file used by this ApiService host at startup. This page is for the current host only; registered cluster members and shared cluster defaults live elsewhere.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               Disabled="@(_isLoading || _isSaving)"
+                               OnClick="SaveAsync">
+                        Save runtime config
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@(_isLoading || _isSaving)"
+                               OnClick="ReloadAsync">
+                        Reload
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.Hub"
+                               Href="@NavConstants.Nodes">
+                        Registered nodes
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Settings"
+                               Href="@NavConstants.ClusterConfig">
+                        Cluster config
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Tune"
+                               Href="@NavConstants.AdminServices">
+                        Services
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Role</MudText>
+                        <MudText Typo="Typo.h6">@_role</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Storage</MudText>
+                        <MudText Typo="Typo.h6">@SelectedStorageProvider</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Cluster mode</MudText>
+                        <MudText Typo="Typo.h6">@(_clusterEnabled ? "Enabled" : "Standalone")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Restart</MudText>
+                        <MudText Typo="Typo.h6">@(_requiresRestart ? "Required" : "Not required")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
     This page edits the local ApiService runtime configuration file. It does not register remote nodes and it does not control the admin setup database or auth state from the setup wizard.
@@ -226,6 +275,22 @@
             <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
                 The memory provider keeps runtime state in-process only. No extra storage settings are required.
             </MudAlert>
+        </MudItem>
+    }
+
+    @if (CanExportActiveDataBeforeRestart)
+    {
+        <MudItem xs="12">
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                The selected storage target differs from the currently loaded runtime profile. Enable live export if you want the running node to copy its active topics, messages, and committed offsets before the restart-required config change is saved.
+            </MudAlert>
+        </MudItem>
+        <MudItem xs="12">
+            <MudSwitch T="bool"
+                       Color="Color.Warning"
+                       Label="Export active data before restart"
+                       @bind-Value="_migrateActiveDataBeforeRestart" />
+            <MudText Typo="Typo.caption">This uses the runtime-profile storage switch path first, then persists the full local runtime config.</MudText>
         </MudItem>
     }
 

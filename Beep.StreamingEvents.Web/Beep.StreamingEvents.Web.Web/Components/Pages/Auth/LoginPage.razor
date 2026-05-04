@@ -1,36 +1,165 @@
 @page "/admin/login"
 @layout EmptyLayout
+@using Beep.StreamingEvents.Web.Web.Services.UX
 @inject Beep.StreamingEvents.Web.Web.Infrastructure.Auth.AdminAuthService Auth
+@inject IUIModeService ModeService
 @inject NavigationManager Nav
 @using MudBlazor
 
-<MudThemeProvider />
-<MudPopoverProvider />
+<MudContainer MaxWidth="MaxWidth.Large" Class="beep-auth-shell">
+    <MudGrid Spacing="3" AlignItems="AlignItems.Center">
+        <MudItem xs="12" md="7">
+            <MudPaper Elevation="0" Class="beep-auth-hero">
+                <MudStack Spacing="3">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" Class="align-self-start">
+                        Beginner workspace by default
+                    </MudChip>
 
-<MudContainer MaxWidth="MaxWidth.ExtraSmall" Class="d-flex align-center justify-center" Style="min-height:100vh">
-    <MudPaper Elevation="4" Class="pa-8" Style="width:100%">
-        <MudText Typo="Typo.h5" Align="Align.Center" Class="mb-6">Beep Admin Login</MudText>
+                    <MudStack Spacing="1">
+                        <MudText Typo="Typo.h3">Run Beep Streaming without starting in expert mode.</MudText>
+                        <MudText Typo="Typo.body1" Color="Color.Secondary">
+                            Sign in to a guided workspace that keeps the common tasks front and center. When you need deeper controls, switch to advanced mode later.
+                        </MudText>
+                    </MudStack>
 
-        <MudTextField @bind-Value="_email"    Label="Email"    InputType="InputType.Email"
-                      Variant="Variant.Outlined" Class="mb-4" Immediate="true"
-                      OnKeyDown="HandleKeyDown" />
-        <MudTextField @bind-Value="_password" Label="Password" InputType="InputType.Password"
-                      Variant="Variant.Outlined" Class="mb-4" Immediate="true"
-                      OnKeyDown="HandleKeyDown" />
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" sm="6">
+                            <MudPaper Elevation="0" Class="beep-auth-feature-card">
+                                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
+                                    <div class="beep-auth-feature-icon">
+                                        <MudIcon Icon="@Icons.Material.Filled.AutoAwesome" Color="Color.Primary" />
+                                    </div>
+                                    <MudStack Spacing="1">
+                                        <MudText Typo="Typo.subtitle1">Guided first steps</MudText>
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                            Topics, consumers, schemas, and reliability tasks are organized for operators who want a clear path.
+                                        </MudText>
+                                    </MudStack>
+                                </MudStack>
+                            </MudPaper>
+                        </MudItem>
+                        <MudItem xs="12" sm="6">
+                            <MudPaper Elevation="0" Class="beep-auth-feature-card">
+                                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
+                                    <div class="beep-auth-feature-icon beep-auth-feature-icon--accent">
+                                        <MudIcon Icon="@Icons.Material.Filled.Tune" Color="Color.Info" />
+                                    </div>
+                                    <MudStack Spacing="1">
+                                        <MudText Typo="Typo.subtitle1">Advanced mode when ready</MudText>
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                            The full admin workspace stays available, but it no longer has to be the first thing every user sees.
+                                        </MudText>
+                                    </MudStack>
+                                </MudStack>
+                            </MudPaper>
+                        </MudItem>
+                    </MudGrid>
 
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
-        }
+                    <MudPaper Elevation="0" Class="beep-auth-callout">
+                        <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Spacing="2">
+                            <MudStack Spacing="1">
+                                <MudText Typo="Typo.subtitle1">First time here?</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                    If the service has not been configured yet, start with the four-step setup wizard before signing in.
+                                </MudText>
+                            </MudStack>
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.PlaylistAddCheck"
+                                       Href="/admin/setup/step1">
+                                Open setup wizard
+                            </MudButton>
+                        </MudStack>
+                    </MudPaper>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
 
-        <MudButton FullWidth="true" Variant="Variant.Filled" Color="Color.Primary"
-                   OnClick="LoginAsync" Disabled="_busy" Class="mt-2">
-            @if (_busy)
-            { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> }
-            else
-            { <span>Sign in</span> }
-        </MudButton>
-    </MudPaper>
+        <MudItem xs="12" md="5">
+            <MudPaper Elevation="2" Class="beep-auth-form-card">
+                <MudStack Spacing="3">
+                    <MudStack Spacing="1">
+                        <MudText Typo="Typo.overline" Class="beep-kicker">Admin access</MudText>
+                        <MudText Typo="Typo.h4">Sign in to your workspace</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            Use the admin account you created during setup. You will land in the beginner workspace first.
+                        </MudText>
+                    </MudStack>
+
+                    <MudForm @ref="_form">
+                        <MudStack Spacing="2">
+                            <MudTextField T="string"
+                                          @bind-Value="_email"
+                                          Label="Email"
+                                          Placeholder="name@company.com"
+                                          InputType="InputType.Email"
+                                          AutoFocus="true"
+                                          Required="true"
+                                          RequiredError="Email is required"
+                                          Variant="Variant.Outlined"
+                                          FullWidth="true"
+                                          Immediate="true"
+                                          HelperText="Use the administrator email for this environment."
+                                          Adornment="Adornment.Start"
+                                          AdornmentIcon="@Icons.Material.Filled.AlternateEmail"
+                                          Disabled="_busy"
+                                          OnKeyDown="HandleKeyDown" />
+
+                            <MudTextField T="string"
+                                          @bind-Value="_password"
+                                          Label="Password"
+                                          Placeholder="Enter your password"
+                                          InputType="@(_showPassword ? InputType.Text : InputType.Password)"
+                                          Required="true"
+                                          RequiredError="Password is required"
+                                          Variant="Variant.Outlined"
+                                          FullWidth="true"
+                                          Immediate="true"
+                                          HelperText="Press Enter to sign in after both fields are filled."
+                                          Adornment="Adornment.End"
+                                          AdornmentIcon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                          OnAdornmentClick="TogglePasswordVisibility"
+                                          Disabled="_busy"
+                                          OnKeyDown="HandleKeyDown" />
+                        </MudStack>
+                    </MudForm>
+
+                    @if (_error is not null)
+                    {
+                        <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+                    }
+
+                    <MudStack Spacing="2">
+                        <MudButton FullWidth="true"
+                                   Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@(_busy ? null : Icons.Material.Filled.Login)"
+                                   OnClick="LoginAsync"
+                                   Disabled="_busy">
+                            @if (_busy)
+                            {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                <span>Signing in...</span>
+                            }
+                            else
+                            {
+                                <span>Sign in</span>
+                            }
+                        </MudButton>
+
+                        <MudButton FullWidth="true"
+                                   Variant="Variant.Text"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.SettingsSuggest"
+                                   Href="/admin/setup/step1"
+                                   Disabled="_busy">
+                            I need to set up this environment first
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
 </MudContainer>
 
 @code {
@@ -38,20 +167,33 @@
     private string _password = "";
     private string? _error;
     private bool _busy;
+    private bool _showPassword;
+    private MudForm? _form;
+
+    private string HomeRoute => UIModeRoutePolicy.GetHomeRoute(ModeService.CurrentMode);
 
     protected override void OnInitialized()
     {
         if (Auth.IsAuthenticated)
-            Nav.NavigateTo("/admin");
+            Nav.NavigateTo(HomeRoute);
     }
 
     private async Task LoginAsync()
     {
+        if (_form is not null)
+        {
+            await _form.Validate();
+            if (!_form.IsValid)
+            {
+                return;
+            }
+        }
+
         _busy  = true;
         _error = null;
         var ok = await Auth.LoginAsync(_email, _password);
         if (ok)
-            Nav.NavigateTo("/admin");
+            Nav.NavigateTo(HomeRoute);
         else
             _error = "Invalid email or password.";
         _busy = false;
@@ -60,5 +202,10 @@
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Enter") await LoginAsync();
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPassword = !_showPassword;
     }
 }

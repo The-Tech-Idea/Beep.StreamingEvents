@@ -14,19 +14,22 @@ internal sealed class StreamConsumerRuntime
     private readonly IIdempotencyStore _idempotencyStore;
     private readonly IDeadLetterWriter _deadLetterWriter;
     private readonly StreamRuntimeSubscriptionCoordinator _runtimeSubscriptionCoordinator;
+    private readonly Action<string, string, long>? _incrementCounter;
 
     public StreamConsumerRuntime(
         IBrokerAdapter broker,
         IEventSerializer serializer,
         IIdempotencyStore idempotencyStore,
         IDeadLetterWriter deadLetterWriter,
-        StreamRuntimeSubscriptionCoordinator runtimeSubscriptionCoordinator = null)
+        StreamRuntimeSubscriptionCoordinator runtimeSubscriptionCoordinator = null,
+        Action<string, string, long>? incrementCounter = null)
     {
         _broker = broker ?? throw new ArgumentNullException(nameof(broker));
         _serializer = serializer ?? throw new ArgumentNullException(nameof(serializer));
         _idempotencyStore = idempotencyStore;
         _deadLetterWriter = deadLetterWriter;
         _runtimeSubscriptionCoordinator = runtimeSubscriptionCoordinator;
+        _incrementCounter = incrementCounter;
     }
 
     public async Task ConsumeAsync<TPayload>(
@@ -60,11 +63,14 @@ internal sealed class StreamConsumerRuntime
                 if (await IsDuplicateAsync(subscription, envelope, runtimeToken).ConfigureAwait(false))
                 {
                     onDuplicateSkipped();
+                    _incrementCounter?.Invoke(envelope.Topic, "duplicate", 1);
                     await AckBrokerMessageAsync(brokerMsg, runtimeToken).ConfigureAwait(false);
                     continue;
                 }
 
                 var interceptorCtx = InterceptorPipelineContext.FromEnvelope(envelope);
+                interceptorCtx.SetMetadata("consumerGroup", ResolveConsumerGroup(subscription));
+                interceptorCtx.SetMetadata("payloadSizeBytes", (long)brokerMsg.PayloadBytes.LongLength);
                 await consumerChain.RunBeforeHandleAsync(interceptorCtx, runtimeToken).ConfigureAwait(false);
 
                 var result = await ExecuteWithRetryAsync(
@@ -75,6 +81,7 @@ internal sealed class StreamConsumerRuntime
                     runtimeToken).ConfigureAwait(false);
 
                 await consumerChain.RunAfterHandleAsync(interceptorCtx, result, runtimeToken).ConfigureAwait(false);
+                RecordResultCounters(envelope.Topic, brokerMsg.PayloadBytes.LongLength, result);
 
                 if (ShouldAck(result))
                     await AckBrokerMessageAsync(brokerMsg, runtimeToken).ConfigureAwait(false);
@@ -282,7 +289,14 @@ internal sealed class StreamConsumerRuntime
                 var started = DateTime.UtcNow;
                 var result = await handler(received, cancellationToken).ConfigureAwait(false);
                 return attempt > 1
-                    ? EventProcessingResult.Success(envelope.EventId, envelope.Topic, DateTime.UtcNow - started)
+                    ? new EventProcessingResult
+                    {
+                        Status = EventProcessingStatus.RetriedAndSucceeded,
+                        EventId = envelope.EventId,
+                        Topic = envelope.Topic,
+                        HandlerDuration = DateTime.UtcNow - started,
+                        AttemptNumber = attempt
+                    }
                     : result;
             }
             catch (OperationCanceledException)
@@ -294,6 +308,7 @@ internal sealed class StreamConsumerRuntime
                 lastEx = ex;
                 if (attempt < policy.MaxAttempts)
                 {
+                    _incrementCounter?.Invoke(envelope.Topic, "retried", 1);
                     var delay = ComputeDelay(policy, attempt);
                     await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
                 }
@@ -355,6 +370,32 @@ internal sealed class StreamConsumerRuntime
             Offset    = message.Offset,
             AckHandle = message.AckHandle
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string ResolveConsumerGroup(SubscriptionDescriptor subscription)
+        => subscription.GroupPolicy?.GroupId
+            ?? subscription.SubscriptionName
+            ?? string.Empty;
+
+    private void RecordResultCounters(string topic, long payloadBytes, EventProcessingResult result)
+    {
+        switch (result.Status)
+        {
+            case EventProcessingStatus.Succeeded:
+            case EventProcessingStatus.RetriedAndSucceeded:
+                _incrementCounter?.Invoke(topic, "consumed", 1);
+                _incrementCounter?.Invoke(topic, "egress-bytes", payloadBytes);
+                break;
+            case EventProcessingStatus.DeadLettered:
+                _incrementCounter?.Invoke(topic, "dead-lettered", 1);
+                break;
+            case EventProcessingStatus.Skipped:
+                _incrementCounter?.Invoke(topic, "duplicate", 1);
+                break;
+            default:
+                _incrementCounter?.Invoke(topic, "failed", 1);
+                break;
+        }
     }
 
     private static TimeSpan ComputeDelay(StreamRetryPolicy policy, int attempt) =>

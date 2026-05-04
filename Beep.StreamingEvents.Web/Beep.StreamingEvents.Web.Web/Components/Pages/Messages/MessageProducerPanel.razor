@@ -2,8 +2,24 @@
 
 <MudGrid>
     <MudItem xs="12" sm="4">
+        <MudSelect T="MessageProducerTemplateKind"
+                   Label="Template"
+                   Variant="Variant.Outlined"
+                   Value="@_selectedTemplate"
+                   ValueChanged="OnTemplateChanged">
+            <MudSelectItem T="MessageProducerTemplateKind" Value="@MessageProducerTemplateKind.Json">JSON</MudSelectItem>
+            <MudSelectItem T="MessageProducerTemplateKind" Value="@MessageProducerTemplateKind.Text">Text</MudSelectItem>
+            <MudSelectItem T="MessageProducerTemplateKind" Value="@MessageProducerTemplateKind.Binary">Binary</MudSelectItem>
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" sm="8" Class="d-flex align-center">
+        <MudText Typo="Typo.caption" Color="Color.Secondary">@_template.HelperText</MudText>
+    </MudItem>
+
+    <MudItem xs="12" sm="4">
         <MudTextField @bind-Value="_model.Key"
                       Label="Key (optional)"
+                      Variant="Variant.Outlined"
                       Clearable="true" />
     </MudItem>
     <MudItem xs="12" sm="2">
@@ -11,12 +27,17 @@
                          Label="Partition (optional)"
                          @bind-Value="_model.PartitionId"
                          Min="0"
+                         Variant="Variant.Outlined"
                          Clearable="true" />
+    </MudItem>
+    <MudItem xs="12" sm="6" Class="d-flex align-center">
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@_template.ValueEncoding.ToUpperInvariant()</MudChip>
     </MudItem>
     <MudItem xs="12">
         <MudTextField @bind-Value="_model.Value"
-                      Label="Value"
-                      Lines="5"
+                      Label="@PayloadLabel"
+                      HelperText="@_template.HelperText"
+                      Lines="7"
                       AutoGrow="true"
                       Variant="Variant.Outlined" />
     </MudItem>

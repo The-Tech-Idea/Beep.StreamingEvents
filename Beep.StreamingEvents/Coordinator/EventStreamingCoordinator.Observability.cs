@@ -20,6 +20,9 @@ namespace TheTechIdea.Beep.StreamandEvents
         public void IncrementCounter(string topic, string counterName, long by = 1) =>
             _observability.IncrementCounter(topic, counterName, by);
 
+        internal void IncrementLocalCounter(string topic, string counterName, long by = 1) =>
+            _observability.IncrementLocalCounter(topic, counterName, by);
+
         /// <summary>Returns the current value of a named counter, or 0 if unknown.</summary>
         public long ReadCounter(string topic, string counterName) =>
             _observability.ReadCounter(topic, counterName);

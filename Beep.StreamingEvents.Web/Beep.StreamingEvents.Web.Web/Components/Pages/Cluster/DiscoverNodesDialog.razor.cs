@@ -10,7 +10,8 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster;
 
 public partial class DiscoverNodesDialog
 {
-    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Inject]             private IDialogService DialogService { get; set; } = default!;
     [Inject]             private IStreamingAdminClient AdminClient { get; set; } = default!;
 
     private MudForm _form = default!;
@@ -32,7 +33,7 @@ public partial class DiscoverNodesDialog
 
     private async Task Discover()
     {
-        await _form.Validate();
+        await _form.ValidateAsync();
         if (!_form.IsValid)
             return;
 
@@ -137,6 +138,19 @@ public partial class DiscoverNodesDialog
             _error = "Select one or more already-registered nodes to remove.";
             return;
         }
+
+        var confirmationMessage = toRemove.Count == 1
+            ? $"Are you sure you want to remove node '{toRemove[0].NodeId}' from the registry?"
+            : $"Are you sure you want to remove {toRemove.Count} selected nodes from the registry?";
+
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Remove Registered Nodes",
+            confirmationMessage,
+            yesText: "Remove",
+            cancelText: "Cancel");
+
+        if (confirmed != true)
+            return;
 
         _error = null;
         _statusMessage = null;

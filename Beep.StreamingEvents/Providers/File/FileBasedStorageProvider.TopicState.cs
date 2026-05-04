@@ -136,6 +136,38 @@ namespace TheTechIdea.Beep.StreamandEvents
                 return results;
             }
 
+            public IReadOnlyList<(string ConsumerGroup, int Partition, long Offset)> GetAllOffsets()
+            {
+                if (!Directory.Exists(_offsetsDir))
+                    return Array.Empty<(string, int, long)>();
+
+                var results = new List<(string ConsumerGroup, int Partition, long Offset)>();
+                foreach (var path in Directory.EnumerateFiles(_offsetsDir, "*.json"))
+                {
+                    var offsets = TryReadOffsets(path, "list consumer group offsets");
+                    if (offsets == null)
+                        continue;
+
+                    var consumerGroup = Path.GetFileNameWithoutExtension(path);
+                    foreach (var kvp in offsets)
+                    {
+                        if (!int.TryParse(kvp.Key, out var partition))
+                        {
+                            _logger?.LogWarning(
+                                "File storage provider list consumer group offsets skipped invalid partition entry {PartitionKey} in {OffsetsPath} for topic {Topic}",
+                                kvp.Key,
+                                path,
+                                TopicName);
+                            continue;
+                        }
+
+                        results.Add((consumerGroup, partition, kvp.Value));
+                    }
+                }
+
+                return results;
+            }
+
             private Dictionary<string, long>? TryReadOffsets(string path, string operation)
             {
                 try

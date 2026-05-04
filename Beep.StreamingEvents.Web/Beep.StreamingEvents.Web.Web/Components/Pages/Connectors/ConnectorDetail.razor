@@ -1,21 +1,79 @@
-@page "/connectors/{Name}"
+@page "/platform/connectors/{Name}"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Connectors
 
 <PageTitle>Connector: @Name — Beep Streaming Admin</PageTitle>
 
-<MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack"
-           OnClick="@(() => Nav.NavigateTo("/connectors"))">
-    Back to Connectors
-</MudButton>
+<RetryAlert Message="@_error"
+            CssClass="my-4"
+            OnRetry="LoadConnectorAsync" />
 
-@if (_isLoading)
+@if (_isLoading && _connector is null)
 {
-    <MudProgressLinear Indeterminate="true" Class="my-4" />
+    <TableLoadingSkeleton Rows="8" Columns="2" />
 }
 else if (_connector is { } c)
 {
-    <MudText Typo="Typo.h4" Class="my-4">@c.Name</MudText>
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Connector Detail</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h4">@c.Name</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Review connector runtime state, inspect configuration, and manage lifecycle actions for this integration endpoint.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Connectors"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            All connectors
+                        </MudButton>
+                        @if (!string.IsNullOrWhiteSpace(c.Topic))
+                        {
+                            <MudButton Variant="Variant.Outlined"
+                                       Href="@NavConstants.TopicDetail(c.Topic)"
+                                       StartIcon="@Icons.Material.Filled.Topic">
+                                Topic detail
+                            </MudButton>
+                        }
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Status</MudText>
+                            <MudText Typo="Typo.h6">@c.Status</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Direction</MudText>
+                            <MudText Typo="Typo.h6">@c.Direction</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Tasks</MudText>
+                            <MudText Typo="Typo.h6">@c.TaskCount</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Processed</MudText>
+                            <MudText Typo="Typo.h6">@c.RecordsProcessed.ToString("N0")</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
 
     <MudGrid>
         <MudItem xs="12" md="6">
@@ -81,8 +139,4 @@ else if (_connector is { } c)
             <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="Delete" Disabled="@_isWorking">Delete</MudButton>
         </MudStack>
     </MudPaper>
-}
-else if (_error is not null)
-{
-    <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
 }

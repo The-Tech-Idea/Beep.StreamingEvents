@@ -1,0 +1,153 @@
+@page "/beginner/platform"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@inject IStreamingAdminClient AdminClient
+@inject IUIModeService ModeService
+@inject NavigationManager Nav
+
+<MudText Typo="Typo.h4" Class="mb-2">Platform</MudText>
+<MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Connectors, functions, queries, and geo-replication.</MudText>
+
+@if (_loading)
+{
+    <MudGrid Spacing="4">
+        @for (int i = 0; i < 4; i++)
+        {
+            <MudItem xs="12" sm="6" md="3">
+                <MudSkeleton Width="100%" Height="80px" AnimationType="AnimationType.Wave" />
+            </MudItem>
+        }
+    </MudGrid>
+}
+else
+{
+    @* ── Overview Cards ────────────────────────────────────── *@
+    <MudGrid Spacing="4" Class="mb-6">
+        <MudItem xs="12" sm="6" md="3">
+            <SimpleMetricCard Label="Active Connectors" Value="@_connectorCount.ToString()" StatusColor="Color.Success" HelpText="Connectors integrate external systems" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <SimpleMetricCard Label="Running Functions" Value="@_functionCount.ToString()" StatusColor="Color.Info" HelpText="Functions process messages in real-time" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <SimpleMetricCard Label="Saved Queries" Value="0" StatusColor="Color.Secondary" HelpText="Queries you've saved for reuse" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <SimpleMetricCard Label="Replication Policies" Value="@_replicationCount.ToString()" StatusColor="@(_replicationCount > 0 ? Color.Success : Color.Default)" HelpText="Geo-replication keeps clusters in sync" />
+        </MudItem>
+    </MudGrid>
+}
+
+@* ── Quick Actions ───────────────────────────────────────── *@
+<MudText Typo="Typo.h5" Class="mb-4">Quick Actions</MudText>
+<MudGrid Spacing="3" Class="mb-6">
+    <MudItem xs="12" sm="6" md="4">
+        <TaskCard Icon="@Icons.Material.Filled.Cable"
+                  Title="Add a connector"
+                  Description="Connect to files, databases, or APIs"
+                  ActionText="Create Connector"
+                  Difficulty="CardDifficulty.Intermediate"
+                  OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateConnector)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <TaskCard Icon="@Icons.Material.Filled.Functions"
+                  Title="Deploy a function"
+                  Description="Filter, transform, or aggregate messages"
+                  ActionText="Deploy Function"
+                  Difficulty="CardDifficulty.Advanced"
+                  OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerDeployFunction)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <TaskCard Icon="@Icons.Material.Filled.Terminal"
+                  Title="Search your data"
+                  Description="Query messages with BeepQL"
+                  ActionText="Open Query Builder"
+                  Difficulty="CardDifficulty.Advanced"
+                  OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerBeepQL)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <TaskCard Icon="@Icons.Material.Filled.Public"
+                  Title="Connect to another cluster"
+                  Description="Set up geo-replication for disaster recovery"
+                  ActionText="Open Advanced Setup"
+                  Difficulty="CardDifficulty.Advanced"
+                  OnClick="()=>OpenAdvancedAsync(NavConstants.GeoReplication)" />
+    </MudItem>
+</MudGrid>
+
+@* ── What are these? ─────────────────────────────────────── *@
+<MudText Typo="Typo.h5" Class="mb-4">Learn More</MudText>
+<MudGrid Spacing="3">
+    <MudItem xs="12" sm="6">
+        <MudPaper Elevation="1" Class="pa-4">
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
+                <MudIcon Icon="@Icons.Material.Filled.Cable" Color="Color.Success" Size="Size.Large" />
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.h6">What are connectors?</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Connectors let you bring data into Beep Streaming from external systems (source) or send data out to other systems (sink). Common connectors include files, databases, and HTTP APIs.</MudText>
+                </MudStack>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" sm="6">
+        <MudPaper Elevation="1" Class="pa-4">
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
+                <MudIcon Icon="@Icons.Material.Filled.Functions" Color="Color.Info" Size="Size.Large" />
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.h6">What are functions?</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Functions process messages as they flow through topics. You can filter messages (only pass certain ones), transform them (change format), or aggregate them (combine multiple messages).</MudText>
+                </MudStack>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private int _connectorCount;
+    private int _functionCount;
+    private int _replicationCount;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var tasks = new[]
+            {
+                LoadConnectorCount(),
+                LoadFunctionCount()
+            };
+            await Task.WhenAll(tasks);
+        }
+        catch { }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadConnectorCount()
+    {
+        try
+        {
+            var result = await AdminClient.ListConnectorsAsync();
+            if (result.IsSuccess) _connectorCount = result.Value.Count;
+        }
+        catch { }
+    }
+
+    private async Task LoadFunctionCount()
+    {
+        try
+        {
+            var result = await AdminClient.ListFunctionsAsync();
+            if (result.IsSuccess) _functionCount = result.Value.Count;
+        }
+        catch { }
+    }
+
+    private async Task OpenAdvancedAsync(string route)
+    {
+        await ModeService.SetModeAsync(UIMode.Advanced);
+        Nav.NavigateTo(route);
+    }
+}

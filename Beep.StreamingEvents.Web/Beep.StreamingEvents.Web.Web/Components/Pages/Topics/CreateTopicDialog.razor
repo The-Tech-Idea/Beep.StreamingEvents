@@ -6,6 +6,10 @@
         <MudText Typo="Typo.h6">Create Topic</MudText>
     </TitleContent>
     <DialogContent>
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3">
+            Leave optional fields blank to use the persisted cluster topic defaults.
+        </MudAlert>
+
         <MudForm @ref="_form" Model="@Model">
             <MudGrid Spacing="2">
 
@@ -20,37 +24,46 @@
                 </MudItem>
 
                 <MudItem xs="6">
-                    <MudNumericField @bind-Value="Model.PartitionCount"
+                    <MudNumericField T="int?"
+                                     @bind-Value="Model.PartitionCount"
                                      Label="Partition Count"
                                      Min="1"
                                      Max="100"
+                                     HelperText="@PartitionCountHelperText"
                                      Variant="Variant.Outlined"
                                      Margin="Margin.Dense" />
                 </MudItem>
 
                 <MudItem xs="6">
-                    <MudNumericField @bind-Value="Model.ReplicationFactor"
+                    <MudNumericField T="int?"
+                                     @bind-Value="Model.ReplicationFactor"
                                      Label="Replication Factor"
                                      Min="1"
                                      Max="9"
+                                     HelperText="@ReplicationFactorHelperText"
                                      Variant="Variant.Outlined"
                                      Margin="Margin.Dense" />
                 </MudItem>
 
                 <MudItem xs="6">
-                    <MudSelect @bind-Value="Model.IsCompacted"
+                    <MudSelect T="string"
+                               @bind-Value="_cleanupPolicy"
                                Label="Cleanup Policy"
+                               HelperText="@CleanupPolicyHelperText"
                                Variant="Variant.Outlined"
                                Margin="Margin.Dense">
-                        <MudSelectItem Value="false">delete</MudSelectItem>
-                        <MudSelectItem Value="true">compact</MudSelectItem>
+                        <MudSelectItem T="string" Value="@DefaultCleanupPolicyValue">Use cluster default</MudSelectItem>
+                        <MudSelectItem T="string" Value="@DeleteCleanupPolicyValue">delete</MudSelectItem>
+                        <MudSelectItem T="string" Value="@CompactCleanupPolicyValue">compact</MudSelectItem>
                     </MudSelect>
                 </MudItem>
 
                 <MudItem xs="6">
-                    <MudNumericField @bind-Value="Model.RetentionMs"
-                                     Label="Retention (ms, -1 = infinite)"
+                    <MudNumericField T="long?"
+                                     @bind-Value="Model.RetentionMs"
+                                     Label="Retention (ms)"
                                      Min="-1"
+                                     HelperText="@RetentionHelperText"
                                      Variant="Variant.Outlined"
                                      Margin="Margin.Dense" />
                 </MudItem>
@@ -90,15 +103,12 @@
             </MudGrid>
         </MudForm>
 
-        @if (IsSubmitting)
-        {
-            <MudProgressLinear Indeterminate="true" Class="mt-2" />
-        }
+        <LinearBusyIndicator Visible="@IsSubmitting"
+                             CssClass="mt-2" />
 
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@_error</MudAlert>
-        }
+        <RetryAlert Message="@_error"
+                    Dense="true"
+                    CssClass="mt-2" />
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" Disabled="@IsSubmitting">Cancel</MudButton>

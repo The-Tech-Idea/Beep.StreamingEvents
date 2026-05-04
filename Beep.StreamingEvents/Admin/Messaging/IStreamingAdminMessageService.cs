@@ -15,7 +15,7 @@ public interface IStreamingAdminMessageService
 {
     // ── Messages ──────────────────────────────────────────────────────────
 
-    Task<OperationResult<IReadOnlyList<MessageDto>>> GetMessagesAsync(
+    Task<OperationResult<PagedResult<MessageDto>>> GetMessagesAsync(
         string topic, MessageFilterViewModel filter, CancellationToken ct = default);
 
     Task<OperationResult<bool>> ProduceMessageAsync(

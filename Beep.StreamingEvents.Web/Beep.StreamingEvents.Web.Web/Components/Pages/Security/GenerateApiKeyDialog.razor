@@ -27,10 +27,8 @@
     {
         <MudText Typo="Typo.h6" Class="mb-4">Generate API Key</MudText>
 
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
-        }
+        <RetryAlert Message="@_error"
+                    CssClass="mb-4" />
 
         <MudForm @ref="_form" @bind-IsValid="_isValid">
             <MudGrid>
@@ -73,7 +71,7 @@
                        Color="MudBlazor.Color.Primary"
                        OnClick="Submit"
                        Disabled="_isSaving || !_isValid">
-                @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+                <BusyButtonSpinner Visible="@_isSaving" />
                 Generate
             </MudButton>
         </MudStack>

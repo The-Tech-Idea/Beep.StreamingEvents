@@ -19,16 +19,19 @@ public static class HttpClientRegistrationExtensions
     public static IServiceCollection AddBeepHttpClients(
         this IServiceCollection services)
     {
+        // This is a pure UI client — no background retries.
+        // If the API is unreachable, fail immediately and let the UI surface the error.
+        // The admin can retry manually from the Services page.
+#pragma warning disable EXTEXP0001
         services
             .AddHttpClient<IStreamingAdminClient, StreamingAdminHttpClient>(
-                client => client.BaseAddress = new Uri("https+http://apiservice"))
-            .AddStandardResilienceHandler(options =>
-            {
-                // AttemptTimeout must be ≤ half of CircuitBreaker.SamplingDuration (default 30 s).
-                // 10 s × 2 = 20 s < 30 s ✓
-                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(10);
-                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(60);
-            });
+                client =>
+                {
+                    client.BaseAddress = new Uri("https+http://apiservice");
+                    client.Timeout = TimeSpan.FromSeconds(10);
+                })
+            .RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
 
         return services;
     }

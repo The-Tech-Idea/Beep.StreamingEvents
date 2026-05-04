@@ -15,7 +15,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Admin.Consumers;
 public interface IStreamingAdminConsumerService
 {
     Task<OperationResult<PagedResult<ConsumerGroupSummaryDto>>> GetConsumerGroupsAsync(
-        PaginationRequest pagination, CancellationToken ct = default);
+        PaginationRequest pagination, CancellationToken ct = default, string? search = null, string? stateFilter = null);
 
     Task<OperationResult<ConsumerGroupDetailDto>> GetConsumerGroupDetailAsync(
         string groupId, CancellationToken ct = default);

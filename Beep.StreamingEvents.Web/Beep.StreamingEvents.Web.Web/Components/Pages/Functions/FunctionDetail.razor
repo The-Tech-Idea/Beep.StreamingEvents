@@ -1,20 +1,87 @@
-@page "/functions/{Name}"
+@page "/platform/functions/{Name}"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Functions
 
 <PageTitle>Function — @Name</PageTitle>
 
-<MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack"
-           Href="/functions" Class="mb-2">Back to Functions</MudButton>
+<RetryAlert Message="@_error"
+            OnRetry="LoadFunctionAsync" />
 
-<MudText Typo="Typo.h4" Class="mb-4">@Name</MudText>
-
-@if (_isLoading)
+@if (_isLoading && _function is null)
 {
-    <MudProgressLinear Indeterminate="true" />
+    <TableLoadingSkeleton Rows="8" Columns="2" />
 }
 else if (_function is { } fn)
 {
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Function Detail</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h4">@Name</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Inspect streaming function runtime health, review topic bindings, and manage lifecycle actions for this processing step.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Functions"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            All functions
+                        </MudButton>
+                        @if (!string.IsNullOrWhiteSpace(fn.InputTopic))
+                        {
+                            <MudButton Variant="Variant.Outlined"
+                                       Href="@NavConstants.TopicDetail(fn.InputTopic)"
+                                       StartIcon="@Icons.Material.Filled.Input">
+                                Input topic
+                            </MudButton>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(fn.OutputTopic))
+                        {
+                            <MudButton Variant="Variant.Outlined"
+                                       Href="@NavConstants.TopicDetail(fn.OutputTopic)"
+                                       StartIcon="@Icons.Material.Filled.Output">
+                                Output topic
+                            </MudButton>
+                        }
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Status</MudText>
+                            <MudText Typo="Typo.h6">@fn.Status</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Type</MudText>
+                            <MudText Typo="Typo.h6">@fn.Type</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Processed</MudText>
+                            <MudText Typo="Typo.h6">@fn.MessagesProcessed.ToString("N0")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Errors</MudText>
+                            <MudText Typo="Typo.h6">@fn.ErrorCount.ToString("N0")</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
     <MudGrid>
         <MudItem xs="12" md="6">
             <MudSimpleTable Dense="true" Striped="true" Hover="true">
@@ -71,8 +138,4 @@ else if (_function is { } fn)
                    Disabled="@_isWorking"
                    StartIcon="@Icons.Material.Filled.Delete">Delete</MudButton>
     </MudToolBar>
-}
-else if (!string.IsNullOrEmpty(_error))
-{
-    <MudAlert Severity="Severity.Error">@_error</MudAlert>
 }

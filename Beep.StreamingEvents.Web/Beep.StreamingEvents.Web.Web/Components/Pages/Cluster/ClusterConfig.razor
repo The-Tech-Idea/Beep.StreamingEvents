@@ -1,0 +1,367 @@
+@page "/admin/cluster/config"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@using Beep.StreamingEvents.Web.Web.Constants
+
+<PageTitle>Cluster Configuration — Beep Streaming Admin</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Configuration</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Cluster Configuration</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Set cluster identity, replication defaults, and shared topic defaults for the managed node set. Use Local Runtime or Nodes when the change belongs to one host instead of the shared cluster contract.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    @if (_configSourceNode is not null)
+                    {
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.OpenInNew"
+                                   OnClick="NavigateToSourceNode">
+                            Source node
+                        </MudButton>
+                    }
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.LocalRuntime"
+                               StartIcon="@Icons.Material.Filled.SettingsEthernet">
+                        Local runtime
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Nodes"
+                               StartIcon="@Icons.Material.Filled.Dns">
+                        Nodes
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Topics"
+                               StartIcon="@Icons.Material.Filled.Topic">
+                        Topics
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="LoadData"
+                               Disabled="@_isLoading">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Cluster ID</MudText>
+                        <MudText Typo="Typo.h6">@DisplayValue(EffectiveClusterId)</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Managed nodes</MudText>
+                        <MudText Typo="Typo.h6">@(_clusterConfig?.ManagedNodeCount ?? _nodes.Count)</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Config source</MudText>
+                        <MudText Typo="Typo.h6">@DisplayValue(FirstNonEmpty(_configSourceNode?.NodeId, _clusterConfig?.SourceNodeId))</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Storage providers</MudText>
+                        <MudText Typo="Typo.h6">@_distinctStorageProviders.Count</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadData" />
+
+@if (_isLoading && _summary is null && _nodes.Count == 0)
+{
+    <StatCardLoadingSkeleton Cards="4" />
+    <TableLoadingSkeleton Rows="10" Columns="2" />
+}
+else
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
+        This page now saves cluster identity, replication defaults, and topic-create defaults through the shared node-config persistence seam.
+        New topics inherit these topic defaults when creation requests leave those values blank. Storage defaults, backup settings, environment tags,
+        and leader-election timeout remain derived for now; file-backed segment/index tuning is editable, while provider and per-node storage paths remain node-specific.
+    </MudAlert>
+
+    @if (_configWarning is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-4">@_configWarning</MudAlert>
+    }
+
+    @if (_saveError is not null)
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-4">@_saveError</MudAlert>
+    }
+
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">General</MudText>
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        @if (_clusterConfig is null)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">No editable cluster configuration is currently available.</MudText>
+        }
+        else
+        {
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="8">
+                    <MudTextField @bind-Value="_draftClusterId"
+                                  Label="Cluster name"
+                                  HelperText="Persisted as cluster.id across the managed node configs."
+                                  Required="true"
+                                  Disabled="@(_isLoading || _isSaving)" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudText Typo="Typo.body2" Style="font-weight:600">Managed scope</MudText>
+                    <MudText Typo="Typo.body2">@ManagedNodeSummary</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Source node: @DisplayValue(FirstNonEmpty(_configSourceNode?.NodeId, _clusterConfig.SourceNodeId))
+                    </MudText>
+                </MudItem>
+            </MudGrid>
+        }
+    </MudPaper>
+
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Replication</MudText>
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        @if (_clusterConfig is null)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">No editable replication settings are currently available.</MudText>
+        }
+        else
+        {
+            @if (_isSaving)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+            }
+
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="6">
+                    <MudNumericField T="int"
+                                     Label="Default replication factor"
+                                     @bind-Value="_draftReplicationFactor"
+                                     Min="1"
+                                     Max="@ManagedNodeLimit"
+                                     HelperText="@($"Must be between 1 and {ManagedNodeLimit} for the current managed scope.")"
+                                     Disabled="@(_isLoading || _isSaving)" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudNumericField T="int"
+                                     Label="Min in-sync replicas (ISR)"
+                                     @bind-Value="_draftMinInSyncReplicas"
+                                     Min="1"
+                                     Max="@Math.Max(1, _draftReplicationFactor)"
+                                     HelperText="Cannot exceed the replication factor."
+                                     Disabled="@(_isLoading || _isSaving)" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSwitch T="bool"
+                               @bind-Value="_draftEnableAutoFailover"
+                               Label="Automatic failover"
+                               Color="Color.Primary"
+                               Disabled="@(_isLoading || _isSaving)" />
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Elect a new leader automatically when the current leader becomes unavailable.
+                    </MudText>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSwitch T="bool"
+                               @bind-Value="_draftAllowUncleanLeaderElection"
+                               Label="Allow unclean leader election"
+                               Color="Color.Warning"
+                               Disabled="@(_isLoading || _isSaving)" />
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Permits leader election even when replicas are not fully in sync.
+                    </MudText>
+                </MudItem>
+            </MudGrid>
+
+            @if (DraftValidationError is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-4 mb-4">@DraftValidationError</MudAlert>
+            }
+
+            <div class="d-flex align-center justify-end gap-2" style="flex-wrap:wrap">
+                <MudButton Variant="Variant.Text"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.RestartAlt"
+                           OnClick="ResetEditableValues"
+                           Disabled="@(_clusterConfig is null || _isSaving || (!HasUnsavedChanges && string.IsNullOrWhiteSpace(_saveError)))">
+                    Reset
+                </MudButton>
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Save"
+                           OnClick="SaveClusterConfigAsync"
+                           Disabled="@(_clusterConfig is null || _isSaving)">
+                    Save Settings
+                </MudButton>
+            </div>
+        }
+    </MudPaper>
+
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Topic Defaults</MudText>
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        @if (_clusterConfig is null)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">No editable topic defaults are currently available.</MudText>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                These values are used when a new topic is created without an explicit partition count, replication factor, retention period, or cleanup policy.
+            </MudText>
+
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="6">
+                    <MudNumericField T="int"
+                                     Label="Default partition count"
+                                     @bind-Value="_draftDefaultPartitionCount"
+                                     Min="1"
+                                     HelperText="Used when topic creation omits an explicit partition count."
+                                     Disabled="@(_isLoading || _isSaving)" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudNumericField T="int"
+                                     Label="Default topic replication factor"
+                                     @bind-Value="_draftDefaultTopicReplicationFactor"
+                                     Min="1"
+                                     Max="@ManagedNodeLimit"
+                                     HelperText="@($"Must be between 1 and {ManagedNodeLimit} for the current managed scope.")"
+                                     Disabled="@(_isLoading || _isSaving)" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_draftDefaultTopicRetentionPeriod"
+                                  Label="Default retention period"
+                                  HelperText="Examples: 12h, 7d, or plain milliseconds."
+                                  Disabled="@(_isLoading || _isSaving)" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSwitch T="bool"
+                               @bind-Value="_draftDefaultTopicIsCompacted"
+                               Label="Default cleanup policy: compact"
+                               Color="Color.Primary"
+                               Disabled="@(_isLoading || _isSaving)" />
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Off uses delete-based cleanup; on creates compacted topics by default.
+                    </MudText>
+                </MudItem>
+
+                @if (ReadOnlyTopicMaxSizeBytes is not null)
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                            The persisted max topic size default remains derived and read-only here: node.topic.max.size.bytes = @ReadOnlyTopicMaxSizeBytes
+                        </MudAlert>
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </MudPaper>
+
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Storage</MudText>
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        @if (_clusterConfig is null)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">No storage settings are currently available.</MudText>
+        }
+        else
+        {
+            <MudGrid Spacing="3" Class="mb-4">
+                <MudItem xs="12" md="4">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Active Provider Scope</MudText>
+                    <MudText Typo="Typo.body1" Style="font-weight:600">@StorageProviderSummary</MudText>
+                </MudItem>
+                <MudItem xs="12" md="8">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Per-node Path / Connection</MudText>
+                    <MudText Typo="Typo.body2">@StoragePathSummary</MudText>
+                </MudItem>
+            </MudGrid>
+
+            @if (CanEditFileStorageTuning)
+            {
+                <MudGrid Spacing="3" Class="mb-4">
+                    <MudItem xs="12" md="6">
+                        <MudNumericField T="long"
+                                         Label="File segment size (bytes)"
+                                         @bind-Value="_draftStorageFileSegmentMaxBytes"
+                                         Min="1"
+                                         HelperText="Persisted as storage.file.segment.max.bytes across managed file-backed nodes."
+                                         Disabled="@(_isLoading || _isSaving)" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudNumericField T="int"
+                                         Label="File index interval (bytes)"
+                                         @bind-Value="_draftStorageFileIndexInterval"
+                                         Min="1"
+                                         HelperText="Persisted as storage.file.index.interval across managed file-backed nodes."
+                                         Disabled="@(_isLoading || _isSaving)" />
+                    </MudItem>
+                </MudGrid>
+
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-4">
+                    Storage provider switches and per-node data directory or connection-string changes still belong to the node detail or local runtime workflows.
+                </MudAlert>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-4">@StorageEditGuidance</MudAlert>
+            }
+
+            @if (StorageRows.Count > 0)
+            {
+                <MudTable T="KeyValuePair<string, string>" Items="@StorageRows" Dense="true" Hover="true" Striped="true">
+                    <HeaderContent>
+                        <MudTh>Key</MudTh>
+                        <MudTh>Value</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Key"><MudText Typo="Typo.body2" Style="font-weight:500">@context.Key</MudText></MudTd>
+                        <MudTd DataLabel="Value"><MudText Typo="Typo.body2">@context.Value</MudText></MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        }
+    </MudPaper>
+
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Backup / Restore</MudText>
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        @if (BackupRows.Count > 0)
+        {
+            <MudTable T="KeyValuePair<string, string>" Items="@BackupRows" Dense="true" Hover="true" Striped="true">
+                <HeaderContent>
+                    <MudTh>Key</MudTh>
+                    <MudTh>Value</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Key"><MudText Typo="Typo.body2" Style="font-weight:500">@context.Key</MudText></MudTd>
+                    <MudTd DataLabel="Value"><MudText Typo="Typo.body2">@context.Value</MudText></MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                Backup and restore remain request-driven storage operations. The current admin flow does not persist shared backup schedule,
+                destination, or retention defaults in node config, so this page has no editable backup settings yet.
+            </MudAlert>
+        }
+    </MudPaper>
+}

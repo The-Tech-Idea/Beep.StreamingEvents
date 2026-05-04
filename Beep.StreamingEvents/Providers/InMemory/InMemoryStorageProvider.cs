@@ -154,10 +154,11 @@ namespace TheTechIdea.Beep.StreamandEvents
         public Task<IReadOnlyList<ConsumerGroupOffsetInfo>> ListConsumerGroupOffsetsAsync(string consumerGroup, CancellationToken cancellationToken = default)
         {
             var infos = _offsets
-                .Where(kvp => kvp.Key.Group == consumerGroup)
+                .Where(kvp => string.IsNullOrWhiteSpace(consumerGroup)
+                    || kvp.Key.Group == consumerGroup)
                 .Select(kvp => new ConsumerGroupOffsetInfo
                 {
-                    ConsumerGroup = consumerGroup,
+                    ConsumerGroup = kvp.Key.Group,
                     Topic = kvp.Key.Topic,
                     Partition = kvp.Key.Partition,
                     CommittedOffset = kvp.Value

@@ -25,10 +25,8 @@
                       Class="mb-4" />
     }
 
-    @if (!string.IsNullOrEmpty(_errorMsg))
-    {
-        <MudAlert Severity="Severity.Error" Class="mb-3">@_errorMsg</MudAlert>
-    }
+    <RetryAlert Message="@_errorMsg"
+                CssClass="mb-3" />
 
     <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
         <MudButton Variant="Variant.Text"
@@ -38,10 +36,7 @@
                    Color="Color.Primary"
                    OnClick="SubmitReplay"
                    Disabled="@_sending">
-            @if (_sending)
-            {
-                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
-            }
+            <BusyButtonSpinner Visible="@_sending" />
             Replay
         </MudButton>
     </MudStack>

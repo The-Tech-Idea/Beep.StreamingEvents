@@ -68,10 +68,9 @@
         </MudGrid>
     </MudForm>
 
-    @if (_error is not null)
-    {
-        <MudAlert Severity="Severity.Error" Dense="true" Class="mt-4">@_error</MudAlert>
-    }
+    <RetryAlert Message="@_error"
+                Dense="true"
+                CssClass="mt-4" />
 
     <MudStack Row="true" Justify="Justify.FlexEnd" Class="mt-6" Spacing="2">
         <MudButton Variant="Variant.Text"
@@ -83,10 +82,7 @@
                    Color="MudBlazor.Color.Primary"
                    OnClick="Submit"
                    Disabled="@(!_isValid || _isSaving)">
-            @if (_isSaving)
-            {
-                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
-            }
+            <BusyButtonSpinner Visible="@_isSaving" />
             @(EditingTenant is null ? "Create" : "Update")
         </MudButton>
     </MudStack>

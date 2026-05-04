@@ -1,0 +1,292 @@
+@page "/monitoring/metrics"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Metrics
+@inherits Fluxor.Blazor.Web.Components.FluxorComponent
+@using Beep.StreamingEvents.Web.Web.Components.Shared.Charts
+@using Beep.StreamingEvents.Web.Web.Store.Metrics
+@using Beep.StreamingEvents.Web.Web.Store.Cluster
+@using TopicMetricRow = Beep.StreamingEvents.Web.Web.Services.Metrics.TopicMetricRow
+
+<PageTitle>Metrics — Beep Streaming Admin</PageTitle>
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Monitoring</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Metrics</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Cluster Metrics</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Use this page for live throughput, health indicators, and the raw metric stream behind your dashboards.
+                    Move to observability for traces and logs, or alert rules when you want threshold-based notifications.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Size="Size.Small"
+                               StartIcon="@Icons.Material.Filled.Download"
+                               Disabled="@(_isExportingSnapshot || !CanExportSnapshot)"
+                               OnClick="ExportSnapshotJsonAsync">
+                        Export JSON
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Size="Size.Small"
+                               StartIcon="@Icons.Material.Filled.Visibility"
+                               Href="@NavConstants.Observability">
+                        Observability
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Size="Size.Small"
+                               StartIcon="@Icons.Material.Filled.NotificationsActive"
+                               Href="@NavConstants.AlertRules">
+                        Alert rules
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Info"
+                               Size="Size.Small"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="RefreshNowAsync"
+                               Disabled="@MetricsState.Value.IsLoading">
+                        Refresh metrics
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Metrics loaded</MudText>
+                        <MudText Typo="Typo.h6">@MetricsState.Value.CurrentMetrics.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Topic metric rows</MudText>
+                        <MudText Typo="Typo.h6">@TopicRows.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Under-replicated</MudText>
+                        <MudText Typo="Typo.h6">@(ClusterState.Value.Summary?.UnderReplicatedPartitions ?? 0)</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Last refresh</MudText>
+                        <MudText Typo="Typo.h6">@Polling.LastRefresh.ToString("HH:mm:ss")</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@Polling.SecondsSinceRefresh s ago</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@(MetricsState.Value.Error is not null && !MetricsState.Value.CurrentMetrics.Any() ? MetricsState.Value.Error : null)"
+            Icon="@Icons.Material.Filled.CloudOff"
+            OnRetry="RefreshNowAsync" />
+
+@if (MetricsState.Value.IsLoading && !MetricsState.Value.CurrentMetrics.Any())
+{
+    <StatCardLoadingSkeleton Cards="6" CssClass="mb-3" />
+
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudSkeleton Width="35%" Height="18px" Class="mb-3" />
+                <MudSkeleton Height="260px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudSkeleton Width="35%" Height="18px" Class="mb-3" />
+                <MudSkeleton Height="260px" Width="100%" />
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <TableLoadingSkeleton Rows="8" Columns="4" />
+}
+else
+{
+    @* ── Row 1: Throughput metrics ────────────────────────────────────── *@
+    <MudGrid Spacing="3" Class="mb-3">
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Topics"
+                        Value="@(ClusterState.Value.Summary?.TopicCount.ToString("N0") ?? "0")"
+                        Icon="@Icons.Material.Filled.Topic"
+                        Color="Color.Primary"
+                        SubTitle="@($"{ClusterState.Value.Summary?.TotalPartitions ?? 0:N0} partitions")" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Nodes"
+                        Value="@(ClusterState.Value.Summary?.NodeCount.ToString() ?? "0")"
+                        Icon="@Icons.Material.Filled.Dns"
+                        Color="Color.Info"
+                        SubTitle="@($"{ClusterState.Value.Summary?.Nodes.Count ?? 0} connected")" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Messages In/s"
+                        Value="@FormatCount(GetMetricValue(UiConstants.MetricKeyMessagesIn))"
+                        Icon="@Icons.Material.Filled.Download"
+                        Color="Color.Success"
+                        Trend="@GetTrend(UiConstants.MetricKeyMessagesIn)" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Messages Out/s"
+                        Value="@FormatCount(GetMetricValue(UiConstants.MetricKeyMessagesOut))"
+                        Icon="@Icons.Material.Filled.Upload"
+                        Color="Color.Info"
+                        Trend="@GetTrend(UiConstants.MetricKeyMessagesOut)" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Bytes In/s"
+                        Value="@FormatBytes(GetMetricValue("bytes-in-per-sec"))"
+                        Icon="@Icons.Material.Filled.Speed"
+                        Color="Color.Secondary" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Bytes Out/s"
+                        Value="@FormatBytes(GetMetricValue("bytes-out-per-sec"))"
+                        Icon="@Icons.Material.Outlined.Speed"
+                        Color="Color.Tertiary" />
+        </MudItem>
+    </MudGrid>
+
+    @* ── Row 2: Health metrics ────────────────────────────────────────── *@
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Partitions"
+                        Value="@(ClusterState.Value.Summary?.TotalPartitions.ToString("N0") ?? "0")"
+                        Icon="@Icons.Material.Filled.GridOn"
+                        Color="Color.Default" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Under-Replicated"
+                        Value="@(ClusterState.Value.Summary?.UnderReplicatedPartitions.ToString() ?? "0")"
+                        Icon="@Icons.Material.Filled.ContentCopy"
+                        Color="@(ClusterState.Value.Summary?.UnderReplicatedPartitions > 0 ? Color.Warning : Color.Success)" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Offline Partitions"
+                        Value="@(ClusterState.Value.Summary?.OfflinePartitions.ToString() ?? "0")"
+                        Icon="@Icons.Material.Filled.ErrorOutline"
+                        Color="@(ClusterState.Value.Summary?.OfflinePartitions > 0 ? Color.Error : Color.Success)" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="4" lg="3">
+            <MetricCard Title="Leader Node"
+                        Value="@(ClusterState.Value.Summary?.LeaderNodeId is { Length: > 0 } lid ? lid[..Math.Min(lid.Length, 16)] : "—")"
+                        Icon="@Icons.Material.Filled.Star"
+                        Color="Color.Warning" />
+        </MudItem>
+    </MudGrid>
+
+    @* ── Throughput chart ─────────────────────────────────────────────── *@
+    <div class="d-flex align-center gap-2 mb-2">
+        <MudText Typo="Typo.subtitle1" Style="font-weight:600">Message Throughput</MudText>
+        <MudText Typo="Typo.caption" Color="Color.Secondary">— last 5 minutes</MudText>
+    </div>
+    @if (MetricsState.Value.IsLoading && !MetricsState.Value.Series.Any())
+    {
+        <MudPaper Elevation="2" Class="beep-skeleton" Style="height:260px" />
+    }
+    else
+    {
+        <MudPaper Elevation="2" Class="pa-4 beep-chart-panel mb-4">
+            <ThroughputChart MessagesIn="@GetSeries(UiConstants.MetricKeyMessagesIn)"
+                             MessagesOut="@GetSeries(UiConstants.MetricKeyMessagesOut)" />
+        </MudPaper>
+    }
+
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" md="6">
+            <TimeSeriesChart Title="Rate Trend"
+                             Height="260px"
+                             Labels="@GetChartLabels(UiConstants.MetricKeyMessagesIn, UiConstants.MetricKeyMessagesOut)"
+                             Series="@GetTrafficSeries()"
+                             YAxisLabel="Messages / sec" />
+        </MudItem>
+        <MudItem xs="12" md="6">
+            <LagAreaChart Height="260px"
+                          TimeLabels="@GetChartLabels(ConsumerLagMetricKey)"
+                          Series="@GetLagSeries()" />
+        </MudItem>
+    </MudGrid>
+
+    @if (TopicRows.Any())
+    {
+        <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Topic Metrics</MudText>
+        <MudPaper Elevation="1" Class="mb-4">
+            <MudTable T="TopicMetricRow"
+                      Items="@TopicRows"
+                      Dense="true"
+                      Hover="true"
+                      Striped="true">
+                <HeaderContent>
+                    <MudTh>Topic</MudTh>
+                    <MudTh>Published</MudTh>
+                    <MudTh>Consumed</MudTh>
+                    <MudTh>Lag</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Topic">@context.TopicName</MudTd>
+                    <MudTd DataLabel="Published">@FormatCount(context.Published)</MudTd>
+                    <MudTd DataLabel="Consumed">@FormatCount(context.Consumed)</MudTd>
+                    <MudTd DataLabel="Lag">@FormatCount(context.Lag)</MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    }
+
+    @* ── All Metrics Table ────────────────────────────────────────────── *@
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">All Metrics</MudText>
+    <MudPaper Elevation="1">
+        <MudTable T="StreamMetricDto"
+                  Items="@MetricsState.Value.CurrentMetrics"
+                  Dense="true"
+                  Hover="true"
+                  Striped="true">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>Value</MudTh>
+                <MudTh>Unit</MudTh>
+                <MudTh>Timestamp</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">
+                    <MudText Typo="Typo.body2" Style="font-weight:500">@context.Name</MudText>
+                    @if (context.Labels.Count > 0)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @string.Join(", ", context.Labels.Select(kv => $"{kv.Key}={kv.Value}"))
+                        </MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Value">@FormatCount(context.Value)</MudTd>
+                <MudTd DataLabel="Unit">@context.Unit</MudTd>
+                <MudTd DataLabel="Timestamp">@context.Timestamp.ToLocalTime().ToString("HH:mm:ss")</MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No metrics available.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudPaper>
+
+    @* ── Node Metrics ─────────────────────────────────────────────────── *@
+    @if (ClusterState.Value.Summary?.Nodes.Any() ?? false)
+    {
+        <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mt-6 mb-2">Node Metrics</MudText>
+        <MudGrid Spacing="3">
+            @foreach (var node in ClusterState.Value.Summary!.Nodes)
+            {
+                <MudItem xs="12" sm="6" md="4">
+                    <NodeCard Node="@node" />
+                </MudItem>
+            }
+        </MudGrid>
+    }
+}

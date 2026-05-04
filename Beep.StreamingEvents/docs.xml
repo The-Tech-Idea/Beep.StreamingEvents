@@ -272,6 +272,11 @@
             Gracefully restarts a live node while preserving its stable node identity.
             </summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminNodeLifecycleService.ReassignNodePartitionsAsync(System.String,System.Threading.CancellationToken)">
+            <summary>
+            Triggers a cluster-wide rebalance while targeting the selected node's partition placement.
+            </summary>
+        </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.IStreamingAdminService">
             <summary>
             Full administrative contract for the streaming engine.
@@ -389,6 +394,9 @@
             <inheritdoc />
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminNodeLifecycleService.RestartNodeAsync(System.String,System.Threading.CancellationToken)">
+            <inheritdoc />
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminNodeLifecycleService.ReassignNodePartitionsAsync(System.String,System.Threading.CancellationToken)">
             <inheritdoc />
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminService">
@@ -515,6 +523,36 @@
             Admin service for tenant lifecycle management — create, update, suspend, activate, and retire tenants.
             Delegates to an optional <see cref="T:TheTechIdea.Beep.StreamandEvents.Services.TenantLifecycleService"/> for extended orchestration.
             Also exposes a streaming event feed via <see cref="M:TheTechIdea.Beep.StreamandEvents.Admin.Tenants.IStreamingAdminTenantService.StreamTenantEventsAsync(System.Threading.CancellationToken)"/>.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.BeepQL.ParsedQuery">
+            <summary>
+            Parsed BeepQL query representation.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.BeepQL.BeepQLParser">
+            <summary>
+            Recursive descent parser for BeepQL.
+            Supports: SELECT, FROM, WHERE, GROUP BY, ORDER BY, EMIT CHANGES, INTO, LIMIT
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepQL.BeepQLParser.Parse(System.String)">
+            <summary>
+            Parses a BeepQL query string into a <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepQL.ParsedQuery"/>.
+            </summary>
+            <param name="ql">The BeepQL query string.</param>
+            <returns>The parsed query.</returns>
+            <exception cref="T:TheTechIdea.Beep.StreamandEvents.BeepQL.BeepQLParseException">Thrown when the query cannot be parsed.</exception>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.BeepQL.BeepQLParseException">
+            <summary>
+            Exception thrown when a BeepQL query cannot be parsed.
+            </summary>
+        </member>
+        <member name="T:TheTechIdea.Beep.StreamandEvents.BeepQL.BeepQLQueryExecutor">
+            <summary>
+            Default implementation of <see cref="T:TheTechIdea.Beep.StreamandEvents.BeepQL.IQueryExecutor"/> that parses BeepQL queries
+            and executes them against registered materialized views.
             </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.BeepQL.IQueryExecutor">
@@ -794,6 +832,13 @@
             A <see cref="T:TheTechIdea.Beep.StreamandEvents.StorageBackedBrokerAdapter"/> is automatically created from the provider.
             </summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateFromFile(System.String,TheTechIdea.Beep.StreamandEvents.BeepStreamingOptions)">
+            <summary>
+            Create a single-node streaming instance backed by the built-in file provider.
+            This is the explicit durable local-development path when you want the data directory
+            to be controlled directly instead of relying on <c>BEEP_DATA_DIR</c> or the default app-data location.
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateObjectStore(TheTechIdea.Beep.StreamandEvents.IBeepStreamNode,System.String)">
             <summary>
             Create a product-facing object store bound to the given node.
@@ -1006,7 +1051,8 @@
             <summary>
             Storage provider name. Supported: <c>memory</c>, <c>file</c>, <c>sqlite</c>, <c>litedb</c>.
             Planned: <c>redis</c>, <c>sqlserver</c>, <c>postgres</c>.
-            Null or empty defaults to <c>memory</c>.
+            Null or empty preserves the bootstrap default. <see cref="M:TheTechIdea.Beep.StreamandEvents.BeepStreaming.CreateInMemory(System.String)"/>
+            is the explicit in-memory path; the generic single-node bootstrap defaults to durable file-backed storage.
             Backward-compatible with <c>storage.type</c> config key.
             </summary>
         </member>
@@ -1615,6 +1661,12 @@
             or let <see cref="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.StartAsync(System.Threading.CancellationToken)"/> build it automatically with defaults.
             </summary>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.SetQuotaEnforcement(TheTechIdea.Beep.StreamandEvents.RateLimiting.QuotaEnforcementService)">
+            <summary>
+            Optionally attach a quota enforcement service to enforce per-tenant resource limits.
+            When set, publish and topic creation operations are checked against configured quotas.
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.BuildPipeline">
             <summary>
             Builds the interceptor chains from the current <see cref="P:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.Pipeline"/> configuration.
@@ -1726,6 +1778,15 @@
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.EnsureTopicAsync(System.String,System.Threading.CancellationToken)">
             <summary>Ensures a topic exists on the broker, creating it if needed.</summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.EnsureTopicAsync(System.String,System.String,System.Threading.CancellationToken)">
+            <summary>
+            Ensures a topic exists with quota enforcement for the specified tenant.
+            Checks topic creation quota before creating the topic.
+            </summary>
+            <param name="topicName">The topic name to ensure.</param>
+            <param name="tenantId">The tenant ID to check quota against.</param>
+            <param name="cancellationToken">Cancellation token.</param>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.EventStreamingCoordinator.ThrowIfNotRunning">
             <summary>
@@ -1900,7 +1961,7 @@
             <para>
             <b>Valid counter names</b> for <see cref="M:TheTechIdea.Beep.StreamandEvents.IStreamRuntimeReadModel.ReadCounter(System.String,System.String)"/>:
             <c>published</c>, <c>consumed</c>, <c>failed</c>, <c>retried</c>,
-            <c>dead-lettered</c>, <c>lag</c>.
+            <c>dead-lettered</c>, <c>lag</c>, <c>ingress-bytes</c>, <c>egress-bytes</c>.
             </para>
             </summary>
         </member>
@@ -1915,7 +1976,8 @@
             <param name="topic">The topic name to query.</param>
             <param name="counterName">
             One of: <c>published</c>, <c>consumed</c>, <c>failed</c>,
-            <c>retried</c>, <c>dead-lettered</c>, <c>lag</c>.
+            <c>retried</c>, <c>dead-lettered</c>, <c>lag</c>,
+            <c>ingress-bytes</c>, <c>egress-bytes</c>.
             </param>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.ISubscriptionAdminService">
@@ -2045,9 +2107,8 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.BeepStreamingWatchdog.StartAsync(TheTechIdea.Beep.StreamandEvents.IBeepStreamCluster,System.Threading.CancellationToken)">
             <summary>
             Starts monitoring using the internally-held metadata store.
-            The <c>cluster</c> parameter is accepted for <see cref="T:TheTechIdea.Beep.StreamandEvents.IStreamWatchdog"/>
-            compatibility but is not used — the watchdog reads node status from
-            <see cref="T:TheTechIdea.Beep.StreamandEvents.ClusterMetadataStore"/> directly.
+            The <c>cluster</c> parameter is optional but, when available, lets the watchdog
+            cache the richer runtime snapshots returned by the node implementations.
             </summary>
         </member>
         <member name="T:TheTechIdea.Beep.StreamandEvents.ClusterController">
@@ -3656,6 +3717,14 @@
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.Functions.FunctionConfig.ConsumerGroup">
             <summary>Consumer group name used for this function. Defaults to "func-{Name}".</summary>
+        </member>
+        <member name="P:TheTechIdea.Beep.StreamandEvents.Functions.FunctionConfig.Partition">
+            <summary>
+            Partition to consume from. Defaults to 0 (single-partition consumption).
+            <para><b>P6-01 G-3:</b> Only one partition is consumed per function instance.
+            For multi-partition topics, deploy multiple function instances with different partition values,
+            or use a future fan-out consumer.</para>
+            </summary>
         </member>
         <member name="P:TheTechIdea.Beep.StreamandEvents.Functions.FunctionConfig.MaxRetries">
             <summary>Maximum retry count before sending to DLQ.</summary>
@@ -6012,7 +6081,11 @@
             <summary>Builder stage after a map operator — ready to apply further transforms or build.</summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.MappedPipelineBuilder`2.UseMaterializedView``1(TheTechIdea.Beep.StreamandEvents.IMaterializedView{``0,`1},System.Func{`1,``0})">
-            <summary>Materialises the mapped values into a view as a side-effect.</summary>
+            <summary>
+            Materialises the mapped values into a view as a side-effect.
+            <para><b>P5-01 G-1:</b> Not yet implemented. Use the <c>MaterializedViewStage</c> method directly
+            or manually wrap the pipeline output to achieve materialized view updates.</para>
+            </summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.MappedPipelineBuilder`2.Build">
             <summary>Builds the pipeline into a composable transform delegate.</summary>
@@ -6369,6 +6442,12 @@
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.InMemoryLagMonitor.GetAllLagsAsync(System.Threading.CancellationToken)">
             <inheritdoc/>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.InMemoryLagMonitor.GetAllLags">
+            <summary>
+            Synchronous version of <see cref="M:TheTechIdea.Beep.StreamandEvents.InMemoryLagMonitor.GetAllLagsAsync(System.Threading.CancellationToken)"/>.
+            Safe to call from sync contexts (Timer callbacks, OTel observers).
+            </summary>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.InMemoryLagMonitor.PollAsync(System.TimeSpan,System.Threading.CancellationToken)">
             <inheritdoc/>
@@ -6766,11 +6845,9 @@
             Soft limits log warnings; hard limits throw <see cref="T:TheTechIdea.Beep.StreamandEvents.RateLimiting.QuotaExceededException"/>.
             </summary>
             <remarks>
-            <para><b>R3-P5-04 G-5 — enforcement gap:</b> Quota CRUD operations exist but no
-            interceptor or pipeline step currently calls <c>CheckPublish</c> or
-            <c>CheckTopicCreation</c> at runtime. <c>Hard</c>/<c>Soft</c>/<c>Report</c>
-            enforcement modes have <em>no runtime binding</em>. Integration with a
-            <c>QuotaEnforcementInterceptor</c> is tracked as a future work item.</para>
+            <para><b>R3-P5-04 G-5 (FIXED):</b> Quota checks are now wired into the
+            <c>EventStreamingCoordinator.PublishAsync</c> and <c>EnsureTopicAsync</c> paths.
+            Callers attach the service via <c>coordinator.SetQuotaEnforcement(service)</c>.</para>
             </remarks>
         </member>
         <member name="E:TheTechIdea.Beep.StreamandEvents.RateLimiting.QuotaEnforcementService.OnSoftLimitBreached">
@@ -6928,6 +7005,15 @@
             <param name="serializer">Payload serializer (for outbound command envelopes).</param>
             <param name="logger">Optional logger; when null a no-op logger is used.</param>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.SagaOrchestrator`1.RebuildCorrelationIndexAsync(System.Threading.CancellationToken)">
+            <summary>
+            Rebuilds the in-memory correlation index by scanning the state store for
+            sagas in <see cref="F:TheTechIdea.Beep.StreamandEvents.SagaStatus.Running"/> or <see cref="F:TheTechIdea.Beep.StreamandEvents.SagaStatus.WaitingForReply"/> state.
+            Call this after a process restart to restore correlation routing (fixes P6-03 G-1/G-6).
+            </summary>
+            <param name="cancellationToken">Cancellation token.</param>
+            <returns>The number of correlation mappings restored.</returns>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.SagaOrchestrator`1.StartAsync``1(System.String,System.String,System.String,``0,System.Threading.CancellationToken)">
             <summary>
             Creates a new saga instance, publishes the initial command to
@@ -6962,10 +7048,8 @@
         <member name="M:TheTechIdea.Beep.StreamandEvents.SagaOrchestrator`1.TimeoutCheckAsync(System.Threading.CancellationToken)">
             <summary>
             Scans for timed-out saga instances and triggers compensation for each one.
-            Should be called periodically by a background scheduler.
-            <para><b>P6-03 G-3:</b> This method has no self-scheduling loop — the host must
-            call it externally (or use <see cref="M:TheTechIdea.Beep.StreamandEvents.SagaOrchestrator`1.StartTimeoutMonitorAsync(System.Threading.CancellationToken)"/>).  If neither is
-            invoked, timed-out sagas are never detected.</para>
+            Should be called periodically by a background scheduler, or use
+            <see cref="M:TheTechIdea.Beep.StreamandEvents.SagaOrchestrator`1.StartTimeoutMonitorAsync(System.Threading.CancellationToken)"/> for a built-in background loop.
             <para><b>P6-03 G-7:</b> Timeout is global: sagas are considered timed-out when
             <c>LastUpdatedAt &lt; before</c>.  There is no per-step deadline.</para>
             </summary>
@@ -7022,16 +7106,27 @@
             time is reached.
             </summary>
             <remarks>
-            <para><b>R3-P5-01 P-31/P-32 — recovery gap:</b> On restart all pending messages
-            are lost. The persisted records in the <c>__scheduled_</c> broker topic are
-            <em>not</em> re-hydrated into <c>_pending</c> on startup. Callers that require
-            durable scheduling must implement a recovery path that reads the schedule topic
-            and re-populates the in-memory store (tracked as R3-P5-01 G-1).</para>
-            <para><b>R3-P5-04 G-4 — durable status update:</b> Delivery status
-            (<c>Delivered</c>/<c>Failed</c>) is updated in memory only. The persisted record
-            in the schedule topic retains <c>Pending</c> status, so WAL replay would see all
-            messages as undelivered.</para>
+            <para><b>R3-P5-01 P-31 (FIXED):</b> On startup, <see cref="M:TheTechIdea.Beep.StreamandEvents.Scheduling.MessageSchedulerService.RecoverAsync(System.Collections.Generic.IEnumerable{System.String},System.Threading.CancellationToken)"/> replays the
+            <c>__scheduled_</c> topics to rebuild the in-memory pending queue. Call this before
+            <see cref="M:TheTechIdea.Beep.StreamandEvents.Scheduling.MessageSchedulerService.StartAsync(System.Threading.CancellationToken)"/> to restore durable scheduling after a restart.</para>
+            <para><b>R3-P5-04 G-4 (FIXED):</b> Delivery status updates are now persisted as tombstone-style
+            records with <c>x-scheduled-status</c> headers. WAL replay applies these status updates
+            so that Delivered/Failed/Cancelled messages are not re-delivered.</para>
             </remarks>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Scheduling.MessageSchedulerService.RecoverAsync(System.Collections.Generic.IEnumerable{System.String},System.Threading.CancellationToken)">
+            <summary>
+            Replays all <c>__scheduled_</c> topics to rebuild the in-memory pending queue.
+            Call this before <see cref="M:TheTechIdea.Beep.StreamandEvents.Scheduling.MessageSchedulerService.StartAsync(System.Threading.CancellationToken)"/> after a process restart to restore
+            durable scheduling (fixes R3-P5-01 P-31).
+            </summary>
+            <param name="topicNames">
+            Optional list of original topic names to recover from. If empty, recovery uses
+            topics tracked during this process lifetime. For full recovery after restart,
+            callers should pass the list of topics they expect scheduled messages for.
+            </param>
+            <param name="ct">Cancellation token.</param>
+            <returns>The number of pending messages recovered.</returns>
         </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.Scheduling.MessageSchedulerService.UpdateStatusAsync(TheTechIdea.Beep.StreamandEvents.Scheduling.ScheduledMessage,System.Threading.CancellationToken)">
             <summary>

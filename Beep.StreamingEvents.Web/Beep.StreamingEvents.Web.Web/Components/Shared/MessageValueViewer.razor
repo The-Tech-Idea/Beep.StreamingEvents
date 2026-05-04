@@ -25,17 +25,11 @@
     }
     else if (_isJson && !_rawMode)
     {
-        <pre class="mud-typography-body2"
-             style="white-space:pre-wrap;word-break:break-all;font-family:monospace;
-                    background:var(--mud-palette-background);
-                    padding:8px;border-radius:4px;max-height:320px;overflow-y:auto">@_pretty</pre>
+        <pre class="beep-message-value beep-message-value--formatted mud-typography-body2">@_highlighted</pre>
     }
     else
     {
-        <pre class="mud-typography-body2"
-             style="white-space:pre-wrap;word-break:break-all;font-family:monospace;
-                    background:var(--mud-palette-background);
-                    padding:8px;border-radius:4px;max-height:320px;overflow-y:auto">@Value</pre>
+        <pre class="beep-message-value mud-typography-body2">@Value</pre>
     }
 
     @if (_copied)

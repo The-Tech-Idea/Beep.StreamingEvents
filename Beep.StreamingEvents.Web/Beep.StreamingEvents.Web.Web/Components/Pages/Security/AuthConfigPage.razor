@@ -1,38 +1,95 @@
-@page "/security/auth"
+@page "/admin/security/auth"
 @layout AdminLayout
 
+@using Beep.StreamingEvents.Web.Web.Constants
 @using TheTechIdea.Beep.StreamandEvents.Admin.Security
 @using MudBlazor
 
 <PageTitle>Auth Configuration</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Authentication Configuration</MudText>
-    <MudSpacer />
-    <MudButton Variant="Variant.Filled"
-               Color="MudBlazor.Color.Primary"
-               StartIcon="@Icons.Material.Filled.NetworkCheck"
-               OnClick="TestConnection"
-               Disabled="_isLoading">
-        Test Connection
-    </MudButton>
-    <MudButton Variant="Variant.Filled"
-               Color="MudBlazor.Color.Success"
-               StartIcon="@Icons.Material.Filled.Save"
-               OnClick="Save"
-               Disabled="_isLoading || _config is null">
-        Save
-    </MudButton>
-</MudStack>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Auth</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Authentication Configuration</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Configure the platform authentication mode, authority, and client settings. Use this page when the access model changes at the provider level rather than at the user or key level.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.NetworkCheck"
+                               OnClick="TestConnection"
+                               Disabled="_isLoading">
+                        Test connection
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Success"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               OnClick="Save"
+                               Disabled="_isLoading || _config is null">
+                        Save
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Security"
+                               StartIcon="@Icons.Material.Filled.Shield">
+                        Security overview
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityUsers"
+                               StartIcon="@Icons.Material.Filled.People">
+                        Users &amp; roles
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityApiKeys"
+                               StartIcon="@Icons.Material.Filled.Key">
+                        API keys
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Mode</MudText>
+                        <MudText Typo="Typo.h6">@(_config?.Mode ?? "—")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Authority</MudText>
+                        <MudText Typo="Typo.h6">@(string.IsNullOrWhiteSpace(_config?.Authority) ? "Local" : "External")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Scopes</MudText>
+                        <MudText Typo="Typo.h6">@(_config?.Scopes.Count ?? 0)</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Last test</MudText>
+                        <MudText Typo="Typo.h6">@(!_authTestResult.HasValue ? "Not run" : _authTestResult.Value ? "Passed" : "Failed")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadAuthConfigAsync" />
 
 @if (_isLoading && _config is null)
 {
-    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
-}
-
-@if (_error is not null)
-{
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    <TableLoadingSkeleton Rows="6" Columns="2" />
 }
 
 @if (_authTestResult.HasValue)

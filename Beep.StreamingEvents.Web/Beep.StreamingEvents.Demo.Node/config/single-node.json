@@ -1,0 +1,22 @@
+{
+  "nodeId": "beep-single-node-quickstart",
+  "role": "ControllerBroker",
+  "metricsPort": 9094,
+  "adminHost": "localhost",
+  "storageProvider": "file",
+
+  "storage": {
+    "file": {
+      "dataDir": "./beep-single-node-data"
+    }
+  },
+
+  "cluster": {
+    "clusterName": "beep-single-node",
+    "replicationFactor": 1
+  },
+
+  "http": {
+    "port": 9094
+  }
+}

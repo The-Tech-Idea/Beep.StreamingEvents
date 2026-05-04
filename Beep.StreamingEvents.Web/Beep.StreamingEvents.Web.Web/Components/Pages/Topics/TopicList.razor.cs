@@ -1,5 +1,9 @@
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Components.Shared;
+using Beep.StreamingEvents.Web.Web.Constants;
+using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.PageServices;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -7,14 +11,30 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics;
 
 public sealed partial class TopicList
 {
-    [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
-    [Inject] private NavigationManager     Nav         { get; set; } = default!;
+    private static readonly IReadOnlyList<TableExportColumn<TopicSummaryDto>> _topicExportColumns =
+        TopicColumnRegistry.Columns;
+
+    [Inject] private IStreamingAdminClient AdminClient   { get; set; } = default!;
+    [Inject] private NavigationManager     Nav           { get; set; } = default!;
+    [Inject] private IDialogService        DialogService { get; set; } = default!;
+    [Inject] private ISnackbar             Snackbar      { get; set; } = default!;
+    [Inject] private IExportPageService    ExportService { get; set; } = default!;
 
     private MudTable<TopicSummaryDto>? _table;
+    private readonly HashSet<string> _selectedTopicNames = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<TopicSummaryDto> _visibleTopics = [];
     private string _searchText = string.Empty;
-    private bool   _showCreateDialog;
-    private bool   _isLoading;
+    private bool _isDeletingSelected;
+    private bool _isLoading;
     private string? _loadError;
+
+    private bool HasSelectedTopics => _selectedTopicNames.Count > 0;
+    private bool HasDeletableVisibleTopics => GetDeletableVisibleTopics().Count > 0;
+    private bool AreAllVisibleTopicsSelected => HasDeletableVisibleTopics &&
+                                                GetDeletableVisibleTopics().All(topic => _selectedTopicNames.Contains(topic.Name));
+    private int VisibleInternalTopicCount => _visibleTopics.Count(topic => topic.IsInternal);
+    private int VisiblePartitionCount => _visibleTopics.Sum(topic => topic.PartitionCount);
+    private long VisibleMessageCount => _visibleTopics.Sum(topic => topic.MessageCount);
 
     private async Task<TableData<TopicSummaryDto>> ServerReload(TableState state, CancellationToken ct)
     {
@@ -32,6 +52,8 @@ public sealed partial class TopicList
 
             if (!result.IsSuccess || result.Value is null)
             {
+                _visibleTopics = [];
+                _selectedTopicNames.Clear();
                 _loadError = result.ErrorMessage ?? "Failed to load topics";
                 return new TableData<TopicSummaryDto>
                 {
@@ -39,6 +61,9 @@ public sealed partial class TopicList
                     TotalItems = 0
                 };
             }
+
+            _visibleTopics = result.Value.Items.ToList();
+            _selectedTopicNames.RemoveWhere(topicName => _visibleTopics.All(topic => !string.Equals(topic.Name, topicName, StringComparison.OrdinalIgnoreCase)));
 
             return new TableData<TopicSummaryDto>
             {
@@ -55,20 +80,173 @@ public sealed partial class TopicList
     private async Task OnSearchChanged(string value)
     {
         _searchText = value;
-        if (_table is not null)
-            await _table.ReloadServerData();
+        await ReloadTopicsAsync();
     }
 
     private void NavigateToDetail(TopicSummaryDto topic) =>
-        Nav.NavigateTo($"/topics/{Uri.EscapeDataString(topic.Name)}");
+        Nav.NavigateTo(NavConstants.TopicDetail(topic.Name));
 
-    private void OpenCreateDialog()  => _showCreateDialog = true;
-    private async Task CloseCreateDialog()
+    private void OnRowClicked(TableRowClickEventArgs<TopicSummaryDto> args)
     {
-        _showCreateDialog = false;
+        if (args.Item is not null)
+            NavigateToDetail(args.Item);
+    }
+
+    private async Task OpenCreateDialog()
+    {
+        var dialog = await DialogService.ShowAsync<CreateTopicDialog>(
+            "Create Topic",
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+
+        var result = await dialog.Result;
+        if (result is null || result.Canceled)
+            return;
+
+        await ReloadTopicsAsync();
+
+        var createdTopicName = result.Data as string;
+        if (string.IsNullOrWhiteSpace(createdTopicName))
+        {
+            Snackbar.Add("Topic created successfully.", Severity.Success);
+            return;
+        }
+
+        Snackbar.Add($"Topic '{createdTopicName}' created.", Severity.Success, config =>
+        {
+            config.Action = "View topic";
+            config.ActionColor = Color.Primary;
+            config.ShowCloseIcon = true;
+            config.VisibleStateDuration = 6000;
+            config.OnClick = async _ =>
+            {
+                Nav.NavigateTo(NavConstants.TopicDetail(createdTopicName));
+                await Task.CompletedTask;
+            };
+        });
+    }
+
+    private async Task ReloadTopicsAsync()
+    {
         if (_table is not null)
             await _table.ReloadServerData();
     }
+
+    private bool IsSelected(string topicName) => _selectedTopicNames.Contains(topicName);
+
+    private void SetSelected(TopicSummaryDto topic, bool isSelected)
+    {
+        if (topic.IsInternal || string.IsNullOrWhiteSpace(topic.Name))
+            return;
+
+        if (isSelected)
+            _selectedTopicNames.Add(topic.Name);
+        else
+            _selectedTopicNames.Remove(topic.Name);
+    }
+
+    private Task SetSelectedAsync(TopicSummaryDto topic, bool isSelected)
+    {
+        SetSelected(topic, isSelected);
+        return Task.CompletedTask;
+    }
+
+    private void SetAllVisibleSelected(bool isSelected)
+    {
+        foreach (var topic in GetDeletableVisibleTopics())
+        {
+            if (isSelected)
+                _selectedTopicNames.Add(topic.Name);
+            else
+                _selectedTopicNames.Remove(topic.Name);
+        }
+    }
+
+    private async Task ConfirmBulkDeleteAsync()
+    {
+        var selectedNames = GetSelectedVisibleTopicNames();
+        if (selectedNames.Count == 0)
+            return;
+
+        var message = TopicPageHelpers.BuildBulkDeleteMessage(selectedNames);
+
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete Topics",
+            message,
+            yesText: "Delete",
+            cancelText: "Cancel");
+
+        if (confirmed == true)
+            await DeleteSelectedTopicsAsync(selectedNames);
+    }
+
+    private async Task DeleteSelectedTopicsAsync(IReadOnlyList<string> selectedNames)
+    {
+        _isDeletingSelected = true;
+        _loadError = null;
+
+        var failedNames = new List<string>();
+
+        try
+        {
+            foreach (var topicName in selectedNames)
+            {
+                var result = await AdminClient.DeleteTopicAsync(topicName);
+                if (!result.IsSuccess)
+                    failedNames.Add(topicName);
+            }
+
+            var deletedCount = selectedNames.Count - failedNames.Count;
+            _selectedTopicNames.Clear();
+            foreach (var failedName in failedNames)
+                _selectedTopicNames.Add(failedName);
+
+            if (deletedCount > 0)
+                Snackbar.Add($"Deleted {deletedCount} topic(s).", Severity.Warning);
+
+            if (failedNames.Count > 0)
+            {
+                _loadError = failedNames.Count == selectedNames.Count
+                    ? "Failed to delete the selected topics."
+                    : $"Deleted {deletedCount} topic(s), but {failedNames.Count} deletion(s) failed.";
+
+                Snackbar.Add(_loadError, Severity.Error);
+            }
+
+            await ReloadTopicsAsync();
+        }
+        finally
+        {
+            _isDeletingSelected = false;
+        }
+    }
+
+    private Task ExportVisibleTopicsCsvAsync()
+    {
+        var topics = _visibleTopics;
+        return ExportService.ExportAsync(
+            "topics-current-page", "csv", "text/csv;charset=utf-8",
+            topics, t => TableExportHelpers.ToCsv(t, _topicExportColumns),
+            $"Exported {topics.Count} topic record(s) from the current page as CSV.",
+            () => InvokeAsync(StateHasChanged));
+    }
+
+    private Task ExportVisibleTopicsJsonAsync()
+    {
+        var topics = _visibleTopics;
+        return ExportService.ExportAsync(
+            "topics-current-page", "json", "application/json;charset=utf-8",
+            topics, t => TableExportHelpers.ToJson(t, _topicExportColumns),
+            $"Exported {topics.Count} topic record(s) from the current page as JSON.",
+            () => InvokeAsync(StateHasChanged));
+    }
+
+    private List<TopicSummaryDto> GetDeletableVisibleTopics() => _visibleTopics.Where(topic => !topic.IsInternal).ToList();
+
+    private List<string> GetSelectedVisibleTopicNames() => _visibleTopics
+        .Where(topic => _selectedTopicNames.Contains(topic.Name) && !topic.IsInternal)
+        .Select(topic => topic.Name)
+        .OrderBy(topicName => topicName, StringComparer.OrdinalIgnoreCase)
+        .ToList();
 
     private static string FormatCount(long count) => count switch
     {

@@ -253,6 +253,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 topicCount = health.TopicCount,
                 uptime     = health.Uptime.ToString(@"d\.hh\:mm\:ss"),
                 uptimeTicks= health.Uptime.Ticks,
+                serverUtc  = DateTimeOffset.UtcNow,
                 version    = _version,
             };
         }

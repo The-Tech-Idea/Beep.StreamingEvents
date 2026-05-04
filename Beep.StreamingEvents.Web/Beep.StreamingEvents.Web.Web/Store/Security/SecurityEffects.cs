@@ -114,8 +114,9 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
         var result = await client.GetAuditLogsAsync(action.Filter, action.Page, action.PageSize);
         if (result.IsSuccess && result.Value is not null)
         {
-            var count = await client.GetAuditLogTotalCountAsync();
-            dispatcher.Dispatch(new LoadAuditLogsSuccessAction(result.Value, count.Value, action.Page));
+            var count = await client.GetAuditLogTotalCountAsync(action.Filter);
+            var totalCount = count.IsSuccess ? count.Value : result.Value.Count;
+            dispatcher.Dispatch(new LoadAuditLogsSuccessAction(result.Value, totalCount, action.Page));
         }
         else
             dispatcher.Dispatch(new LoadAuditLogsFailedAction(result.ErrorMessage ?? "Failed to load audit logs"));

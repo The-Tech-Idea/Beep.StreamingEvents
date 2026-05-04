@@ -4,10 +4,8 @@
 <MudPaper Class="pa-6" Style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10;min-width:420px;" Elevation="8">
     <MudText Typo="Typo.h6" Class="mb-4">Switch Active Provider</MudText>
 
-    @if (_error is not null)
-    {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
-    }
+    <RetryAlert Message="@_error"
+                CssClass="mb-4" />
 
     <MudAlert Severity="Severity.Warning" Class="mb-4">
         Switching provider affects new messages only. Existing messages remain on the current backend.
@@ -30,7 +28,7 @@
         <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Warning"
                    OnClick="Submit" Disabled="string.IsNullOrEmpty(_targetId) || _isSaving">
-            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            <BusyButtonSpinner Visible="@_isSaving" />
             Switch
         </MudButton>
     </MudStack>

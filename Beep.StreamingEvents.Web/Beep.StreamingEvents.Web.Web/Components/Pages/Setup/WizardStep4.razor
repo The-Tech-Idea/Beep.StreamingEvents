@@ -1,38 +1,145 @@
 @layout SetupLayout
 @page "/admin/setup/step4"
 @using Beep.StreamingEvents.Web.Contracts.Admin
+@using Beep.StreamingEvents.Web.Web.Services.Setup
 @inject AdminSetupHttpClient SetupClient
 @inject NavigationManager Nav
+@inject AdminSetupDraftState SetupDraft
 
-<MudText Typo="Typo.h5" Class="mb-4">Step 4 — Review &amp; Finish</MudText>
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="8">
+        <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+            <MudStack Spacing="3">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle1">Review your setup choices</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Confirm the core decisions below, then finish setup to write configuration and continue to sign-in.
+                    </MudText>
+                </MudStack>
 
-@if (_summary is not null)
-{
-    <MudSimpleTable Dense="true" Class="mb-4">
-        <tbody>
-            <tr><td><strong>Storage</strong></td><td>@_summary.DbProvider</td></tr>
-            <tr><td><strong>DB path</strong></td><td>@(_summary.DbPath ?? "(default)")</td></tr>
-            <tr><td><strong>Auth mode</strong></td><td>@_summary.AuthMode</td></tr>
-        </tbody>
-    </MudSimpleTable>
-}
+                @if (_summary is not null)
+                {
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" sm="6">
+                            <MudPaper Elevation="0" Class="beep-beginner-callout h-100">
+                                <MudStack Spacing="1">
+                                    <MudText Typo="Typo.overline" Class="text-uppercase">Storage</MudText>
+                                    <MudText Typo="Typo.subtitle2">@_summary.DbProvider</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@GetDbPathLabel()</MudText>
+                                </MudStack>
+                            </MudPaper>
+                        </MudItem>
 
-<MudText Class="mb-4">Click <strong>Finish Setup</strong> to apply configuration and log in.</MudText>
+                        <MudItem xs="12" sm="6">
+                            <MudPaper Elevation="0" Class="beep-beginner-callout h-100">
+                                <MudStack Spacing="1">
+                                    <MudText Typo="Typo.overline" Class="text-uppercase">Admin owner</MudText>
+                                    <MudText Typo="Typo.subtitle2">@GetAdminEmailLabel()</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">This account becomes the first operator-facing entry point into the workspace.</MudText>
+                                </MudStack>
+                            </MudPaper>
+                        </MudItem>
 
-@if (_errors.Length > 0)
-{
-    <MudAlert Severity="Severity.Error" Class="mt-3">
-        @foreach (var e in _errors) { <div>@e</div> }
-    </MudAlert>
-}
+                        <MudItem xs="12">
+                            <MudPaper Elevation="0" Class="beep-beginner-callout">
+                                <MudStack Spacing="1">
+                                    <MudText Typo="Typo.overline" Class="text-uppercase">Authentication</MudText>
+                                    <MudText Typo="Typo.subtitle2">@GetAuthModeLabel()</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@GetAuthModeDescription()</MudText>
+                                </MudStack>
+                            </MudPaper>
+                        </MudItem>
+                    </MudGrid>
+                }
+                else
+                {
+                    <MudPaper Elevation="0" Class="beep-beginner-callout">
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            The live setup summary is not available right now. You can still finish setup, or go back to confirm each choice manually.
+                        </MudText>
+                    </MudPaper>
+                }
 
-<MudStack Row="true" Justify="Justify.SpaceBetween">
-    <MudButton Variant="Variant.Text" OnClick="@(() => Nav.NavigateTo("/admin/setup/step3"))">Back</MudButton>
-    <MudButton Variant="Variant.Filled" Color="Color.Success"
-               OnClick="FinalizeAsync" Disabled="_busy">
-        @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> } else { <span>Finish Setup</span> }
-    </MudButton>
-</MudStack>
+                <MudPaper Elevation="0" Class="beep-beginner-callout">
+                    <MudStack Spacing="1">
+                        <MudText Typo="Typo.subtitle2">What happens when you finish</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            Beep Streaming writes the selected configuration, enables the chosen authentication mode, and sends you to the admin sign-in experience.
+                        </MudText>
+                    </MudStack>
+                </MudPaper>
+
+                @if (_errors.Length > 0)
+                {
+                    <MudAlert Severity="Severity.Error">
+                        @foreach (var e in _errors)
+                        {
+                            <div>@e</div>
+                        }
+                    </MudAlert>
+                }
+
+                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                    <MudButton Variant="Variant.Text"
+                               StartIcon="@Icons.Material.Filled.ArrowBack"
+                               OnClick="@(() => Nav.NavigateTo("/admin/setup/step3"))"
+                               Disabled="_busy">
+                        Back
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Success"
+                               EndIcon="@(_busy ? null : Icons.Material.Filled.CheckCircle)"
+                               OnClick="FinalizeAsync"
+                               Disabled="_busy">
+                        @if (_busy)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <span>Finalizing setup...</span>
+                        }
+                        else
+                        {
+                            <span>Finish setup and sign in</span>
+                        }
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="4">
+        <MudStack Spacing="2">
+            <MudPaper Elevation="0" Class="beep-beginner-callout">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle1">Before you finish</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Take one last pass over the storage path, admin ownership, and authentication choice so the first login goes smoothly.
+                    </MudText>
+                </MudStack>
+            </MudPaper>
+
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudStack Spacing="2" Class="beep-beginner-tip-list">
+                    <MudText Typo="Typo.subtitle2">Quick checklist</MudText>
+
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Start">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">Confirm the storage location is appropriate for this machine or environment.</MudText>
+                    </MudStack>
+
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Start">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">Make sure the first admin account details are accessible to the team that will operate the workspace.</MudText>
+                    </MudStack>
+
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Start">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">Store any generated secrets or identity-provider values before moving into normal administration.</MudText>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudStack>
+    </MudItem>
+</MudGrid>
 
 @code {
     private SetupSummaryResponse? _summary;
@@ -47,6 +154,8 @@
             _summary = resp;
         }
         catch { /* non-critical */ }
+
+        _summary ??= BuildDraftSummary();
     }
 
     [Inject] private System.Net.Http.HttpClient Http { get; set; } = default!;
@@ -63,5 +172,56 @@
         _busy = false;
     }
 
+
+    private SetupSummaryResponse? BuildDraftSummary()
+    {
+        if (!SetupDraft.HasAnyDraft)
+        {
+            return null;
+        }
+
+        return new SetupSummaryResponse(
+            IsComplete: false,
+            DbProvider: SetupDraft.Provider,
+            DbPath: string.IsNullOrWhiteSpace(SetupDraft.DbPath) ? null : SetupDraft.DbPath,
+            AuthMode: SetupDraft.AuthMode,
+            AdminEmail: SetupDraft.AdminEmail);
+    }
+
+    private string GetDbPathLabel()
+    {
+        return string.IsNullOrWhiteSpace(_summary?.DbPath)
+            ? "Using the default database path for this deployment"
+            : _summary.DbPath;
+    }
+
+    private string GetAdminEmailLabel()
+    {
+        return string.IsNullOrWhiteSpace(_summary?.AdminEmail)
+            ? "Admin email will be created from the previous step"
+            : _summary.AdminEmail;
+    }
+
+    private string GetAuthModeLabel()
+    {
+        return _summary?.AuthMode?.ToLowerInvariant() switch
+        {
+            "local" => "Local login",
+            "oidc" => "OpenID Connect",
+            "apikey" => "API key only",
+            _ => _summary?.AuthMode ?? "Authentication not selected"
+        };
+    }
+
+    private string GetAuthModeDescription()
+    {
+        return _summary?.AuthMode?.ToLowerInvariant() switch
+        {
+            "local" => "Admins will sign in directly through Beep Streaming using the configured local credentials and JWT tokens.",
+            "oidc" => "Admins will authenticate through your external OpenID Connect provider before entering the workspace.",
+            "apikey" => "Administrative access is configured for automation-oriented flows without interactive login as the primary path.",
+            _ => "Authentication settings will be applied from the previous step."
+        };
+    }
     private sealed record SetupSummaryResponse(bool IsComplete, string DbProvider, string? DbPath, string AuthMode, string AdminEmail);
 }

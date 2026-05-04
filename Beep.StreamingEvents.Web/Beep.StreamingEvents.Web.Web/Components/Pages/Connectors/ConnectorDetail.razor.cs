@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Constants;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Connectors;
@@ -9,6 +10,8 @@ public partial class ConnectorDetail
 {
     [Parameter] public string Name { get; set; } = string.Empty;
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
     private ConnectorDetailDto? _connector;
@@ -46,27 +49,41 @@ public partial class ConnectorDetail
 
     private async Task Pause()
     {
-        await RunConnectorActionAsync(() => AdminClient.PauseConnectorAsync(Name), reloadAfter: true, failureMessage: $"Failed to pause connector '{Name}'");
+        await RunConnectorActionAsync(() => AdminClient.PauseConnectorAsync(Name), reloadAfter: true, failureMessage: $"Failed to pause connector '{Name}'", successMessage: $"Connector '{Name}' paused.", successSeverity: Severity.Info);
     }
 
     private async Task Resume()
     {
-        await RunConnectorActionAsync(() => AdminClient.ResumeConnectorAsync(Name), reloadAfter: true, failureMessage: $"Failed to resume connector '{Name}'");
+        await RunConnectorActionAsync(() => AdminClient.ResumeConnectorAsync(Name), reloadAfter: true, failureMessage: $"Failed to resume connector '{Name}'", successMessage: $"Connector '{Name}' resumed.");
     }
 
     private async Task Restart()
     {
-        await RunConnectorActionAsync(() => AdminClient.RestartConnectorAsync(Name), reloadAfter: true, failureMessage: $"Failed to restart connector '{Name}'");
+        await RunConnectorActionAsync(() => AdminClient.RestartConnectorAsync(Name), reloadAfter: true, failureMessage: $"Failed to restart connector '{Name}'", successMessage: $"Connector '{Name}' restarted.", successSeverity: Severity.Info);
     }
 
     private async Task Delete()
     {
-        var deleted = await RunConnectorActionAsync(() => AdminClient.DeleteConnectorAsync(Name), reloadAfter: false, failureMessage: $"Failed to delete connector '{Name}'");
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete Connector",
+            $"Delete connector '{Name}'? This cannot be undone.",
+            yesText: "Delete",
+            cancelText: "Cancel");
+
+        if (confirmed != true)
+            return;
+
+        var deleted = await RunConnectorActionAsync(() => AdminClient.DeleteConnectorAsync(Name), reloadAfter: false, failureMessage: $"Failed to delete connector '{Name}'", successMessage: $"Connector '{Name}' deleted.", successSeverity: Severity.Warning);
         if (deleted)
-            Nav.NavigateTo("/connectors");
+            Nav.NavigateTo(NavConstants.Connectors);
     }
 
-    private async Task<bool> RunConnectorActionAsync(Func<Task<TheTechIdea.Beep.StreamandEvents.Admin.OperationResult<bool>>> action, bool reloadAfter, string failureMessage)
+    private async Task<bool> RunConnectorActionAsync(
+        Func<Task<TheTechIdea.Beep.StreamandEvents.Admin.OperationResult<bool>>> action,
+        bool reloadAfter,
+        string failureMessage,
+        string successMessage,
+        Severity successSeverity = Severity.Success)
     {
         _isWorking = true;
         _error = null;
@@ -82,6 +99,8 @@ public partial class ConnectorDetail
 
             if (reloadAfter)
                 await LoadConnectorAsync();
+
+            Snackbar.Add(successMessage, successSeverity);
 
             return true;
         }

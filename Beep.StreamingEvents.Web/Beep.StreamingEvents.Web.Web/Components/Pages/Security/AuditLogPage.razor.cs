@@ -34,7 +34,7 @@ public sealed partial class AuditLogPage
         try
         {
             var logsTask = AdminClient.GetAuditLogsAsync(_filter, page, PageSize);
-            var countTask = AdminClient.GetAuditLogTotalCountAsync();
+            var countTask = AdminClient.GetAuditLogTotalCountAsync(_filter);
 
             await Task.WhenAll(logsTask, countTask);
 
@@ -60,6 +60,8 @@ public sealed partial class AuditLogPage
     }
 
     private async Task ApplyFilter() => await LoadPage(1);
+
+    private Task ReloadCurrentPageAsync() => LoadPage(_auditPage);
 
     private async Task ResetFilter()
     {

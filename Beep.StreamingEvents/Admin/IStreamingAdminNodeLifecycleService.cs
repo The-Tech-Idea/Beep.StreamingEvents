@@ -18,4 +18,9 @@ public interface IStreamingAdminNodeLifecycleService
     /// Gracefully restarts a live node while preserving its stable node identity.
     /// </summary>
     Task<OperationResult<NodeAdminResult>> RestartNodeAsync(string nodeId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Triggers a cluster-wide rebalance while targeting the selected node's partition placement.
+    /// </summary>
+    Task<OperationResult<NodeAdminResult>> ReassignNodePartitionsAsync(string nodeId, CancellationToken ct = default);
 }

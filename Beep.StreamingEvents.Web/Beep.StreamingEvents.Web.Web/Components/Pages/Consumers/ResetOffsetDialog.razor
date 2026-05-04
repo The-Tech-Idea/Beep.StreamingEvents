@@ -8,7 +8,8 @@
         <MudForm @ref="_form" @bind-IsValid="_isValid">
             <MudSelect T="string"
                        Label="Topic"
-                       @bind-Value="_model.Topic"
+                       Value="@_model.Topic"
+                       ValueChanged="@OnTopicChanged"
                        Required="true"
                        RequiredError="Topic is required."
                        Class="mb-3">
@@ -19,7 +20,7 @@
             </MudSelect>
 
             <MudText Typo="Typo.subtitle2" Class="mb-1">Reset Mode</MudText>
-            <MudRadioGroup T="string" @bind-Value="_model.Target" Class="mb-3">
+            <MudRadioGroup T="string" Value="@_model.Target" ValueChanged="@OnTargetChanged" Class="mb-3">
                 <MudRadio T="string" Value="@("Earliest")" Color="Color.Primary">Earliest</MudRadio>
                 <MudRadio T="string" Value="@("Latest")" Color="Color.Primary">Latest</MudRadio>
                 <MudRadio T="string" Value="@("SpecificOffset")" Color="Color.Primary">To Offset</MudRadio>
@@ -29,7 +30,8 @@
             {
                 <MudNumericField T="long?"
                                  Label="Target Offset"
-                                 @bind-Value="_model.Offset"
+                                 Value="@_model.Offset"
+                                 ValueChanged="@OnOffsetChanged"
                                  Required="true"
                                  RequiredError="Target offset is required."
                                  Min="0"
@@ -40,6 +42,62 @@
                 This will reset offsets for <strong>all partitions</strong> of the selected topic.
                 Ensure consumers are stopped before resetting.
             </MudAlert>
+
+            <MudDivider Class="my-3" />
+
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Preview</MudText>
+
+            @if (_preview.ValidationMessage is not null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">@_preview.ValidationMessage</MudAlert>
+            }
+            else
+            {
+                <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mb-3">
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Text="@($"Partitions {_preview.Rows.Count}")" />
+                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined" Text="@($"Replay {_preview.TotalReplayed:N0}")" />
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined" Text="@($"Skip {_preview.TotalSkipped:N0}")" />
+                </MudStack>
+
+                @if (_preview.HasClampWarning)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+                        Some requested offsets fall outside the currently available log range and will be clamped to the topic bounds shown below.
+                    </MudAlert>
+                }
+
+                <MudTable T="ConsumerOffsetResetPreviewRow"
+                          Items="@_preview.Rows"
+                          Dense="true"
+                          Hover="true">
+                    <HeaderContent>
+                        <MudTh>Partition</MudTh>
+                        <MudTh>Start</MudTh>
+                        <MudTh>Current</MudTh>
+                        <MudTh>End</MudTh>
+                        <MudTh>Target</MudTh>
+                        <MudTh>Replay</MudTh>
+                        <MudTh>Skip</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Partition">@context.Partition</MudTd>
+                        <MudTd DataLabel="Start">@context.StartOffset.ToString("N0")</MudTd>
+                        <MudTd DataLabel="Current">@context.CurrentOffset.ToString("N0")</MudTd>
+                        <MudTd DataLabel="End">@context.EndOffset.ToString("N0")</MudTd>
+                        <MudTd DataLabel="Target">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                                <MudText Typo="Typo.body2">@context.EffectiveTargetOffset.ToString("N0")</MudText>
+                                @if (context.WasClamped)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" Text="clamped" />
+                                }
+                            </MudStack>
+                        </MudTd>
+                        <MudTd DataLabel="Replay">@context.ReplayedCount.ToString("N0")</MudTd>
+                        <MudTd DataLabel="Skip">@context.SkippedCount.ToString("N0")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
         </MudForm>
 
         @if (_isResetting)
@@ -57,7 +115,7 @@
         <MudButton Variant="Variant.Filled"
                    Color="Color.Warning"
                    OnClick="@Submit"
-                   Disabled="@(!_isValid || _isResetting)">
+                   Disabled="@(!CanSubmit)">
             Reset
         </MudButton>
     </DialogActions>

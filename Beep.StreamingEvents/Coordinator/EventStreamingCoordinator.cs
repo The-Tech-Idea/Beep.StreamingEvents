@@ -16,7 +16,7 @@ namespace TheTechIdea.Beep.StreamandEvents
     ///   .Health.cs      — health checks and SLO evaluation
     ///   .Observability.cs — metrics, traces, alerting
     /// </summary>
-    public partial class EventStreamingCoordinator : IStreamEndpoint, IBrokerAdminClient, ISubscriptionAdminService, IStreamRuntimeReadModel, IStreamNodeCoordinator, IStreamTopicBootstrapRuntime, IDisposable
+    public partial class EventStreamingCoordinator : IStreamEndpoint, IBrokerAdminClient, ISubscriptionAdminService, IStreamRuntimeReadModel, IStreamNodeCoordinator, IStreamTopicBootstrapRuntime, IDisposable, IAsyncDisposable
     {
         private readonly IBrokerAdapter _broker;
         private readonly BeepStreamRuntimeServices _runtimeServices;
@@ -108,6 +108,15 @@ namespace TheTechIdea.Beep.StreamandEvents
         private StreamBrokerAdminOperations _adminOperations;
         private StreamCoordinatorExtensionsRuntime _extensionsRuntime;
 
+        // ── Quota enforcement (R3-P5-04 G-5 fix) ──────────────────────────────
+        private RateLimiting.QuotaEnforcementService _quotaEnforcement;
+
+        /// <summary>
+        /// Optionally attach a quota enforcement service to enforce per-tenant resource limits.
+        /// When set, publish and topic creation operations are checked against configured quotas.
+        /// </summary>
+        public void SetQuotaEnforcement(RateLimiting.QuotaEnforcementService service) => _quotaEnforcement = service;
+
         /// <summary>
         /// Builds the interceptor chains from the current <see cref="Pipeline"/> configuration.
         /// Called automatically by <see cref="StartAsync"/> if not already called.
@@ -127,7 +136,8 @@ namespace TheTechIdea.Beep.StreamandEvents
             _serializer,
             _idempotencyStore,
             _deadLetterWriter,
-            _runtimeSubscriptionCoordinator);
+            _runtimeSubscriptionCoordinator,
+            IncrementLocalCounter);
         private StreamBrokerAdminOperations AdminOperations => _adminOperations ??= new StreamBrokerAdminOperations(_adminClient);
         private StreamCoordinatorExtensionsRuntime ExtensionsRuntime => _extensionsRuntime ??=
             new StreamCoordinatorExtensionsRuntime(_broker, _serializer, _adminClient);

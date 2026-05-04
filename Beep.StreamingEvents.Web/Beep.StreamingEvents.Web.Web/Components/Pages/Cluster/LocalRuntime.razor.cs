@@ -24,6 +24,9 @@ public partial class LocalRuntime
     private string _role = "Broker";
     private string _storageProvider = "memory";
     private string _storageValue = string.Empty;
+    private string _loadedStorageProvider = "memory";
+    private string? _loadedStorageValue;
+    private bool _migrateActiveDataBeforeRestart;
     private bool _clusterEnabled;
     private string _clusterSeedsText = string.Empty;
     private int _replicationFactor = 1;
@@ -48,6 +51,9 @@ public partial class LocalRuntime
         ? "memory"
         : _storageProvider.Trim().ToLowerInvariant();
     private NodeRuntimeStarterProfileTemplate? SelectedStarterProfile => NodeRuntimeStarterProfiles.GetById(_selectedStarterProfileId);
+    private bool CanExportActiveDataBeforeRestart => !string.Equals(SelectedStorageProvider, "memory", StringComparison.OrdinalIgnoreCase)
+        && (!string.Equals(_loadedStorageProvider, SelectedStorageProvider, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(_loadedStorageValue, GetStorageValueForSave(), StringComparison.Ordinal));
 
     protected override Task OnInitializedAsync()
         => ReloadAsync();
@@ -78,8 +84,35 @@ public partial class LocalRuntime
 
         try
         {
+            IReadOnlyList<string> additionalWarnings = Array.Empty<string>();
+            if (_migrateActiveDataBeforeRestart && CanExportActiveDataBeforeRestart)
+            {
+                var previewResponse = await RuntimeClient.SaveProfileAsync(BuildSaveRequest(dryRun: true));
+                if (!previewResponse.IsSuccess)
+                {
+                    ApplyResponse(previewResponse, Severity.Error);
+                    return;
+                }
+
+                additionalWarnings = CombineWarnings(additionalWarnings, previewResponse.Warnings);
+
+                var migrationResponse = await RuntimeClient.SwitchStorageProviderAsync(new NodeRuntimeProfileStorageSwitchRequest(
+                    SelectedStorageProvider,
+                    GetStorageValueForSave(),
+                    Hot: true,
+                    ConfigPath: GetResolvedConfigPath()));
+
+                if (!migrationResponse.IsSuccess)
+                {
+                    ApplyResponse(migrationResponse, Severity.Error, additionalWarnings);
+                    return;
+                }
+
+                additionalWarnings = CombineWarnings(additionalWarnings, migrationResponse.Warnings);
+            }
+
             var response = await RuntimeClient.SaveProfileAsync(BuildSaveRequest());
-            ApplyResponse(response, Severity.Success);
+            ApplyResponse(response, Severity.Success, additionalWarnings);
 
             if (response.IsSuccess && response.Profile is not null)
                 ApplyProfile(response.Profile);
@@ -137,6 +170,7 @@ public partial class LocalRuntime
         _warnings = Array.Empty<string>();
         _validationIssues = Array.Empty<OperatorValidationIssue>();
         _requiresRestart = false;
+        _migrateActiveDataBeforeRestart = false;
     }
 
     private NodeRuntimeProfileApplyRequest BuildSaveRequest(bool dryRun = false)
@@ -155,12 +189,15 @@ public partial class LocalRuntime
             GetResolvedConfigPath(),
             dryRun);
 
-    private void ApplyResponse(NodeRuntimeProfileActionResponse response, Severity successSeverity)
+    private void ApplyResponse(
+        NodeRuntimeProfileActionResponse response,
+        Severity successSeverity,
+        IReadOnlyList<string>? additionalWarnings = null)
     {
         _statusSummary = response.Summary;
         _statusDetail = response.Detail;
         _statusSeverity = response.IsSuccess ? successSeverity : Severity.Error;
-        _warnings = response.Warnings ?? Array.Empty<string>();
+        _warnings = CombineWarnings(response.Warnings, additionalWarnings);
         _validationIssues = response.ValidationIssues ?? Array.Empty<OperatorValidationIssue>();
         _requiresRestart = response.Profile?.RequiresRestart ?? false;
     }
@@ -181,8 +218,9 @@ public partial class LocalRuntime
         _displayName = profile.DisplayName ?? string.Empty;
         _role = string.IsNullOrWhiteSpace(profile.Role) ? "Broker" : profile.Role.Trim();
         _storageProvider = string.IsNullOrWhiteSpace(profile.StorageProvider) ? "memory" : profile.StorageProvider.Trim().ToLowerInvariant();
-        _storageValue = profile.StorageConnectionOrDataDir
-            ?? (_storageProvider == "file" ? "./beep-data" : string.Empty);
+        _storageValue = NormalizeStorageValue(_storageProvider, profile.StorageConnectionOrDataDir) ?? string.Empty;
+        _loadedStorageProvider = _storageProvider;
+        _loadedStorageValue = NormalizeStorageValue(_storageProvider, profile.StorageConnectionOrDataDir);
         _clusterEnabled = profile.ClusterEnabled;
         _clusterSeedsText = profile.ClusterSeeds.Count == 0 ? string.Empty : string.Join(", ", profile.ClusterSeeds);
         _replicationFactor = Math.Max(1, profile.ReplicationFactor);
@@ -212,13 +250,7 @@ public partial class LocalRuntime
 
     private string? GetStorageValueForSave()
     {
-        if (UsesDataDirectory)
-            return string.IsNullOrWhiteSpace(_storageValue) ? "./beep-data" : _storageValue.Trim();
-
-        if (UsesConnectionString)
-            return string.IsNullOrWhiteSpace(_storageValue) ? null : _storageValue.Trim();
-
-        return null;
+        return NormalizeStorageValue(SelectedStorageProvider, _storageValue);
     }
 
     private static IReadOnlyList<string> ParseSeeds(string rawSeeds)
@@ -229,4 +261,26 @@ public partial class LocalRuntime
                 .Where(seed => !string.IsNullOrWhiteSpace(seed))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+
+    private static IReadOnlyList<string> CombineWarnings(params IReadOnlyList<string>?[] warningSets)
+        => warningSets
+            .Where(set => set is { Count: > 0 })
+            .SelectMany(set => set!)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+    private static string? NormalizeStorageValue(string provider, string? value)
+    {
+        var normalizedProvider = string.IsNullOrWhiteSpace(provider)
+            ? "memory"
+            : provider.Trim().ToLowerInvariant();
+
+        if (normalizedProvider == "file")
+            return string.IsNullOrWhiteSpace(value) ? "./beep-data" : value.Trim();
+
+        if (normalizedProvider is "sqlite" or "litedb" or "postgres" or "sqlserver" or "redis")
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+        return null;
+    }
 }

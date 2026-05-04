@@ -1,0 +1,150 @@
+@page "/beginner/reliability"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@inject IStreamingAdminClient AdminClient
+@inject NavigationManager Nav
+
+<MudText Typo="Typo.h4" Class="mb-2">Reliability Dashboard</MudText>
+<MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Monitor failed messages, workflows, and message delivery status.</MudText>
+
+@if (_loading)
+{
+    <MudGrid Spacing="4">
+        @for (int i = 0; i < 4; i++)
+        {
+            <MudItem xs="12" sm="6" md="3">
+                <MudSkeleton Width="100%" Height="80px" AnimationType="AnimationType.Wave" />
+            </MudItem>
+        }
+    </MudGrid>
+}
+else
+{
+    @* ── Overview Cards ────────────────────────────────────── *@
+    <MudGrid Spacing="4" Class="mb-6">
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@(_dlqCount > 0 ? Icons.Material.Filled.Error : Icons.Material.Filled.CheckCircle)"
+                             Size="Size.Large" Color="@(_dlqCount > 0 ? Color.Error : Color.Success)" />
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.h4">@_dlqCount</MudText>
+                        <MudText Typo="Typo.body2">Failed Messages</MudText>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Large" Color="Color.Info" />
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.h4">@_sagaCount</MudText>
+                        <MudText Typo="Typo.body2">Active Workflows</MudText>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@(_outboxPending > 0 ? Icons.Material.Filled.PendingActions : Icons.Material.Filled.CheckCircle)"
+                             Size="Size.Large" Color="@(_outboxPending > 0 ? Color.Warning : Color.Success)" />
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.h4">@_outboxPending</MudText>
+                        <MudText Typo="Typo.body2">Outbox Pending</MudText>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@Icons.Material.Filled.Schema" Size="Size.Large" Color="Color.Secondary" />
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.h4">@_schemaCount</MudText>
+                        <MudText Typo="Typo.body2">Active Schemas</MudText>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@* ── Quick Actions ───────────────────────────────────────── *@
+<MudText Typo="Typo.h5" Class="mb-4">Quick Actions</MudText>
+<MudGrid Spacing="3" Class="mb-6">
+    <MudItem xs="12" sm="6" md="4">
+        <TaskCard Icon="@Icons.Material.Filled.Replay"
+                  Title="Retry failed messages"
+                  Description="Resend messages that failed processing"
+                  ActionText="Open DLQ"
+                  Difficulty="CardDifficulty.Intermediate"
+                  OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerDlq)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <TaskCard Icon="@Icons.Material.Filled.AccountTree"
+                  Title="View active workflows"
+                  Description="Check running saga processes"
+                  ActionText="View Sagas"
+                  Difficulty="CardDifficulty.Advanced"
+                  OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSagas)" />
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <TaskCard Icon="@Icons.Material.Filled.Outbox"
+                  Title="Check outbox"
+                  Description="Monitor message delivery status"
+                  ActionText="View Outbox"
+                  Difficulty="CardDifficulty.Advanced"
+                  OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerOutbox)" />
+    </MudItem>
+</MudGrid>
+
+@* ── Alerts Section ──────────────────────────────────────── *@
+@if (_dlqCount > 0)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.Warning" />
+            <MudText Typo="Typo.body1">You have @_dlqCount failed message(s) in the Dead Letter Queue that need attention. <MudLink OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerDlq)">Review them now</MudLink>.</MudText>
+        </MudStack>
+    </MudAlert>
+}
+@if (_outboxPending > 10)
+{
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.Info" />
+            <MudText Typo="Typo.body1">@_outboxPending messages are waiting to be sent from the outbox. This is normal under high load.</MudText>
+        </MudStack>
+    </MudAlert>
+}
+
+@code {
+    private int _dlqCount;
+    private int _sagaCount;
+    private int _outboxPending;
+    private int _schemaCount;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var dlqTask = AdminClient.GetDlqEntriesAsync(page: 1, pageSize: 1);
+            var sagaTask = AdminClient.GetSagaInstancesAsync(page: 1, pageSize: 1);
+            var schemaTask = AdminClient.GetSchemasAsync(page: 1, pageSize: 1);
+            await Task.WhenAll(dlqTask, sagaTask, schemaTask);
+            var dlqResult = await dlqTask;
+            var sagaResult = await sagaTask;
+            var schemaResult = await schemaTask;
+            if (dlqResult.IsSuccess) _dlqCount = (int)dlqResult.Value.TotalCount;
+            if (sagaResult.IsSuccess) _sagaCount = (int)sagaResult.Value.TotalCount;
+            if (schemaResult.IsSuccess) _schemaCount = (int)schemaResult.Value.TotalCount;
+        }
+        catch { }
+        finally { _loading = false; }
+    }
+}

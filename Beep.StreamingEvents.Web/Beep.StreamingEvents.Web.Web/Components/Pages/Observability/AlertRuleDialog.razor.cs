@@ -20,7 +20,7 @@ public sealed partial class AlertRuleDialog
 
     private async Task Submit()
     {
-        await _form.Validate();
+        await _form.ValidateAsync();
         if (!_isValid) return;
 
         _isSaving = true;

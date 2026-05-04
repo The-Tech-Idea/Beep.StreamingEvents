@@ -28,4 +28,12 @@ public sealed partial class StreamingAdminService
 
         return _nodeLifecycleService.RestartNodeAsync(nodeId, ct);
     }
+
+    public Task<OperationResult<NodeAdminResult>> AdminReassignNodePartitionsAsync(string nodeId, CancellationToken ct = default)
+    {
+        if (_nodeLifecycleService is null)
+            return Task.FromResult(OperationResult<NodeAdminResult>.Fail("Live cluster node lifecycle is not configured.", 501));
+
+        return _nodeLifecycleService.ReassignNodePartitionsAsync(nodeId, ct);
+    }
 }

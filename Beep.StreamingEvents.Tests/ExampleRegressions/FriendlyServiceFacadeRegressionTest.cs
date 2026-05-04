@@ -216,6 +216,56 @@ public sealed class FriendlyServiceFacadeRegressionTest
     }
 
     [Fact]
+    public async Task SwitchStorageProviderAsync_HotFromMemoryToFile_ExportsLiveDataBeforeRestart()
+    {
+        await using var activeStorage = new InMemoryStorageProvider();
+        await activeStorage.InitializeAsync();
+        await activeStorage.CreateTopicAsync("orders", 1, TopicStorageConfig.Default);
+        await activeStorage.AppendAsync("orders", 0, new StoredMessage
+        {
+            Key = "1",
+            Value = Encoding.UTF8.GetBytes("payload"),
+            Timestamp = DateTime.UtcNow,
+        });
+        await activeStorage.CommitOffsetAsync("group-a", "orders", 0, 0);
+
+        var facade = new NodeRuntimeProfileFacade(CreateStorageFacade(), activeStorage);
+        var configPath = Path.Combine(Path.GetTempPath(), $"beep-node-{Guid.NewGuid():N}.json");
+        var dataDir = Path.Combine(Path.GetTempPath(), $"beep-store-{Guid.NewGuid():N}");
+
+        try
+        {
+            var result = await facade.SwitchStorageProviderAsync(
+                new SwitchNodeStorageProviderRequest("file", dataDir, true, configPath));
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal("file", result.Value!.StorageProvider);
+            Assert.Equal(dataDir, result.Value.StorageConnectionOrDataDir);
+            Assert.Contains(result.Warnings, warning => warning.Contains("Live data migration completed", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(result.Warnings, warning => warning.Contains("Restart the node", StringComparison.OrdinalIgnoreCase));
+
+            await using var fileStorage = new FileBasedStorageProvider(dataDir);
+            await fileStorage.InitializeAsync();
+
+            var messages = await fileStorage.ReadAsync("orders", 0, 0, 10);
+            Assert.Single(messages);
+            Assert.Equal("1", messages[0].Key);
+            Assert.Equal("payload", Encoding.UTF8.GetString(messages[0].Value));
+
+            var committed = await fileStorage.GetCommittedOffsetAsync("group-a", "orders", 0);
+            Assert.Equal(0, committed);
+        }
+        finally
+        {
+            if (File.Exists(configPath))
+                File.Delete(configPath);
+
+            if (Directory.Exists(dataDir))
+                Directory.Delete(dataDir, true);
+        }
+    }
+
+    [Fact]
     public async Task SetValueAsync_ClearingStorageProvider_RemovesProviderConfiguration()
     {
         await using var activeStorage = new InMemoryStorageProvider();

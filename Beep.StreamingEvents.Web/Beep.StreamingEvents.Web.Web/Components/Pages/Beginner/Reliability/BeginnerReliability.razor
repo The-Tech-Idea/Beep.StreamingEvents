@@ -1,0 +1,81 @@
+@page "/beginner/reliability/overview"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@inject IStreamingAdminClient AdminClient
+@inject NavigationManager Nav
+
+<MudText Typo="Typo.h4" Class="mb-2">Reliability</MudText>
+<MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Monitor failed messages and processing workflows.</MudText>
+
+@if (_loading)
+{
+    <MudSkeleton Width="100%" Height="120px" AnimationType="AnimationType.Wave" />
+}
+else if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadData">Retry</MudLink></MudAlert>
+}
+else
+{
+    <MudGrid Spacing="4">
+        <MudItem xs="12" sm="6">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@(_dlqCount > 0 ? Icons.Material.Filled.Error : Icons.Material.Filled.CheckCircle)"
+                             Size="Size.Large" Color="@(_dlqCount > 0 ? Color.Error : Color.Success)" />
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.h4">@_dlqCount</MudText>
+                        <MudText Typo="Typo.body1">Failed Messages</MudText>
+                    </MudStack>
+                </MudStack>
+                @if (_dlqCount > 0)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Warning" Class="mt-2">Some messages failed processing and need attention.</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning" Class="mt-2" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerDlq)">
+                        Review Failed Messages
+                    </MudButton>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Success" Class="mt-2">All messages processed successfully!</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6">
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center">
+                    <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Large" Color="Color.Info" />
+                    <MudStack Spacing="0">
+                        <MudText Typo="Typo.h4">0</MudText>
+                        <MudText Typo="Typo.body1">Active Sagas</MudText>
+                    </MudStack>
+                </MudStack>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">No active saga workflows.</MudText>
+                <MudButton Variant="Variant.Text" Color="Color.Info" Class="mt-2" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSagas)">View Workflows</MudButton>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private int _dlqCount;
+    private bool _loading;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await LoadData();
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await AdminClient.GetDlqEntriesAsync(page: 1, pageSize: 1);
+            if (result.IsSuccess) _dlqCount = (int)result.Value.TotalCount;
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+}

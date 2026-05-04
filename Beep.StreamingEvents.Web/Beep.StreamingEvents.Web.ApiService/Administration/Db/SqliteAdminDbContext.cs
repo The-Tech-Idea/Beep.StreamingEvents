@@ -794,6 +794,11 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
             clauses.Add("action LIKE @action");
             parms.Add(("@action", $"%{f.Action}%"));
         }
+        if (!string.IsNullOrWhiteSpace(f.Resource))
+        {
+            clauses.Add("resource LIKE @resource");
+            parms.Add(("@resource", $"%{f.Resource}%"));
+        }
         if (!string.IsNullOrWhiteSpace(f.Result))
         {
             clauses.Add("result = @result");

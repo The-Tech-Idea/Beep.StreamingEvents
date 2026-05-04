@@ -1,82 +1,177 @@
-@page "/security/api-keys"
+@page "/admin/security/api-keys"
 @layout AdminLayout
 
+@using Beep.StreamingEvents.Web.Web.Constants
 @using TheTechIdea.Beep.StreamandEvents.Admin.Security
 @using MudBlazor
 
 <PageTitle>API Keys</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">API Keys</MudText>
-    <MudSpacer />
-    <MudButton Variant="Variant.Filled"
-               Color="MudBlazor.Color.Primary"
-               StartIcon="@Icons.Material.Filled.VpnKey"
-               OnClick="OpenGenerate">
-        Generate Key
-    </MudButton>
-</MudStack>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">API Keys</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">API Keys</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Manage service keys, revoke stale access, and inspect tenant scope coverage. Use this page when the access question is key-based instead of user- or provider-based.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.VpnKey"
+                               OnClick="OpenGenerate">
+                        Generate key
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Security"
+                               StartIcon="@Icons.Material.Filled.Shield">
+                        Security overview
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityUsers"
+                               StartIcon="@Icons.Material.Filled.People">
+                        Users &amp; roles
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityAudit"
+                               StartIcon="@Icons.Material.Filled.Assignment">
+                        Audit log
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityAuth"
+                               StartIcon="@Icons.Material.Filled.LockOpen">
+                        Auth config
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Keys</MudText>
+                        <MudText Typo="Typo.h6">@_apiKeys.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered</MudText>
+                        <MudText Typo="Typo.h6">@FilteredApiKeys.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Active</MudText>
+                        <MudText Typo="Typo.h6">@_apiKeys.Count(key => string.Equals(key.Status, "Active", StringComparison.OrdinalIgnoreCase))</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Revoked</MudText>
+                        <MudText Typo="Typo.h6">@_apiKeys.Count(key => string.Equals(key.Status, "Revoked", StringComparison.OrdinalIgnoreCase))</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadApiKeysAsync" />
 
 @if (_isLoading && !_apiKeys.Any())
 {
-    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+    <TableLoadingSkeleton Rows="5" Columns="7" />
 }
-
-@if (_error is not null)
+else
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
-}
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="8">
+                <MudTextField @bind-Value="_searchText"
+                              Placeholder="Search keys by id, description, scope, or tenant..."
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              DebounceInterval="250"
+                              Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudSelect T="string" Label="Status" @bind-Value="_statusFilter">
+                    <MudSelectItem T="string" Value="@string.Empty">All statuses</MudSelectItem>
+                    @foreach (var status in AvailableStatuses)
+                    {
+                        <MudSelectItem T="string" Value="@status">@status</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                Showing @FilteredApiKeys.Count of @_apiKeys.Count API key(s).
+            </MudText>
+            <TableExportActions OnExportCsv="ExportApiKeysCsvAsync"
+                                OnExportJson="ExportApiKeysJsonAsync"
+                                Disabled="@(_isLoading || _isExporting || FilteredApiKeys.Count == 0)" />
+        </MudStack>
+    </MudPaper>
 
-<MudTable T="ApiKeyDto"
-          Items="@_apiKeys"
-          Dense="true"
-          Hover="true"
-          Elevation="2"
-          Loading="_isLoading">
-    <HeaderContent>
-        <MudTh>Key ID</MudTh>
-        <MudTh>Description</MudTh>
-        <MudTh>Scopes</MudTh>
-        <MudTh>Tenant Scope</MudTh>
-        <MudTh>Expires</MudTh>
-        <MudTh>Status</MudTh>
-        <MudTh>Actions</MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd DataLabel="Key ID">
-            <MudText Typo="Typo.caption" Style="font-family:monospace">@context.KeyId[..Math.Min(8, context.KeyId.Length)]…</MudText>
-        </MudTd>
-        <MudTd DataLabel="Description">@context.Description</MudTd>
-        <MudTd DataLabel="Scopes">
-            @foreach (var scope in context.Scopes)
-            {
-                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="mr-1">@scope</MudChip>
-            }
-        </MudTd>
-        <MudTd DataLabel="Tenant Scope">
-            @(string.IsNullOrWhiteSpace(context.TenantScope) ? "All" : context.TenantScope)
-        </MudTd>
-        <MudTd DataLabel="Expires">
-            @(context.ExpiresAt.HasValue ? context.ExpiresAt.Value.ToString("d") : "Never")
-        </MudTd>
-        <MudTd DataLabel="Status">
-            <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
-        </MudTd>
-        <MudTd DataLabel="Actions">
-            @if (context.Status == "Active")
-            {
-                <MudIconButton Icon="@Icons.Material.Filled.Block"
-                               Color="MudBlazor.Color.Error"
-                               Size="Size.Small"
-                               OnClick="@(() => Revoke(context.KeyId))"
-                               Title="Revoke Key" />
-            }
-        </MudTd>
-    </RowTemplate>
-    <NoRecordsContent>
-        <MudText>No API keys found.</MudText>
-    </NoRecordsContent>
-</MudTable>
+    <MudTable T="ApiKeyDto"
+              Items="@FilteredApiKeys"
+              Dense="true"
+              Hover="true"
+              Elevation="2"
+              Loading="_isLoading">
+        <HeaderContent>
+            <MudTh>Key ID</MudTh>
+            <MudTh>Description</MudTh>
+            <MudTh>Scopes</MudTh>
+            <MudTh>Tenant Scope</MudTh>
+            <MudTh>Expires</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Key ID">
+                <MudText Typo="Typo.caption" Style="font-family:monospace">@context.KeyId[..Math.Min(8, context.KeyId.Length)]…</MudText>
+            </MudTd>
+            <MudTd DataLabel="Description">@context.Description</MudTd>
+            <MudTd DataLabel="Scopes">
+                @foreach (var scope in context.Scopes)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="mr-1">@scope</MudChip>
+                }
+            </MudTd>
+            <MudTd DataLabel="Tenant Scope">
+                @(string.IsNullOrWhiteSpace(context.TenantScope) ? "All" : context.TenantScope)
+            </MudTd>
+            <MudTd DataLabel="Expires">
+                @(context.ExpiresAt.HasValue ? context.ExpiresAt.Value.ToString("d") : "Never")
+            </MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Actions">
+                @if (context.Status == "Active")
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.Block"
+                                   Color="MudBlazor.Color.Error"
+                                   Size="Size.Small"
+                                   OnClick="@(() => Revoke(context.KeyId))"
+                                   Title="Revoke Key" />
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Color="Color.Secondary" Class="pa-4">@EmptyStateMessage</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
 
 @if (_showGenerate)
 {

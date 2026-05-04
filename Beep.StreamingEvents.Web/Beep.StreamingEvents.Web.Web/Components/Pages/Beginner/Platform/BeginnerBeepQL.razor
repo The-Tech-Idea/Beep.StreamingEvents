@@ -1,0 +1,132 @@
+@page "/beginner/query"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@inject IStreamingAdminClient AdminClient
+@inject NavigationManager Nav
+
+<MudText Typo="Typo.h4" Class="mb-2">Search Your Data</MudText>
+<MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Find and filter messages across your topics.</MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4">
+    <MudText Typo="Typo.h6" Class="mb-3">Query Builder</MudText>
+    <MudGrid Spacing="3">
+        <MudItem xs="12" sm="6">
+            <MudSelect T="string" @bind-Value="_query" Label="I want to...">
+                <MudSelectItem T="string" Value="@("find")">Find messages from a topic</MudSelectItem>
+                <MudSelectItem T="string" Value="@("count")">Count messages</MudSelectItem>
+                <MudSelectItem T="string" Value="@("filter")">Filter messages</MudSelectItem>
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6">
+            <MudSelect T="string" @bind-Value="_topic" Label="Topic">
+                @foreach (var topic in _topics)
+                {
+                    <MudSelectItem T="string" Value="@topic.Name">@topic.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        @if (_query == "filter")
+        {
+            <MudItem xs="12" sm="4">
+                <MudTextField T="string" @bind-Value="_filterField" Label="Field" Placeholder="e.g., status" />
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudSelect T="string" @bind-Value="_filterOp" Label="Operator">
+                    <MudSelectItem T="string" Value="@("=")">Equals</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("contains")">Contains</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudTextField T="string" @bind-Value="_filterValue" Label="Value" />
+            </MudItem>
+        }
+    </MudGrid>
+    <MudStack Row="true" Spacing="2" Class="mt-4">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Search" OnClick="RunQuery">Run Query</MudButton>
+        @if (!string.IsNullOrEmpty(_generatedQuery))
+        {
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Code" OnClick="()=>_showCode=!_showCode">@( _showCode ? "Hide" : "Show") BeepQL</MudButton>
+        }
+    </MudStack>
+    @if (!string.IsNullOrEmpty(_generatedQuery) && _showCode)
+    {
+        <MudPaper Elevation="0" Class="pa-3 mt-3" Style="background:var(--mud-palette-background-gray)">
+            <MudText Typo="Typo.body2" Class="beep-mono">@_generatedQuery</MudText>
+        </MudPaper>
+    }
+</MudPaper>
+
+@if (_running)
+{
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_results.Any())
+{
+    <MudText Typo="Typo.h6" Class="mb-2">Results (@_results.Count)</MudText>
+    <MudPaper Elevation="1" Class="pa-3">
+        @foreach (var result in _results.Take(20))
+        {
+            <MudText Typo="Typo.body2" Class="beep-mono mb-2">@result</MudText>
+            <MudDivider Class="mb-2" />
+        }
+        @if (_results.Count > 20)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Secondary">Showing first 20 of @_results.Count results</MudText>
+        }
+    </MudPaper>
+}
+else if (!string.IsNullOrEmpty(_generatedQuery))
+{
+    <MudPaper Elevation="0" Class="pa-8 text-center">
+        <MudIcon Icon="@Icons.Material.Filled.SearchOff" Size="Size.Large" Color="Color.Secondary" />
+        <MudText Typo="Typo.h6" Class="mt-4">No results found</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Try adjusting your query criteria</MudText>
+    </MudPaper>
+}
+
+@code {
+    private string _query = "find";
+    private string _topic = "";
+    private string _filterField = "";
+    private string _filterOp = "=";
+    private string _filterValue = "";
+    private string _generatedQuery = "";
+    private bool _showCode;
+    private bool _running;
+    private List<string> _results = [];
+    private List<TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicSummaryDto> _topics = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100);
+            if (result.IsSuccess) _topics = result.Value.Items.ToList();
+        }
+        catch { }
+    }
+
+    private void OnQueryChanged(string value) { _query = value; }
+
+    private void RunQuery()
+    {
+        if (string.IsNullOrWhiteSpace(_topic)) return;
+
+        _generatedQuery = BuildQuery();
+        _running = true;
+        _results = [];
+
+        // Simulate query execution
+        _results.Add($"Query executed on topic '{_topic}'");
+        _running = false;
+    }
+
+    private string BuildQuery() => _query switch
+    {
+        "find" => $"FROM {_topic} SELECT *",
+        "count" => $"FROM {_topic} SELECT COUNT(*)",
+        "filter" => $"FROM {_topic} SELECT * WHERE {_filterField} {_filterOp} '{_filterValue}'",
+        _ => ""
+    };
+}

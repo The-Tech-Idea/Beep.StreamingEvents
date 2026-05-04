@@ -9,22 +9,24 @@ ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
 # Copy solution-level props first (sets version numbers)
-COPY ["Directory.Build.props", "."]
+COPY ["Beep.StreamingEvents/Directory.Build.props", "Beep.StreamingEvents/"]
 
 # Restore only the projects we need
-COPY ["Beep.StreamingEvents.Demo.Node/Beep.StreamingEvents.Demo.Node.csproj",  "Beep.StreamingEvents.Demo.Node/"]
-COPY ["Beep.StreamingEvents/Beep.StreamingEvents.csproj",                       "Beep.StreamingEvents/"]
+COPY ["Beep.StreamingEvents/Beep.StreamingEvents.Web/Beep.StreamingEvents.Demo.Node/Beep.StreamingEvents.Demo.Node.csproj", "Beep.StreamingEvents/Beep.StreamingEvents.Web/Beep.StreamingEvents.Demo.Node/"]
+COPY ["Beep.StreamingEvents/Beep.StreamingEvents/Beep.StreamingEvents.csproj", "Beep.StreamingEvents/Beep.StreamingEvents/"]
+COPY ["Beep.StreamingEvents/Beep.StreamingEvents.Sqlite/Beep.StreamingEvents.Sqlite.csproj", "Beep.StreamingEvents/Beep.StreamingEvents.Sqlite/"]
 
 # Copy BeepDM dependency (models/engine referenced by Beep.StreamingEvents)
-COPY ["../BeepDM/DataManagementModelsStandard/DataManagementModelsStandard.csproj", "../BeepDM/DataManagementModelsStandard/"]
-COPY ["../BeepDM/DataManagementEngineStandard/DataManagementEngineStandard.csproj", "../BeepDM/DataManagementEngineStandard/"]
+COPY ["BeepDM/DataManagementModelsStandard/DataManagementModels.csproj", "BeepDM/DataManagementModelsStandard/"]
+COPY ["BeepDM/DataManagementEngineStandard/DataManagementEngine.csproj", "BeepDM/DataManagementEngineStandard/"]
 
-RUN dotnet restore "Beep.StreamingEvents.Demo.Node/Beep.StreamingEvents.Demo.Node.csproj"
+RUN dotnet restore "Beep.StreamingEvents/Beep.StreamingEvents.Web/Beep.StreamingEvents.Demo.Node/Beep.StreamingEvents.Demo.Node.csproj"
 
 # Copy remaining source
-COPY . .
+COPY Beep.StreamingEvents/ ./Beep.StreamingEvents/
+COPY BeepDM/ ./BeepDM/
 
-WORKDIR "/src/Beep.StreamingEvents.Demo.Node"
+WORKDIR "/src/Beep.StreamingEvents/Beep.StreamingEvents.Web/Beep.StreamingEvents.Demo.Node"
 RUN dotnet build "Beep.StreamingEvents.Demo.Node.csproj" -c $BUILD_CONFIGURATION -o /app/build
 
 # ── publish ───────────────────────────────────────────────────────────────────

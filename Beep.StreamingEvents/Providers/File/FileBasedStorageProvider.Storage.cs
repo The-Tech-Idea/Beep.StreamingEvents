@@ -63,16 +63,33 @@ namespace TheTechIdea.Beep.StreamandEvents
             var result = new List<ConsumerGroupOffsetInfo>();
             foreach (var kvp in _topics)
             {
-                var offsets = kvp.Value.GetAllOffsetsForGroup(consumerGroup);
-                foreach (var (part, off) in offsets)
+                if (string.IsNullOrWhiteSpace(consumerGroup))
                 {
-                    result.Add(new ConsumerGroupOffsetInfo
+                    var offsets = kvp.Value.GetAllOffsets();
+                    foreach (var (group, part, off) in offsets)
                     {
-                        ConsumerGroup = consumerGroup,
-                        Topic = kvp.Key,
-                        Partition = part,
-                        CommittedOffset = off
-                    });
+                        result.Add(new ConsumerGroupOffsetInfo
+                        {
+                            ConsumerGroup = group,
+                            Topic = kvp.Key,
+                            Partition = part,
+                            CommittedOffset = off
+                        });
+                    }
+                }
+                else
+                {
+                    var offsets = kvp.Value.GetAllOffsetsForGroup(consumerGroup);
+                    foreach (var (part, off) in offsets)
+                    {
+                        result.Add(new ConsumerGroupOffsetInfo
+                        {
+                            ConsumerGroup = consumerGroup,
+                            Topic = kvp.Key,
+                            Partition = part,
+                            CommittedOffset = off
+                        });
+                    }
                 }
             }
 

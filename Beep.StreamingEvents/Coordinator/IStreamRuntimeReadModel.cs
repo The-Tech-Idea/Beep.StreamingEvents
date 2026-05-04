@@ -12,7 +12,7 @@ namespace TheTechIdea.Beep.StreamandEvents;
 /// <para>
 /// <b>Valid counter names</b> for <see cref="ReadCounter"/>:
 /// <c>published</c>, <c>consumed</c>, <c>failed</c>, <c>retried</c>,
-/// <c>dead-lettered</c>, <c>lag</c>.
+/// <c>dead-lettered</c>, <c>lag</c>, <c>ingress-bytes</c>, <c>egress-bytes</c>.
 /// </para>
 /// </summary>
 public interface IStreamRuntimeReadModel
@@ -27,7 +27,8 @@ public interface IStreamRuntimeReadModel
     /// <param name="topic">The topic name to query.</param>
     /// <param name="counterName">
     /// One of: <c>published</c>, <c>consumed</c>, <c>failed</c>,
-    /// <c>retried</c>, <c>dead-lettered</c>, <c>lag</c>.
+    /// <c>retried</c>, <c>dead-lettered</c>, <c>lag</c>,
+    /// <c>ingress-bytes</c>, <c>egress-bytes</c>.
     /// </param>
     long ReadCounter(string topic, string counterName);
 }

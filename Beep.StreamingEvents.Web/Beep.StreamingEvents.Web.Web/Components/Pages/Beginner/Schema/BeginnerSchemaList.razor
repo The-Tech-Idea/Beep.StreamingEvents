@@ -1,0 +1,228 @@
+@page "/beginner/schemas"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@inject IStreamingAdminClient AdminClient
+@inject IUIModeService ModeService
+@inject NavigationManager Nav
+
+<div class="beep-beginner-home">
+    <MudPaper Elevation="0" Class="beep-beginner-hero mb-6">
+        <MudGrid Spacing="4">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Schemas</MudChip>
+                    <MudText Typo="Typo.h3">Schemas are optional when you start</MudText>
+                    <MudText Typo="Typo.body1" Color="Color.Secondary">
+                        Use schemas when you want strict message validation and versioning. If you are still proving the basic flow,
+                        it is fine to skip this for now and come back later.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Class="mt-2 beep-beginner-hero-actions">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenRecommendedActionAsync">
+                            @RecommendedActionText
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Schemas)">
+                            Open advanced registry
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudPaper Elevation="0" Class="beep-beginner-focus-card">
+                    @if (_loading)
+                    {
+                        <MudStack Spacing="2" AlignItems="AlignItems.Center" Justify="Justify.Center" Class="beep-beginner-focus-loading">
+                            <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Loading schemas...</MudText>
+                        </MudStack>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption" Class="beep-kicker">Recommended next step</MudText>
+                        <MudChip T="string" Color="@RecommendedColor" Variant="Variant.Outlined" Size="Size.Small" Class="mt-3">
+                            @RecommendedLabel
+                        </MudChip>
+                        <MudText Typo="Typo.h5" Class="mt-3 mb-1">@RecommendedTitle</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@RecommendedDescription</MudText>
+                        <MudButton Variant="Variant.Filled" Color="@RecommendedColor" Class="mt-4" OnClick="OpenRecommendedActionAsync">
+                            @RecommendedActionText
+                        </MudButton>
+                    }
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadSchemas">Retry</MudLink></MudAlert>
+    }
+
+    @if (_loading)
+    {
+        <MudGrid Spacing="4" Class="mb-6">
+            @for (int i = 0; i < 3; i++)
+            {
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSkeleton Width="100%" Height="96px" AnimationType="AnimationType.Wave" />
+                </MudItem>
+            }
+        </MudGrid>
+    }
+    else
+    {
+        <MudGrid Spacing="4" Class="mb-6">
+            <MudItem xs="12" sm="6" md="4">
+                <SimpleMetricCard Label="Schemas registered" Value="@_schemas.Count.ToString()" StatusColor="Color.Primary" HelpText="Schemas define and validate message formats" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="4">
+                <SimpleMetricCard Label="Latest version" Value="@(_latestVersion > 0 ? $"v{_latestVersion}" : "Not started")" StatusColor="Color.Info" HelpText="The highest schema version currently registered" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="4">
+                <SimpleMetricCard Label="Schema status" Value="@SchemaStatus" StatusColor="@RecommendedColor" HelpText="Schemas are optional early, but useful when you need stricter contracts" />
+            </MudItem>
+        </MudGrid>
+    }
+
+    <MudGrid Spacing="4">
+        <MudItem xs="12" lg="8">
+            <MudText Typo="Typo.h5" Class="mb-1">Current schemas</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                Review what is already registered here. Use the advanced registry when you need to create or inspect full schema definitions.
+            </MudText>
+
+            @if (!_loading && _schemas.Count == 0 && _error is null)
+            {
+                <MudPaper Elevation="0" Class="beep-beginner-empty-state text-center">
+                    <MudIcon Icon="@Icons.Material.Filled.Schema" Size="Size.Large" Color="Color.Secondary" />
+                    <MudText Typo="Typo.h5" Class="mt-4">No schemas registered yet</MudText>
+                    <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
+                        That is okay while you are learning the basics. You can keep going without schemas and add them later when you need stronger contracts.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Justify="Justify.Center" Class="beep-beginner-collection-actions">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
+                            Continue with beginner home
+                        </MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Schemas)">
+                            Open advanced registry
+                        </MudButton>
+                    </MudStack>
+                </MudPaper>
+            }
+            else if (_loading)
+            {
+                @for (int i = 0; i < 3; i++)
+                {
+                    <MudSkeleton Width="100%" Height="112px" Class="mb-3" AnimationType="AnimationType.Wave" />
+                }
+            }
+            else
+            {
+                <MudGrid Spacing="3">
+                    @foreach (var schema in _schemas)
+                    {
+                        <MudItem xs="12" md="6">
+                            <MudPaper Elevation="0" Class="pa-4 beep-beginner-collection-card">
+                                <MudStack Spacing="2">
+                                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                                        <MudText Typo="Typo.h6">@schema.Subject</MudText>
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">v@schema.Version</MudChip>
+                                    </MudStack>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                        @schema.Format schema. Use advanced details when you need the full definition or compatibility checks.
+                                    </MudText>
+                                    <MudStack Row="true" Spacing="2" Class="beep-beginner-collection-actions">
+                                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="()=>OpenAdvancedAsync(NavConstants.SchemaDetail(schema.Subject))">
+                                            Open advanced details
+                                        </MudButton>
+                                    </MudStack>
+                                </MudStack>
+                            </MudPaper>
+                        </MudItem>
+                    }
+                </MudGrid>
+            }
+        </MudItem>
+
+        <MudItem xs="12" lg="4">
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudText Typo="Typo.h5" Class="mb-1">When to use schemas</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Schemas become more useful when multiple apps share messages and you need to keep format changes safe.
+                </MudText>
+                <MudStack Spacing="1" Class="beep-beginner-tip-list mt-4">
+                    <MudText Typo="Typo.body2">Use them when contracts must stay consistent across teams.</MudText>
+                    <MudText Typo="Typo.body2">Use them when you need version tracking and compatibility checks.</MudText>
+                    <MudText Typo="Typo.body2">Skip them for now if you are still proving the basic flow.</MudText>
+                </MudStack>
+                <MudStack Spacing="2" Class="mt-4">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
+                        Back to beginner home
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Schemas)">
+                        Open advanced registry
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</div>
+
+@code {
+    private List<SchemaDto> _schemas = [];
+    private bool _loading;
+    private string? _error;
+    private int _latestVersion;
+
+    protected override async Task OnInitializedAsync() => await LoadSchemas();
+
+    private async Task LoadSchemas()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await AdminClient.GetSchemasAsync(page: 1, pageSize: 100);
+            _schemas = result.IsSuccess ? result.Value.Items.ToList() : [];
+            _latestVersion = 0;
+            foreach (var schema in _schemas)
+            {
+                if (schema.Version > _latestVersion)
+                {
+                    _latestVersion = schema.Version;
+                }
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private string RecommendedLabel => _schemas.Count == 0 ? "Optional" : "Advanced later";
+    private string RecommendedTitle => _schemas.Count == 0 ? "You can skip schemas for now" : "Your schemas are already active";
+    private string RecommendedDescription => _schemas.Count == 0
+        ? "If you are still learning the basic message flow, it is fine to continue without schemas and add them later."
+        : "You already have schemas registered. Use the advanced registry when you need to inspect definitions or manage versions.";
+    private string RecommendedActionText => _schemas.Count == 0 ? "Back to beginner home" : "Open advanced registry";
+    private string SchemaStatus => _schemas.Count == 0 ? "Optional" : "Active";
+    private Color RecommendedColor => _schemas.Count == 0 ? Color.Secondary : Color.Info;
+
+    private async Task OpenRecommendedActionAsync()
+    {
+        if (_schemas.Count == 0)
+        {
+            Nav.NavigateTo(NavConstants.BeginnerHome);
+            return;
+        }
+
+        await OpenAdvancedAsync(NavConstants.Schemas);
+    }
+
+    private async Task OpenAdvancedAsync(string route)
+    {
+        await ModeService.SetModeAsync(UIMode.Advanced);
+        Nav.NavigateTo(route);
+    }
+}

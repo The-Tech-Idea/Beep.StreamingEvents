@@ -1,5 +1,8 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Components.Shared;
+using Microsoft.JSInterop;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using MudBlazor;
 
@@ -12,14 +15,26 @@ public sealed record SubjectSummary(
 
 public sealed partial class SchemaList
 {
+    private static readonly IReadOnlyList<TableExportColumn<SubjectSummary>> _subjectExportColumns =
+    [
+        new("Subject", item => item.Subject),
+        new("Versions", item => item.VersionCount),
+        new("Format", item => item.Format),
+        new("Compatibility", item => item.Compatibility),
+        new("Last Registered", item => item.LastRegistered.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)),
+        new("Latest Version", item => item.LatestVersion),
+    ];
+
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     private const int PageSize = 250;
     private string _searchTerm = string.Empty;
     private string _formatFilter = string.Empty;
     private bool _showRegister;
     private bool _isLoading;
+    private bool _isExporting;
     private string? _error;
     private SubjectSummary? _deleteTarget;
     private IReadOnlyList<SchemaDto> _items = [];
@@ -79,6 +94,58 @@ public sealed partial class SchemaList
         .Where(s =>
             (string.IsNullOrEmpty(_formatFilter) || s.Format.Equals(_formatFilter, StringComparison.OrdinalIgnoreCase)) &&
             (string.IsNullOrWhiteSpace(_searchTerm) || s.Subject.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)));
+
+    private Task ExportSubjectsCsvAsync()
+        => ExportSubjectsAsync(
+            "csv",
+            "text/csv;charset=utf-8",
+            items => TableExportHelpers.ToCsv(items, _subjectExportColumns),
+            count => $"Exported {count} filtered schema subject(s) as CSV.");
+
+    private Task ExportSubjectsJsonAsync()
+        => ExportSubjectsAsync(
+            "json",
+            "application/json;charset=utf-8",
+            items => TableExportHelpers.ToJson(items, _subjectExportColumns),
+            count => $"Exported {count} filtered schema subject(s) as JSON.");
+
+    private async Task ExportSubjectsAsync(
+        string extension,
+        string contentType,
+        Func<IReadOnlyList<SubjectSummary>, string> contentFactory,
+        Func<int, string> successMessageFactory)
+    {
+        var items = FilteredSubjects.ToList();
+        if (items.Count == 0)
+            return;
+
+        _isExporting = true;
+        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+
+        try
+        {
+            var content = contentFactory(items);
+            var fileName = TableExportHelpers.BuildFileName("schema-subjects", extension);
+
+            await JS.InvokeVoidAsync("fileDownloads.downloadText", fileName, content, contentType).ConfigureAwait(false);
+            Snackbar.Add(successMessageFactory(items.Count), Severity.Success);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _isExporting = false;
+            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+        }
+    }
 
     private void OpenRegisterDialog() => _showRegister = true;
 

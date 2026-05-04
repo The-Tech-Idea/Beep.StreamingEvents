@@ -34,7 +34,7 @@ public sealed partial class GenerateApiKeyDialog
 
     private async Task Submit()
     {
-        await _form.Validate();
+        await _form.ValidateAsync();
         if (!_isValid) return;
 
         _isSaving = true;

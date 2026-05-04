@@ -145,22 +145,32 @@ public sealed partial class StreamingAdminService
     {
         try
         {
+            var defaults = await ResolveTopicCreateDefaultsAsync(ct).ConfigureAwait(false);
+            var effectivePartitionCount = vm.PartitionCount.GetValueOrDefault() > 0
+                ? vm.PartitionCount.Value
+                : defaults.PartitionCount;
+            var effectiveReplicationFactor = vm.ReplicationFactor.GetValueOrDefault() > 0
+                ? vm.ReplicationFactor.Value
+                : defaults.ReplicationFactor;
+            var effectiveIsCompacted = vm.IsCompacted ?? defaults.IsCompacted;
+
             var config = new TopicStorageConfig
             {
-                RetentionPeriod  = vm.RetentionMs.HasValue ? TimeSpan.FromMilliseconds(vm.RetentionMs.Value) : TopicStorageConfig.Default.RetentionPeriod,
-                MaxSizeBytes     = vm.MaxSizeBytes,
-                MaxMessageCount  = vm.MaxMessageCount,
-                IsCompacted      = vm.IsCompacted,
-                ReplicationFactor = vm.ReplicationFactor,
+                RetentionPeriod = ResolveRequestedTopicRetentionPeriod(vm.RetentionMs, defaults.RetentionPeriod),
+                MaxSizeBytes = vm.MaxSizeBytes ?? defaults.MaxSizeBytes,
+                MaxMessageCount = vm.MaxMessageCount,
+                IsCompacted = effectiveIsCompacted,
+                ReplicationFactor = effectiveReplicationFactor,
+                CleanupMode = effectiveIsCompacted ? RetentionCleanupMode.Compact : RetentionCleanupMode.Delete,
             };
-            await _storageProvider.CreateTopicAsync(vm.TopicName, vm.PartitionCount, config, ct)
+            await _storageProvider.CreateTopicAsync(vm.TopicName, effectivePartitionCount, config, ct)
                 .ConfigureAwait(false);
 
             return OperationResult<TopicSummaryDto>.Ok(new TopicSummaryDto
             {
                 Name              = vm.TopicName,
-                PartitionCount    = vm.PartitionCount,
-                ReplicationFactor = vm.ReplicationFactor,
+                PartitionCount    = effectivePartitionCount,
+                ReplicationFactor = effectiveReplicationFactor,
                 MessageCount      = 0,
             });
         }
@@ -204,6 +214,55 @@ public sealed partial class StreamingAdminService
             _logger.LogError(ex, "Failed to update config for topic {Topic}", name);
             return OperationResult<bool>.Fail($"Failed to update topic config: {ex.Message}", 500);
         }
+    }
+
+    private async Task<TopicCreateDefaults> ResolveTopicCreateDefaultsAsync(CancellationToken ct)
+    {
+        var defaults = TopicCreateDefaults.Default;
+        var selectionResult = await ResolveClusterConfigSelectionAsync(preferredSourceNodeId: null, ct).ConfigureAwait(false);
+        if (!selectionResult.IsSuccess || selectionResult.Value is null)
+            return defaults;
+
+        var sourceConfig = selectionResult.Value.SourceConfig;
+        var clusterReplicationFactor = sourceConfig.GetInt(
+            "cluster.replication.factor",
+            sourceConfig.GetInt("replication.factor", defaults.ReplicationFactor));
+
+        return defaults with
+        {
+            PartitionCount = GetDefaultPartitionCount(sourceConfig),
+            ReplicationFactor = GetDefaultTopicReplicationFactor(sourceConfig, clusterReplicationFactor),
+            RetentionPeriod = GetDefaultTopicRetentionPeriod(sourceConfig),
+            IsCompacted = GetDefaultTopicIsCompacted(sourceConfig),
+            MaxSizeBytes = sourceConfig.ContainsKey("node.topic.max.size.bytes")
+                ? sourceConfig.GetLong("node.topic.max.size.bytes")
+                : defaults.MaxSizeBytes,
+        };
+    }
+
+    private static TimeSpan? ResolveRequestedTopicRetentionPeriod(long? retentionMs, TimeSpan? defaultRetentionPeriod)
+    {
+        if (!retentionMs.HasValue)
+            return defaultRetentionPeriod;
+
+        return retentionMs.Value <= 0
+            ? null
+            : TimeSpan.FromMilliseconds(retentionMs.Value);
+    }
+
+    private sealed record TopicCreateDefaults(
+        int PartitionCount,
+        int ReplicationFactor,
+        TimeSpan? RetentionPeriod,
+        bool IsCompacted,
+        long? MaxSizeBytes)
+    {
+        public static TopicCreateDefaults Default { get; } = new(
+            PartitionCount: 4,
+            ReplicationFactor: TopicStorageConfig.Default.ReplicationFactor,
+            RetentionPeriod: TopicStorageConfig.Default.RetentionPeriod,
+            IsCompacted: TopicStorageConfig.Default.IsCompacted,
+            MaxSizeBytes: TopicStorageConfig.Default.MaxSizeBytes);
     }
 
     // ─── Retention ──────────────────────────────────────────────────────────

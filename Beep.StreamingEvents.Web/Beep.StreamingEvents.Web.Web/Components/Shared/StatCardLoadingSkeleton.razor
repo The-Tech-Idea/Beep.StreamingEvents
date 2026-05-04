@@ -1,0 +1,37 @@
+@using MudBlazor
+
+<MudGrid Spacing="@Spacing" Class="@CssClass">
+    @for (var index = 0; index < SafeCards; index++)
+    {
+        <MudItem xs="@Xs" sm="@Sm" md="@Md">
+            <MudPaper Elevation="@Elevation" Class="pa-4">
+                <MudSkeleton Width="45%" Height="14px" />
+                <MudSkeleton Width="70%" Height="28px" Class="mt-3" />
+
+                @if (ShowSubtitle)
+                {
+                    <MudSkeleton Width="55%" Height="12px" Class="mt-2" />
+                }
+
+                @if (ShowAction)
+                {
+                    <MudSkeleton Width="35%" Height="14px" Class="mt-3" />
+                }
+            </MudPaper>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    [Parameter] public int Cards { get; set; } = 4;
+    [Parameter] public int Xs { get; set; } = 12;
+    [Parameter] public int Sm { get; set; } = 6;
+    [Parameter] public int Md { get; set; } = 3;
+    [Parameter] public int Spacing { get; set; } = 3;
+    [Parameter] public int Elevation { get; set; } = 2;
+    [Parameter] public bool ShowSubtitle { get; set; } = true;
+    [Parameter] public bool ShowAction { get; set; }
+    [Parameter] public string CssClass { get; set; } = "mb-4";
+
+    private int SafeCards => Math.Max(1, Cards);
+}

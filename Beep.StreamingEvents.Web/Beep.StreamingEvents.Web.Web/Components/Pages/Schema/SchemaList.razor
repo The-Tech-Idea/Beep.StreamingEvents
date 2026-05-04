@@ -1,94 +1,166 @@
-@page "/schemas"
+@page "/streams/schemas"
 @layout AdminLayout
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>Schema Registry</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Schema Registry</MudText>
-    <MudSpacer />
-    <MudIconButton Icon="@Icons.Material.Filled.Refresh"
-                   Title="Refresh"
-                   OnClick="LoadSchemasAsync" />
-    <MudButton Variant="Variant.Filled"
-               Color="Color.Primary"
-               StartIcon="@Icons.Material.Filled.Add"
-               OnClick="OpenRegisterDialog">Register Schema</MudButton>
-</MudStack>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Schema Registry</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Schema Registry</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Manage schema subjects, track compatibility posture, and move into topic or message pages when the issue belongs to payload flow instead of schema governance.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenRegisterDialog">
+                        Register schema
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="LoadSchemasAsync">
+                        Refresh
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Topics"
+                               StartIcon="@Icons.Material.Filled.Topic">
+                        Topics
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Messages"
+                               StartIcon="@Icons.Material.Filled.Mail">
+                        Messages
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-@if (_error is { } err)
-{
-    <MudAlert Severity="Severity.Error" Class="mb-4">@err</MudAlert>
-}
-
-<MudPaper Class="pa-4 mb-4" Elevation="1">
-    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
-        <MudTextField @bind-Value="_searchTerm"
-                      Placeholder="Filter by subject…"
-                      Adornment="Adornment.Start"
-                      AdornmentIcon="@Icons.Material.Filled.Search"
-                      Immediate="true"
-                      DebounceInterval="300"
-                      Clearable="true"
-                      Style="min-width:260px" />
-        <MudSelect T="string" @bind-Value="_formatFilter" Label="Format" Style="min-width:140px">
-            <MudSelectItem Value="@string.Empty">All</MudSelectItem>
-            <MudSelectItem Value="@("Json")">JSON</MudSelectItem>
-            <MudSelectItem Value="@("Avro")">Avro</MudSelectItem>
-            <MudSelectItem Value="@("Protobuf")">Protobuf</MudSelectItem>
-        </MudSelect>
-    </MudStack>
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Subjects</MudText>
+                        <MudText Typo="Typo.h6">@_items.GroupBy(item => item.Subject).Count()</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered</MudText>
+                        <MudText Typo="Typo.h6">@FilteredSubjects.Count()</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Versions</MudText>
+                        <MudText Typo="Typo.h6">@_items.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Formats</MudText>
+                        <MudText Typo="Typo.h6">@_items.Select(item => item.Format).Where(format => !string.IsNullOrWhiteSpace(format)).Distinct(StringComparer.OrdinalIgnoreCase).Count()</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
 </MudPaper>
 
-<MudTable T="SubjectSummary"
-          Items="@FilteredSubjects"
-          Dense="true"
-          Hover="true"
-          Loading="@_isLoading"
-          LoadingProgressColor="Color.Primary">
-    <HeaderContent>
-        <MudTh>Subject</MudTh>
-        <MudTh>Versions</MudTh>
-        <MudTh>Format</MudTh>
-        <MudTh>Compatibility</MudTh>
-        <MudTh>Last Registered</MudTh>
-        <MudTh>Actions</MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd DataLabel="Subject">
-            <MudLink Href="@($"/schemas/{Uri.EscapeDataString(context.Subject)}")"
-                     Typo="Typo.body2">@context.Subject</MudLink>
-        </MudTd>
-        <MudTd DataLabel="Versions">
-            <MudChip T="string" Size="Size.Small" Color="Color.Default">@context.VersionCount</MudChip>
-        </MudTd>
-        <MudTd DataLabel="Format">
-            <MudChip T="string" Size="Size.Small" Color="@FormatColor(context.Format)">@context.Format</MudChip>
-        </MudTd>
-        <MudTd DataLabel="Compatibility">
-            <MudChip T="string" Size="Size.Small" Color="@CompatColor(context.Compatibility)">@context.Compatibility</MudChip>
-        </MudTd>
-        <MudTd DataLabel="Registered">@context.LastRegistered.ToLocalTime().ToString("g")</MudTd>
-        <MudTd>
-            <MudStack Row="true" Spacing="1">
-                <MudIconButton Icon="@Icons.Material.Filled.Visibility"
-                               Size="Size.Small"
-                               Title="View"
-                               Href="@($"/schemas/{Uri.EscapeDataString(context.Subject)}")" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                               Size="Size.Small"
-                               Color="Color.Error"
-                               Title="Delete latest"
-                               OnClick="@(() => PromptDelete(context))" />
-            </MudStack>
-        </MudTd>
-    </RowTemplate>
-    <NoRecordsContent>
-        <MudStack AlignItems="AlignItems.Center" Class="pa-8">
-            <MudIcon Icon="@Icons.Material.Filled.Schema" Color="Color.Secondary" Size="Size.Large" />
-            <MudText Typo="Typo.body1" Color="Color.Secondary">No schemas registered yet.</MudText>
+<RetryAlert Message="@_error"
+            CssClass="mb-4"
+            OnRetry="LoadSchemasAsync" />
+
+@if (_isLoading && !_items.Any())
+{
+    <TableLoadingSkeleton Rows="6" Columns="6" />
+}
+else
+{
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Wrap="Wrap.Wrap">
+            <MudTextField @bind-Value="_searchTerm"
+                          Placeholder="Filter by subject…"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          DebounceInterval="300"
+                          Clearable="true"
+                          Style="min-width:260px" />
+            <MudSelect T="string" @bind-Value="_formatFilter" Label="Format" Style="min-width:140px">
+                <MudSelectItem Value="@string.Empty">All</MudSelectItem>
+                <MudSelectItem Value="@("Json")">JSON</MudSelectItem>
+                <MudSelectItem Value="@("Avro")">Avro</MudSelectItem>
+                <MudSelectItem Value="@("Protobuf")">Protobuf</MudSelectItem>
+            </MudSelect>
         </MudStack>
-    </NoRecordsContent>
-</MudTable>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                Showing @FilteredSubjects.Count() of @_items.GroupBy(item => item.Subject).Count() schema subject(s).
+            </MudText>
+            <TableExportActions OnExportCsv="ExportSubjectsCsvAsync"
+                                OnExportJson="ExportSubjectsJsonAsync"
+                                Disabled="@(_isLoading || _isExporting || !FilteredSubjects.Any())" />
+        </MudStack>
+    </MudPaper>
+
+    <MudTable T="SubjectSummary"
+              Items="@FilteredSubjects"
+              Dense="true"
+              Hover="true"
+              Loading="@_isLoading"
+              LoadingProgressColor="Color.Primary">
+        <HeaderContent>
+            <MudTh>Subject</MudTh>
+            <MudTh>Versions</MudTh>
+            <MudTh>Format</MudTh>
+            <MudTh>Compatibility</MudTh>
+            <MudTh>Last Registered</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Subject">
+                <MudLink Href="@NavConstants.SchemaDetail(context.Subject)"
+                         Typo="Typo.body2">@context.Subject</MudLink>
+            </MudTd>
+            <MudTd DataLabel="Versions">
+                <MudChip T="string" Size="Size.Small" Color="Color.Default">@context.VersionCount</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Format">
+                <MudChip T="string" Size="Size.Small" Color="@FormatColor(context.Format)">@context.Format</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Compatibility">
+                <MudChip T="string" Size="Size.Small" Color="@CompatColor(context.Compatibility)">@context.Compatibility</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Registered">@context.LastRegistered.ToLocalTime().ToString("g")</MudTd>
+            <MudTd>
+                <MudStack Row="true" Spacing="1">
+                    <MudIconButton Icon="@Icons.Material.Filled.Visibility"
+                                   Size="Size.Small"
+                                   Title="View"
+                                   Href="@NavConstants.SchemaDetail(context.Subject)" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                   Size="Size.Small"
+                                   Color="Color.Error"
+                                   Title="Delete latest"
+                                   OnClick="@(() => PromptDelete(context))" />
+                </MudStack>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+                <MudIcon Icon="@Icons.Material.Filled.Schema" Color="Color.Secondary" Size="Size.Large" />
+                <MudText Typo="Typo.body1" Color="Color.Secondary">No schemas registered yet.</MudText>
+            </MudStack>
+        </NoRecordsContent>
+    </MudTable>
+}
 
 <MudMessageBox @ref="_deleteBox" Title="Delete schema?"
                CancelText="Cancel" YesText="Delete">

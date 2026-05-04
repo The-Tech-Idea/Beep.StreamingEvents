@@ -1,21 +1,69 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using MudBlazor;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Components.Shared;
+using Beep.StreamingEvents.Web.Web.Services.Export;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.GeoReplication;
 
 public partial class GeoReplicationPage
 {
+    private static readonly IReadOnlyList<TableExportColumn<RemoteClusterDto>> _clusterExportColumns =
+        GeoReplicationColumnRegistry.ClusterColumns;
+
+    private static readonly IReadOnlyList<TableExportColumn<ReplicationPolicyDto>> _policyExportColumns =
+        GeoReplicationColumnRegistry.PolicyColumns;
+
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     private bool _isLoading;
+    private bool _isExportingClusters;
+    private bool _isExportingPolicies;
     private string? _error;
     private IReadOnlyList<RemoteClusterDto> _clusters = [];
     private IReadOnlyList<ReplicationPolicyDto> _policies = [];
     private ReplicationStatusDto? _selectedPolicyStatus;
+    private string _clusterSearchText = string.Empty;
+    private string _clusterHealthFilter = string.Empty;
+    private string _policySearchText = string.Empty;
+    private string _policyStatusFilter = string.Empty;
+
+    private IReadOnlyList<RemoteClusterDto> FilteredClusters => _clusters
+        .Where(MatchesClusterFilters)
+        .ToList();
+
+    private IReadOnlyList<ReplicationPolicyDto> FilteredPolicies => _policies
+        .Where(MatchesPolicyFilters)
+        .ToList();
+
+    private int HealthyClusterCount => _clusters.Count(cluster => string.Equals(cluster.HealthState, "Healthy", StringComparison.OrdinalIgnoreCase));
+    private int RunningPolicyCount => _policies.Count(policy => policy.IsRunning);
+
+    private IReadOnlyList<string> AvailableClusterHealthStates => _clusters
+        .Select(cluster => cluster.HealthState)
+        .Where(state => !string.IsNullOrWhiteSpace(state))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(state => state, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private IReadOnlyList<string> AvailablePolicyStatuses => _policies
+        .Select(GetPolicyStatusLabel)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(state => state, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private string ClusterEmptyStateMessage => _clusters.Count == 0
+        ? "No remote clusters registered."
+        : "No remote clusters match the current filters.";
+
+    private string PolicyEmptyStateMessage => _policies.Count == 0
+        ? "No replication policies configured."
+        : "No replication policies match the current filters.";
 
     protected override async Task OnInitializedAsync()
     {
@@ -88,6 +136,15 @@ public partial class GeoReplicationPage
 
     private async Task RemoveCluster(string clusterId)
     {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Remove Remote Cluster",
+            $"Remove remote cluster '{clusterId}'? Replication policies that depend on it may stop working.",
+            yesText: "Remove",
+            cancelText: "Cancel");
+
+        if (confirmed != true)
+            return;
+
         var result = await AdminClient.RemoveClusterAsync(clusterId);
         if (!result.IsSuccess)
         {
@@ -140,6 +197,15 @@ public partial class GeoReplicationPage
 
     private async Task DeletePolicy(string policyName)
     {
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete Replication Policy",
+            $"Delete replication policy '{policyName}'? This cannot be undone.",
+            yesText: "Delete",
+            cancelText: "Cancel");
+
+        if (confirmed != true)
+            return;
+
         var result = await AdminClient.DeleteReplicationPolicyAsync(policyName);
         if (!result.IsSuccess)
         {
@@ -154,6 +220,110 @@ public partial class GeoReplicationPage
         await ReloadAsync();
     }
 
+    private Task ExportClustersCsvAsync()
+        => ExportClustersAsync(
+            "csv",
+            "text/csv;charset=utf-8",
+            items => TableExportHelpers.ToCsv(items, _clusterExportColumns),
+            count => $"Exported {count} filtered remote cluster(s) as CSV.");
+
+    private Task ExportClustersJsonAsync()
+        => ExportClustersAsync(
+            "json",
+            "application/json;charset=utf-8",
+            items => TableExportHelpers.ToJson(items, _clusterExportColumns),
+            count => $"Exported {count} filtered remote cluster(s) as JSON.");
+
+    private async Task ExportClustersAsync(
+        string extension,
+        string contentType,
+        Func<IReadOnlyList<RemoteClusterDto>, string> contentFactory,
+        Func<int, string> successMessageFactory)
+    {
+        var items = FilteredClusters;
+        if (items.Count == 0)
+            return;
+
+        _isExportingClusters = true;
+        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+
+        try
+        {
+            var content = contentFactory(items);
+            var fileName = TableExportHelpers.BuildFileName("remote-clusters", extension);
+
+            await JS.InvokeVoidAsync("fileDownloads.downloadText", fileName, content, contentType).ConfigureAwait(false);
+            Snackbar.Add(successMessageFactory(items.Count), Severity.Success);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _isExportingClusters = false;
+            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+        }
+    }
+
+    private Task ExportPoliciesCsvAsync()
+        => ExportPoliciesAsync(
+            "csv",
+            "text/csv;charset=utf-8",
+            items => TableExportHelpers.ToCsv(items, _policyExportColumns),
+            count => $"Exported {count} filtered replication polic{(count == 1 ? "y" : "ies")} as CSV.");
+
+    private Task ExportPoliciesJsonAsync()
+        => ExportPoliciesAsync(
+            "json",
+            "application/json;charset=utf-8",
+            items => TableExportHelpers.ToJson(items, _policyExportColumns),
+            count => $"Exported {count} filtered replication polic{(count == 1 ? "y" : "ies")} as JSON.");
+
+    private async Task ExportPoliciesAsync(
+        string extension,
+        string contentType,
+        Func<IReadOnlyList<ReplicationPolicyDto>, string> contentFactory,
+        Func<int, string> successMessageFactory)
+    {
+        var items = FilteredPolicies;
+        if (items.Count == 0)
+            return;
+
+        _isExportingPolicies = true;
+        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+
+        try
+        {
+            var content = contentFactory(items);
+            var fileName = TableExportHelpers.BuildFileName("replication-policies", extension);
+
+            await JS.InvokeVoidAsync("fileDownloads.downloadText", fileName, content, contentType).ConfigureAwait(false);
+            Snackbar.Add(successMessageFactory(items.Count), Severity.Success);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _isExportingPolicies = false;
+            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+        }
+    }
+
     private static Color GetHealthColor(string state) => state switch
     {
         "Healthy" => Color.Success,
@@ -161,4 +331,50 @@ public partial class GeoReplicationPage
         "Unreachable" => Color.Error,
         _ => Color.Default
     };
+
+    private bool MatchesClusterFilters(RemoteClusterDto cluster)
+    {
+        if (!string.IsNullOrWhiteSpace(_clusterHealthFilter)
+            && !string.Equals(cluster.HealthState, _clusterHealthFilter, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(_clusterSearchText))
+            return true;
+
+        return Contains(cluster.ClusterId, _clusterSearchText)
+            || Contains(cluster.Endpoint, _clusterSearchText)
+            || Contains(cluster.Region, _clusterSearchText)
+            || Contains(cluster.Role, _clusterSearchText)
+            || Contains(cluster.HealthState, _clusterSearchText);
+    }
+
+    private bool MatchesPolicyFilters(ReplicationPolicyDto policy)
+    {
+        var status = GetPolicyStatusLabel(policy);
+
+        if (!string.IsNullOrWhiteSpace(_policyStatusFilter)
+            && !string.Equals(status, _policyStatusFilter, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(_policySearchText))
+            return true;
+
+        return Contains(policy.PolicyName, _policySearchText)
+            || Contains(policy.SourceClusterId, _policySearchText)
+            || Contains(policy.TargetClusterId, _policySearchText)
+            || Contains(policy.Mode, _policySearchText)
+            || Contains(status, _policySearchText)
+            || policy.Topics.Any(topic => Contains(topic, _policySearchText));
+    }
+
+    private static string GetPolicyStatusLabel(ReplicationPolicyDto policy)
+        => policy.IsRunning ? "Running" : policy.IsActive ? "Active" : "Inactive";
+
+    private static bool Contains(string? value, string searchText)
+        => !string.IsNullOrWhiteSpace(value)
+            && value.Contains(searchText, StringComparison.OrdinalIgnoreCase);
 }

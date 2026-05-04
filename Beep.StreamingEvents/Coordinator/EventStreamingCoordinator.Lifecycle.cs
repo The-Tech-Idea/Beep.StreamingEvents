@@ -56,6 +56,29 @@ namespace TheTechIdea.Beep.StreamandEvents
             await _broker.EnsureTopicAsync(descriptor, cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// Ensures a topic exists with quota enforcement for the specified tenant.
+        /// Checks topic creation quota before creating the topic.
+        /// </summary>
+        /// <param name="topicName">The topic name to ensure.</param>
+        /// <param name="tenantId">The tenant ID to check quota against.</param>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        public async Task EnsureTopicAsync(string topicName, string tenantId, CancellationToken cancellationToken = default)
+        {
+            if (!TryGetTopic(topicName, out var descriptor))
+                throw new InvalidOperationException($"Topic '{topicName}' is not registered. Call RegisterTopic first.");
+
+            // Quota enforcement gate for topic creation (R3-P5-04 G-5 fix)
+            if (_quotaEnforcement != null && !string.IsNullOrEmpty(tenantId))
+            {
+                var quotaResult = _quotaEnforcement.CheckTopicCreation(tenantId);
+                if (!quotaResult.Allowed)
+                    throw new InvalidOperationException($"Quota exceeded: {quotaResult.Message}");
+            }
+
+            await _broker.EnsureTopicAsync(descriptor, cancellationToken).ConfigureAwait(false);
+        }
+
         // ── Lifecycle guard ─────────────────────────────────────────────────────
 
         /// <summary>
@@ -70,7 +93,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             if (!_running) throw new InvalidOperationException("EventStreamingCoordinator is not started. Call StartAsync first.");
         }
 
-        // ── IDisposable ─────────────────────────────────────────────────────────
+        // ── IDisposable / IAsyncDisposable ─────────────────────────────────────────
 
         public void Dispose()
         {
@@ -80,14 +103,37 @@ namespace TheTechIdea.Beep.StreamandEvents
             try { _extensionsRuntime?.Dispose(); }
             catch { /* best-effort on dispose */ }
 
+            // Fire-and-forget disconnect — blocking here can cause thread-pool starvation
+            // when many coordinators are disposed concurrently (e.g. during shutdown).
+            _ = DisconnectAsyncCore(CancellationToken.None);
+
+            GC.SuppressFinalize(this);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (_disposed) return;
+            _disposed = true;
+
+            try { _extensionsRuntime?.Dispose(); }
+            catch { /* best-effort on dispose */ }
+
             if (_running)
             {
-                try { _broker.DisconnectAsync(CancellationToken.None).GetAwaiter().GetResult(); }
+                try { await _broker.DisconnectAsync(CancellationToken.None).ConfigureAwait(false); }
                 catch { /* best-effort on dispose */ }
                 _running = false;
             }
 
             GC.SuppressFinalize(this);
+        }
+
+        private async Task DisconnectAsyncCore(CancellationToken ct)
+        {
+            if (!_running) return;
+            try { await _broker.DisconnectAsync(ct).ConfigureAwait(false); }
+            catch { /* best-effort */ }
+            finally { _running = false; }
         }
     }
 }

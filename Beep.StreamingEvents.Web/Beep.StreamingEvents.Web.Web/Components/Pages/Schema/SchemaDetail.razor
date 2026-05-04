@@ -1,41 +1,99 @@
-@page "/schemas/{Subject}"
+@page "/streams/schemas/{Subject}"
 @layout AdminLayout
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>Schema: @Subject</PageTitle>
 
 <MudBreadcrumbs Items="_breadcrumbs" Class="mb-4 pa-0" />
 
-@if (_error is { } err)
+<RetryAlert Message="@(_schema is null ? _error : null)"
+            OnRetry="LoadSubjectAsync" />
+
+@if (_schema is not null && _error is { } err)
 {
     <MudAlert Severity="Severity.Error" Class="mb-4">@err</MudAlert>
 }
 
-@* ── Header ── *@
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
-    <MudText Typo="Typo.h5" Style="word-break:break-all">@Subject</MudText>
-    <MudSpacer />
-    <MudSelect T="int" Value="@_selectedVersion"
-               Label="Version"
-               Style="min-width:120px"
-               ValueChanged="OnVersionChanged">
-        @foreach (var v in AvailableVersions)
-        {
-            <MudSelectItem Value="@v">v@v</MudSelectItem>
-        }
-    </MudSelect>
-    <MudButton Variant="Variant.Outlined"
-               StartIcon="@Icons.Material.Filled.Add"
-               OnClick="OpenRegisterDialog">Register New Version</MudButton>
-    <MudButton Variant="Variant.Outlined"
-               Color="Color.Error"
-               StartIcon="@Icons.Material.Filled.Delete"
-               Disabled="@(_selectedVersion <= 0)"
-               OnClick="PromptDelete">Delete v@_selectedVersion</MudButton>
-</MudStack>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Schema Detail</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4" Style="word-break:break-all">@Subject</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Inspect the active schema version, register new revisions, and validate compatibility before moving back to topic or message workflows.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudSelect T="int"
+                               Value="@_selectedVersion"
+                               Label="Version"
+                               Style="min-width:120px"
+                               Disabled="@(AvailableVersions.Count == 0)"
+                               ValueChanged="OnVersionChanged">
+                        @foreach (var v in AvailableVersions)
+                        {
+                            <MudSelectItem Value="@v">v@v</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Schemas"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        All schemas
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenRegisterDialog">
+                        Register new version
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Error"
+                               StartIcon="@Icons.Material.Filled.Delete"
+                               Disabled="@(_selectedVersion <= 0)"
+                               OnClick="PromptDelete">
+                        Delete v@_selectedVersion
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-@if (_isLoading)
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Versions</MudText>
+                        <MudText Typo="Typo.h6">@AvailableVersions.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Current</MudText>
+                        <MudText Typo="Typo.h6">@(_selectedVersion > 0 ? $"v{_selectedVersion}" : "None")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Format</MudText>
+                        <MudText Typo="Typo.h6">@(_schema?.Format ?? "Unknown")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Compatibility</MudText>
+                        <MudText Typo="Typo.h6">@(_schema?.Compatibility ?? "Unknown")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_isLoading && _schema is null)
 {
-    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+    <StatCardLoadingSkeleton Cards="4" />
+    <TableLoadingSkeleton Rows="6" Columns="2" />
 }
 else if (_schema is { } schema)
 {

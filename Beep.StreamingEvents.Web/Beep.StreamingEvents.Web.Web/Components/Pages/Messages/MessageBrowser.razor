@@ -1,140 +1,375 @@
-@page "/messages/{TopicName}"
+@page "/streams/messages"
+@page "/streams/messages/{TopicName}"
 @layout AdminLayout
 @inherits FluxorComponent
+@using Beep.StreamingEvents.Web.Web.Constants
 
-<PageTitle>Messages — @TopicName</PageTitle>
+<PageTitle>Messages — @(string.IsNullOrEmpty(TopicName) ? "Browse" : TopicName)</PageTitle>
 
-<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
-
-<MudText Typo="Typo.h5" Class="mb-4">Messages — <strong>@TopicName</strong></MudText>
-
-@* ── Filter bar ── *@
-<MudPaper Class="pa-4 mb-4" Elevation="1">
-    <MudGrid>
-        <MudItem xs="12" sm="3">
-            <MudNumericField T="int"
-                             Label="Page Size"
-                             @bind-Value="_filter.PageSize"
-                             Min="1"
-                             Max="10000"
-                             Immediate="true" />
-        </MudItem>
-        <MudItem xs="12" sm="3">
-            <MudNumericField T="long"
-                             Label="From Offset"
-                             @bind-Value="_filter.FromOffset"
-                             Min="0" />
-        </MudItem>
-        <MudItem xs="12" sm="3">
-            <MudTextField @bind-Value="_filter.KeyFilter"
-                          Label="Key contains"
-                          Immediate="true"
-                          DebounceInterval="400"
-                          Clearable="true" />
-        </MudItem>
-        <MudItem xs="12" sm="3" Class="d-flex align-end gap-2">
-            <MudButton Variant="Variant.Filled"
-                       Color="Color.Primary"
-                       StartIcon="@Icons.Material.Filled.Search"
-                       OnClick="SearchMessages">Search</MudButton>
-            <MudToggleIconButton Toggled="@_isTailing"
-                                 ToggledChanged="@OnTailingChanged"
-                                 Icon="@Icons.Material.Filled.PlayArrow"
-                                 ToggledIcon="@Icons.Material.Filled.Stop"
-                                 Color="Color.Default"
-                                 ToggledColor="Color.Success"
-                                 Title="Live Tail"
-                                 ToggledTitle="Stop Tail" />
-        </MudItem>
-    </MudGrid>
-</MudPaper>
-
-@* ── Errors ── *@
-@if (_messagesState.Value.Error is { } err)
+@if (string.IsNullOrEmpty(TopicName))
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true">@err</MudAlert>
-}
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Messages</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h4">Browse Messages</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Pick a topic, inspect recent messages, and switch into topic or schema views when the issue is broader than a single message stream.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Topics"
+                                   StartIcon="@Icons.Material.Filled.Topic">
+                            Topics
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Schemas"
+                                   StartIcon="@Icons.Material.Filled.Schema">
+                            Schemas
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   StartIcon="@Icons.Material.Filled.Refresh"
+                                   Disabled="@_isLoadingTopics"
+                                   OnClick="LoadTopicsAsync">
+                            Refresh topics
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
 
-@* ── Messages table ── *@
-<MudPaper Elevation="1">
-    <MudTable T="MessageDto"
-              Items="@Messages"
-              Dense="true"
-              Hover="true"
-              Loading="@_messagesState.Value.IsLoading"
-              LoadingProgressColor="Color.Primary">
-        <HeaderContent>
-            <MudTh>Offset</MudTh>
-            <MudTh>Partition</MudTh>
-            <MudTh>Timestamp</MudTh>
-            <MudTh>Key</MudTh>
-            <MudTh>Size</MudTh>
-            <MudTh></MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd DataLabel="Offset"><MudText Typo="Typo.body2">@context.Offset.ToString("N0")</MudText></MudTd>
-            <MudTd DataLabel="Partition">@context.Partition</MudTd>
-            <MudTd DataLabel="Timestamp">@context.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</MudTd>
-            <MudTd DataLabel="Key">
-                <MudText Typo="Typo.body2" Style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                    @(context.Key ?? "(null)")
-                </MudText>
-            </MudTd>
-            <MudTd DataLabel="Size">@FormatSize(context.SizeBytes)</MudTd>
-            <MudTd>
-                <MudIconButton Icon="@(IsExpanded(context.Offset) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                               Size="Size.Small"
-                               OnClick="@(() => ToggleRow(context.Offset))" />
-            </MudTd>
-        </RowTemplate>
-        <ChildRowContent>
-            @if (IsExpanded(context.Offset))
-            {
-                <MudTr>
-                    <MudTd ColSpan="6" Style="padding:0">
-                        <MudPaper Class="pa-4 mx-4 mb-2" Elevation="0" Style="background:var(--mud-palette-background-grey)">
-                            <MudGrid>
-                                <MudItem xs="12" sm="4">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">KEY</MudText>
-                                    <MudText Typo="Typo.body2" Class="mt-1">@(context.Key ?? "(null)")</MudText>
-                                </MudItem>
-                                @if (context.Headers.Count > 0)
-                                {
-                                    <MudItem xs="12" sm="4">
-                                        <MudText Typo="Typo.caption" Color="Color.Secondary">HEADERS</MudText>
-                                        @foreach (var h in context.Headers)
-                                        {
-                                            <MudText Typo="Typo.body2" Class="mt-1"><strong>@h.Key</strong>: @h.Value</MudText>
-                                        }
-                                    </MudItem>
-                                }
-                                <MudItem xs="12">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">VALUE</MudText>
-                                    <MessageValueViewer Value="@context.Value" Encoding="@context.ValueEncoding" />
-                                </MudItem>
-                            </MudGrid>
-                        </MudPaper>
-                    </MudTd>
-                </MudTr>
-            }
-        </ChildRowContent>
-        <NoRecordsContent>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No messages found. Adjust filters and search.</MudText>
-        </NoRecordsContent>
-    </MudTable>
-</MudPaper>
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Topics</MudText>
+                            <MudText Typo="Typo.h6">@_allTopics.Count</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered</MudText>
+                            <MudText Typo="Typo.h6">@_filteredTopics.Count</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Search</MudText>
+                            <MudText Typo="Typo.h6">@(string.IsNullOrWhiteSpace(TopicSearch) ? "All" : "Filtered")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Known messages</MudText>
+                            <MudText Typo="Typo.h6">@FormatCount(_allTopics.Sum(topic => topic.MessageCount))</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
 
-@* ── Producer Panel ── *@
-<MudPaper Class="pa-4 mt-4" Elevation="1">
-    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
-        <MudText Typo="Typo.subtitle1">Produce Message</MudText>
-        <MudSpacer />
-        <MudIconButton Icon="@(_showProducer ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                       Size="Size.Small"
-                       OnClick="@(() => _showProducer = !_showProducer)" />
-    </MudStack>
-    @if (_showProducer)
+    @if (_topicLoadError is not null)
     {
-        <MessageProducerPanel TopicName="@TopicName" />
+        <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true">@_topicLoadError</MudAlert>
     }
-</MudPaper>
+
+    <MudPaper Class="pa-6" Elevation="1">
+        <MudText Typo="Typo.subtitle1" Class="mb-2">Select a topic to browse messages</MudText>
+        <MudTextField T="string"
+                      @bind-Value="TopicSearch"
+                      Placeholder="Filter topics..."
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true"
+                      DebounceInterval="300"
+                      Variant="Variant.Outlined"
+                      Class="mb-4" />
+
+        @if (_isLoadingTopics)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else
+        {
+            <MudSelect T="string"
+                       Label="Topic"
+                       Placeholder="Select a topic"
+                       Variant="Variant.Outlined"
+                       Margin="Margin.Dense"
+                       Value="@TopicName"
+                       ValueChanged="SelectTopic"
+                       Disabled="@(_isLoadingTopics || _filteredTopics.Count == 0)"
+                       Class="mb-4">
+                @foreach (var topic in _filteredTopics)
+                {
+                    <MudSelectItem T="string" Value="@topic.Name">
+                        @topic.Name (@topic.PartitionCount partition(s), @FormatCount(topic.MessageCount) messages)
+                    </MudSelectItem>
+                }
+            </MudSelect>
+
+            @if (_filteredTopics.Count > 0)
+            {
+                <MudDivider Class="my-4" />
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">Quick pick</MudText>
+                <MudList T="string">
+                    @foreach (var topic in _filteredTopics.Take(8))
+                    {
+                        <MudListItem T="string" @key="topic.Name" OnClick="@(() => SelectTopic(topic.Name))">
+                            <MudText Typo="Typo.body1">@topic.Name</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                @topic.PartitionCount partition(s) · @FormatCount(topic.MessageCount) messages
+                            </MudText>
+                        </MudListItem>
+                    }
+                </MudList>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No topics found.</MudText>
+            }
+        }
+    </MudPaper>
+}
+else
+{
+    <MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Topic Messages</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h4">Messages — @TopicName</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Search, tail, and inspect messages for one topic. Move to topic details or schema registry when the issue belongs to configuration or payload contract rather than a specific message sample.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Messages"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            All messages
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.TopicDetail(TopicName)"
+                                   StartIcon="@Icons.Material.Filled.Topic">
+                            Topic detail
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Schemas"
+                                   StartIcon="@Icons.Material.Filled.Schema">
+                            Schemas
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   StartIcon="@Icons.Material.Filled.Search"
+                                   OnClick="@(() => SearchMessages())">
+                            Search
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Topic</MudText>
+                            <MudText Typo="Typo.h6">@TopicName</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Loaded</MudText>
+                            <MudText Typo="Typo.h6">@Messages.Count</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Live tail</MudText>
+                            <MudText Typo="Typo.h6">@(_isTailing ? "On" : "Off")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Time range</MudText>
+                            <MudText Typo="Typo.h6">@(FormatTimeRange() ?? "Any")</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @* ── Filter bar ── *@
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudGrid>
+            <MudItem xs="12" sm="6" md="2">
+                <MudNumericField T="int"
+                                 Label="Page Size"
+                                 @bind-Value="_filter.PageSize"
+                                 Min="1"
+                                 Max="10000"
+                                 Immediate="true"
+                                 Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MudNumericField T="long"
+                                 Label="From Offset"
+                                 @bind-Value="_filter.FromOffset"
+                                 Min="0"
+                                 Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MudTextField @bind-Value="_filter.KeyFilter"
+                              Label="Key contains"
+                              Immediate="true"
+                              DebounceInterval="400"
+                              Variant="Variant.Outlined"
+                              Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudTextField @bind-Value="_filter.ValueFilter"
+                              Label="Value contains"
+                              Immediate="true"
+                              DebounceInterval="400"
+                              Variant="Variant.Outlined"
+                              Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_filter.HeaderFilter"
+                              Label="Headers contain"
+                              Immediate="true"
+                              DebounceInterval="400"
+                              Variant="Variant.Outlined"
+                              Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudDateRangePicker @bind-DateRange="_timeRange"
+                                    Label="Time range"
+                                    DateFormat="yyyy-MM-dd"
+                                    AutoClose="true"
+                                    Variant="Variant.Outlined"
+                                    Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="8" Class="d-flex align-center">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Search"
+                           OnClick="@(() => SearchMessages())">Search</MudButton>
+                <MudButton Variant="Variant.Text"
+                           StartIcon="@Icons.Material.Filled.Clear"
+                           OnClick="ResetAndSearch">Reset</MudButton>
+                <MudToggleIconButton Toggled="@_isTailing"
+                                     ToggledChanged="@OnTailingChanged"
+                                     Icon="@Icons.Material.Filled.PlayArrow"
+                                     ToggledIcon="@Icons.Material.Filled.Stop"
+                                     Color="Color.Default"
+                                     ToggledColor="Color.Success" />
+                <MudCheckBox T="bool"
+                             @bind-Value="_autoScroll"
+                             Disabled="@(!_isTailing)"
+                             Label="Auto-scroll" />
+                </MudStack>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @* ── Errors ── *@
+    @if (_messagesState.Value.Error is { } err)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true">@err</MudAlert>
+    }
+
+    @* ── Messages table ── *@
+    <MudPaper Elevation="1">
+        <MudTable T="MessageDto"
+                  Items="@Messages"
+                  Dense="true"
+                  Hover="true"
+                  Loading="@_messagesState.Value.IsLoading"
+                  LoadingProgressColor="Color.Primary">
+            <HeaderContent>
+                <MudTh>Offset</MudTh>
+                <MudTh>Partition</MudTh>
+                <MudTh>Timestamp</MudTh>
+                <MudTh>Key</MudTh>
+                <MudTh>Size</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Offset"><MudText Typo="Typo.body2">@context.Offset.ToString("N0")</MudText></MudTd>
+                <MudTd DataLabel="Partition">@context.Partition</MudTd>
+                <MudTd DataLabel="Timestamp">@context.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</MudTd>
+                <MudTd DataLabel="Key">
+                    <MudText Typo="Typo.body2" Class="beep-truncate beep-message-key">
+                        @(context.Key ?? "(null)")
+                    </MudText>
+                </MudTd>
+                <MudTd DataLabel="Size">@FormatSize(context.SizeBytes)</MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@(IsExpanded(context.Offset) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                   Size="Size.Small"
+                                   OnClick="@(() => ToggleRow(context.Offset))" />
+                </MudTd>
+            </RowTemplate>
+            <ChildRowContent>
+                @if (IsExpanded(context.Offset))
+                {
+                    <MudTr>
+                        <MudTd colspan="6" Style="padding:0">
+                            <MudPaper Class="pa-4 mx-4 mb-2 beep-message-detail" Elevation="0">
+                                <MudGrid>
+                                    <MudItem xs="12" sm="4">
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">KEY</MudText>
+                                        <MudText Typo="Typo.body2" Class="mt-1">@(context.Key ?? "(null)")</MudText>
+                                    </MudItem>
+                                    @if (context.Headers.Count > 0)
+                                    {
+                                        <MudItem xs="12" sm="4">
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">HEADERS</MudText>
+                                            @foreach (var h in context.Headers)
+                                            {
+                                                <MudText Typo="Typo.body2" Class="mt-1"><strong>@h.Key</strong>: @h.Value</MudText>
+                                            }
+                                        </MudItem>
+                                    }
+                                    <MudItem xs="12">
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">VALUE</MudText>
+                                        <MessageValueViewer Value="@context.Value" Encoding="@context.ValueEncoding" />
+                                    </MudItem>
+                                </MudGrid>
+                            </MudPaper>
+                        </MudTd>
+                    </MudTr>
+                }
+            </ChildRowContent>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">No messages found. Adjust filters and search.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudPaper>
+    <div id="message-browser-end"></div>
+
+    @* ── Producer Panel ── *@
+    <MudPaper Class="pa-4 mt-4" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+            <MudText Typo="Typo.subtitle1">Produce Message</MudText>
+            <MudSpacer />
+            <MudIconButton Icon="@(_showProducer ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                           Size="Size.Small"
+                           OnClick="@(() => _showProducer = !_showProducer)" />
+        </MudStack>
+        @if (_showProducer)
+        {
+            <MessageProducerPanel TopicName="@TopicName" OnProduced="HandleProducedAsync" />
+        }
+    </MudPaper>
+}

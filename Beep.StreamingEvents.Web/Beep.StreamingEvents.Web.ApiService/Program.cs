@@ -146,7 +146,8 @@ builder.Services.AddSingleton<IStreamingAdminMessageService>(sp =>
 builder.Services.AddSingleton<IStreamingAdminConsumerService>(sp =>
     new StreamingAdminConsumerService(
         sp.GetRequiredService<IBrokerAdminClient>(),
-        sp.GetRequiredService<ILogger<StreamingAdminService>>()));
+        sp.GetRequiredService<ILogger<StreamingAdminService>>(),
+        sp.GetRequiredService<IStreamStorageProvider>()));
 builder.Services.AddSingleton<StorageMigrationService>();
 builder.Services.AddSingleton<StorageBackupService>();
 builder.Services.AddSingleton<StorageRestoreService>();

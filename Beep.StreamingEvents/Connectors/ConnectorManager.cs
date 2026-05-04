@@ -195,15 +195,19 @@ public sealed class ConnectorManager : IConnectorManager
 
         if (instance.Direction == "Source")
         {
-            instance.SourceConnector = (ISourceConnector)Activator.CreateInstance(
-                _sourceConnectorTypes[instance.Config.ConnectorClass]);
+            if (!_sourceConnectorTypes.TryGetValue(instance.Config.ConnectorClass, out var sourceType))
+                throw new InvalidOperationException($"Source connector type '{instance.Config.ConnectorClass}' is not registered.");
+
+            instance.SourceConnector = (ISourceConnector)Activator.CreateInstance(sourceType)!;
             await instance.SourceConnector.InitializeAsync(instance.Config, ct).ConfigureAwait(false);
             await StartSourceAsync(instance, ct).ConfigureAwait(false);
         }
         else
         {
-            instance.SinkConnector = (ISinkConnector)Activator.CreateInstance(
-                _sinkConnectorTypes[instance.Config.ConnectorClass]);
+            if (!_sinkConnectorTypes.TryGetValue(instance.Config.ConnectorClass, out var sinkType))
+                throw new InvalidOperationException($"Sink connector type '{instance.Config.ConnectorClass}' is not registered.");
+
+            instance.SinkConnector = (ISinkConnector)Activator.CreateInstance(sinkType)!;
             await instance.SinkConnector.InitializeAsync(instance.Config, ct).ConfigureAwait(false);
             await StartSinkAsync(instance, ct).ConfigureAwait(false);
         }

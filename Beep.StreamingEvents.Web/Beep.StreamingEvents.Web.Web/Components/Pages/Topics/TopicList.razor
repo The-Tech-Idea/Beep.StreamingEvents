@@ -1,36 +1,127 @@
-@page "/topics"
+@page "/streams/topics"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics
 
 <PageTitle>Topics — Beep Streaming Admin</PageTitle>
 
-<div class="d-flex justify-space-between align-center mb-4">
-    <MudText Typo="Typo.h4">Topics</MudText>
-    <MudButton Variant="Variant.Filled"
-               Color="Color.Primary"
-               StartIcon="@Icons.Material.Filled.Add"
-               OnClick="OpenCreateDialog">
-        Create Topic
-    </MudButton>
-</div>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Topics</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Topics are the core channels for your streaming flows. Manage topic inventory here, then move to messages,
+                    consumer groups, or schemas when you need the next layer of stream operations.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenCreateDialog">
+                        Create topic
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="ReloadTopicsAsync">
+                        Refresh
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Messages"
+                               StartIcon="@Icons.Material.Filled.Message">
+                        Messages
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Consumers"
+                               StartIcon="@Icons.Material.Filled.Group">
+                        Consumer groups
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Schemas"
+                               StartIcon="@Icons.Material.Filled.Schema">
+                        Schemas
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-<MudPaper Elevation="1" Class="pa-3 mb-3">
-    <MudTextField @bind-Value="_searchText"
-                  Placeholder="Search topics…"
-                  Adornment="Adornment.Start"
-                  AdornmentIcon="@Icons.Material.Filled.Search"
-                  Immediate="true"
-                  DebounceInterval="400"
-                  TextChanged="@((string v) => OnSearchChanged(v))"
-                  Variant="Variant.Outlined"
-                  Margin="Margin.Dense"
-                  Class="flex-grow-1" />
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Visible on page</MudText>
+                        <MudText Typo="Typo.h6">@_visibleTopics.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Internal topics</MudText>
+                        <MudText Typo="Typo.h6">@VisibleInternalTopicCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Partitions on page</MudText>
+                        <MudText Typo="Typo.h6">@VisiblePartitionCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Messages on page</MudText>
+                        <MudText Typo="Typo.h6">@FormatCount(VisibleMessageCount)</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
 </MudPaper>
 
-@if (_loadError is not null)
-{
-    <MudAlert Severity="Severity.Error" Class="mb-3">@_loadError</MudAlert>
-}
+<MudPaper Elevation="1" Class="pa-3 mb-3">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+        <MudTextField @bind-Value="_searchText"
+                      Placeholder="Search topics…"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true"
+                      DebounceInterval="400"
+                      TextChanged="@((string v) => OnSearchChanged(v))"
+                      Variant="Variant.Outlined"
+                      Margin="Margin.Dense"
+                      Clearable="true"
+                      Class="flex-grow-1" />
+
+        @if (HasSelectedTopics)
+        {
+            <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">
+                @_selectedTopicNames.Count selected on this page
+            </MudChip>
+        }
+
+        <MudButton Variant="Variant.Outlined"
+                   Color="Color.Error"
+                   StartIcon="@Icons.Material.Filled.Delete"
+                   Disabled="@(!HasSelectedTopics || _isDeletingSelected)"
+                   OnClick="ConfirmBulkDeleteAsync">
+            Delete selected (@_selectedTopicNames.Count)
+        </MudButton>
+
+        <TableExportActions OnExportCsv="ExportVisibleTopicsCsvAsync"
+                            OnExportJson="ExportVisibleTopicsJsonAsync"
+                            Disabled="@(_isLoading || ExportService.IsExporting || _visibleTopics.Count == 0)" />
+    </MudStack>
+
+    <MudText Typo="Typo.caption" Color="Color.Secondary">
+        Bulk actions, counts, and exports on this page apply to the current results page only. Internal topics are excluded from bulk delete.
+    </MudText>
+</MudPaper>
+
+<RetryAlert Message="@_loadError"
+            CssClass="mb-3"
+            OnRetry="ReloadTopicsAsync" />
 
 <MudTable T="TopicSummaryDto"
           ServerData="ServerReload"
@@ -38,9 +129,17 @@
           Hover="true"
           Dense="true"
           Striped="true"
-          OnRowClick="@((TableRowClickEventArgs<TopicSummaryDto> e) => NavigateToDetail(e.Item))"
+          OnRowClick="OnRowClicked"
           @ref="_table">
     <HeaderContent>
+        <MudTh>
+            <div @onclick:stopPropagation="true">
+                <MudCheckBox T="bool"
+                             Value="@AreAllVisibleTopicsSelected"
+                             ValueChanged="SetAllVisibleSelected"
+                             Disabled="@(!HasDeletableVisibleTopics)" />
+            </div>
+        </MudTh>
         <MudTh>Name</MudTh>
         <MudTh>Partitions</MudTh>
         <MudTh>Replication</MudTh>
@@ -49,6 +148,24 @@
         <MudTh></MudTh>
     </HeaderContent>
     <RowTemplate>
+        <MudTd DataLabel="Select">
+            @if (context.IsInternal)
+            {
+                <MudTooltip Text="Internal topics cannot be bulk deleted.">
+                    <MudIcon Icon="@Icons.Material.Filled.Lock"
+                             Size="Size.Small"
+                             Color="Color.Secondary" />
+                </MudTooltip>
+            }
+            else
+            {
+                <div @onclick:stopPropagation="true">
+                    <MudCheckBox T="bool"
+                                 Value="@IsSelected(context.Name)"
+                                 ValueChanged="@((bool value) => SetSelectedAsync(context, value))" />
+                </div>
+            }
+        </MudTd>
         <MudTd DataLabel="Name">
             <div class="d-flex align-center gap-2">
                 <MudText>@context.Name</MudText>
@@ -65,23 +182,29 @@
         <MudTd DataLabel="Messages">@FormatCount(context.MessageCount)</MudTd>
         <MudTd DataLabel="Size">@FormatSize(context.TotalSizeBytes)</MudTd>
         <MudTd>
-            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight"
-                           Size="Size.Small"
-                           OnClick="@(() => NavigateToDetail(context))" />
+            <div @onclick:stopPropagation="true">
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight"
+                               Size="Size.Small"
+                               OnClick="@(() => NavigateToDetail(context))" />
+            </div>
         </MudTd>
     </RowTemplate>
     <NoRecordsContent>
-        <MudText Color="Color.Secondary" Class="pa-4">No topics found.</MudText>
+        <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+            <MudIcon Icon="@Icons.Material.Filled.Topic" Color="Color.Secondary" Size="Size.Large" />
+            <MudText Typo="Typo.body1" Color="Color.Secondary">No topics found.</MudText>
+            <MudButton Variant="Variant.Text"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="OpenCreateDialog">
+                Create Topic
+            </MudButton>
+        </MudStack>
     </NoRecordsContent>
     <LoadingContent>
-        <MudText Color="Color.Secondary" Class="pa-4">Loading topics…</MudText>
+        <TableLoadingSkeleton Rows="6" Columns="7" />
     </LoadingContent>
     <PagerContent>
         <MudTablePager PageSizeOptions="@(new[] { 25, 50, 100 })" />
     </PagerContent>
 </MudTable>
-
-@if (_showCreateDialog)
-{
-    <CreateTopicDialog OnClose="CloseCreateDialog" />
-}

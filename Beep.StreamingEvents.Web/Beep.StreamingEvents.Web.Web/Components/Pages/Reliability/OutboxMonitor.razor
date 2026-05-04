@@ -1,16 +1,74 @@
-@page "/outbox"
+@page "/reliability/outbox"
 @layout AdminLayout
 @inherits FluxorComponent
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>Outbox Monitor</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Outbox Monitor</MudText>
-    <MudSpacer />
-    <MudIconButton Icon="@Icons.Material.Filled.Refresh"
-                   Title="Refresh"
-                   OnClick="@(() => Dispatcher.Dispatch(new LoadOutboxAction()))" />
-</MudStack>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small">Reliability</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Outbox</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Outbox Monitor</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    The outbox tracks messages waiting to be dispatched or already delivered from durable workflow state.
+                    Use it to spot backlog and pending work, then move to DLQ or sagas when failures extend past dispatch timing.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Warning"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="RefreshOutbox">
+                        Refresh outbox
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Dlq"
+                               StartIcon="@Icons.Material.Filled.ErrorOutline">
+                        Dead letter queue
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Sagas"
+                               StartIcon="@Icons.Material.Filled.AccountTree">
+                        Sagas
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered entries</MudText>
+                        <MudText Typo="Typo.h6">@FilteredEntryCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Pending</MudText>
+                        <MudText Typo="Typo.h6">@PendingEntryCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Dispatched</MudText>
+                        <MudText Typo="Typo.h6">@DispatchedEntryCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Topics affected</MudText>
+                        <MudText Typo="Typo.h6">@AffectedTopicCount</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 @if (_state.Value.Error is { } err)
 {
@@ -28,6 +86,14 @@
                       Clearable="true"
                       Style="min-width:260px" />
         <MudCheckBox @bind-Value="_pendingOnly" Label="Pending only" />
+    </MudStack>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Showing @FilteredEntryCount of @((_state.Value.OutboxEntries?.Items ?? []).Count) outbox entr@(FilteredEntryCount == 1 ? "y" : "ies"). Exports use the filtered result set.
+        </MudText>
+        <TableExportActions OnExportCsv="ExportOutboxCsvAsync"
+                            OnExportJson="ExportOutboxJsonAsync"
+                            Disabled="@(_state.Value.IsLoadingOutbox || _isExporting || FilteredEntryCount == 0)" />
     </MudStack>
 </MudPaper>
 

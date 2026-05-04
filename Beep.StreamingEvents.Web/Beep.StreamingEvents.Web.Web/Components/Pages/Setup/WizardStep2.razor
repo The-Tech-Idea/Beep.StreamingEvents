@@ -1,33 +1,140 @@
 @layout SetupLayout
 @page "/admin/setup/step2"
 @using Beep.StreamingEvents.Web.Contracts.Admin
+@using Beep.StreamingEvents.Web.Web.Services.Setup
 @inject AdminSetupHttpClient SetupClient
 @inject NavigationManager Nav
+@inject AdminSetupDraftState SetupDraft
 
-<MudText Typo="Typo.h5" Class="mb-4">Step 2 — Create Admin Account</MudText>
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="8">
+        <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+            <MudStack Spacing="3">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle1">Create the first admin account</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        This account becomes the first secure entry point into the platform. Use an email and password that your operations team can manage safely.
+                    </MudText>
+                </MudStack>
 
-<MudTextField @bind-Value="_email"       Label="Email address" InputType="InputType.Email"
-              Variant="Variant.Outlined" Class="mb-3" />
-<MudTextField @bind-Value="_displayName" Label="Display name"
-              Variant="Variant.Outlined" Class="mb-3" />
-<MudTextField @bind-Value="_password"    Label="Password" InputType="InputType.Password"
-              Variant="Variant.Outlined" Class="mb-1"
-              HelperText="At least 10 characters, with upper, lower, digit and special character." />
+                <MudForm @ref="_form">
+                    <MudStack Spacing="2">
+                        <MudTextField T="string"
+                                      @bind-Value="_email"
+                                      Label="Email address"
+                                      Placeholder="admin@company.com"
+                                      InputType="InputType.Email"
+                                      Variant="Variant.Outlined"
+                                      Required="true"
+                                      RequiredError="Email address is required"
+                                      HelperText="Use the address that should own the first admin session."
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.AlternateEmail"
+                                      Disabled="_busy"
+                                      FullWidth="true" />
 
-@if (_errors.Length > 0)
-{
-    <MudAlert Severity="Severity.Error" Class="mt-3">
-        @foreach (var e in _errors) { <div>@e</div> }
-    </MudAlert>
-}
+                        <MudTextField T="string"
+                                      @bind-Value="_displayName"
+                                      Label="Display name"
+                                      Placeholder="Operations Admin"
+                                      Variant="Variant.Outlined"
+                                      Required="true"
+                                      RequiredError="Display name is required"
+                                      HelperText="This is the friendly name shown in the admin workspace."
+                                      Adornment="Adornment.Start"
+                                      AdornmentIcon="@Icons.Material.Filled.Badge"
+                                      Disabled="_busy"
+                                      FullWidth="true" />
 
-<MudStack Row="true" Class="mt-6" Justify="Justify.SpaceBetween">
-    <MudButton Variant="Variant.Text" OnClick="@(() => Nav.NavigateTo("/admin/setup/step1"))">Back</MudButton>
-    <MudButton Variant="Variant.Filled" Color="Color.Primary"
-               OnClick="NextAsync" Disabled="_busy">
-        @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" /> } else { <span>Next</span> }
-    </MudButton>
-</MudStack>
+                        <MudTextField T="string"
+                                      @bind-Value="_password"
+                                      Label="Password"
+                                      Placeholder="Create a strong password"
+                                      InputType="@(_showPassword ? InputType.Text : InputType.Password)"
+                                      Variant="Variant.Outlined"
+                                      Required="true"
+                                      RequiredError="Password is required"
+                                      HelperText="At least 10 characters with upper, lower, digit, and special character."
+                                      Adornment="Adornment.End"
+                                      AdornmentIcon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                      OnAdornmentClick="TogglePasswordVisibility"
+                                      Disabled="_busy"
+                                      FullWidth="true" />
+                    </MudStack>
+                </MudForm>
+
+                @if (_errors.Length > 0)
+                {
+                    <MudAlert Severity="Severity.Error">
+                        @foreach (var e in _errors)
+                        {
+                            <div>@e</div>
+                        }
+                    </MudAlert>
+                }
+
+                <MudStack Row="true" Class="mt-2" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                    <MudButton Variant="Variant.Text"
+                               StartIcon="@Icons.Material.Filled.ArrowBack"
+                               OnClick="@(() => Nav.NavigateTo("/admin/setup/step1"))"
+                               Disabled="_busy">
+                        Back
+                    </MudButton>
+
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               EndIcon="@(_busy ? null : Icons.Material.Filled.ArrowForward)"
+                               OnClick="NextAsync"
+                               Disabled="_busy">
+                        @if (_busy)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <span>Saving account...</span>
+                        }
+                        else
+                        {
+                            <span>Continue to authentication</span>
+                        }
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="4">
+        <MudStack Spacing="2">
+            <MudPaper Elevation="0" Class="beep-beginner-callout">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle1">What this account does</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        This user signs in immediately after setup and becomes the first administrator for the workspace.
+                    </MudText>
+                </MudStack>
+            </MudPaper>
+
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudStack Spacing="2" Class="beep-beginner-tip-list">
+                    <MudText Typo="Typo.subtitle2">Checklist</MudText>
+
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Start">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">Use a shared operations mailbox or another durable admin address.</MudText>
+                    </MudStack>
+
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Start">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">Choose a display name your team will recognize in audit and admin screens.</MudText>
+                    </MudStack>
+
+                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Start">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                        <MudText Typo="Typo.body2">Store the password in your team secret manager before moving on.</MudText>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudStack>
+    </MudItem>
+</MudGrid>
 
 @code {
     private string _email       = "";
@@ -35,9 +142,33 @@
     private string _password    = "";
     private string[] _errors    = [];
     private bool _busy;
+    private bool _showPassword;
+    private MudForm? _form;
+
+    protected override void OnInitialized()
+    {
+        if (!SetupDraft.HasStep2)
+        {
+            return;
+        }
+
+        _email = SetupDraft.AdminEmail;
+        _displayName = SetupDraft.AdminDisplayName;
+    }
 
     private async Task NextAsync()
     {
+        if (_form is not null)
+        {
+            await _form.Validate();
+            if (!_form.IsValid)
+            {
+                return;
+            }
+        }
+
+        SetupDraft.SaveStep2(_email, _displayName);
+
         _busy = true;
         _errors = [];
         var errs = await SetupClient.PostStep2Async(new Step2Request(_email, _displayName, _password));
@@ -46,5 +177,10 @@
         else
             _errors = errs;
         _busy = false;
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPassword = !_showPassword;
     }
 }

@@ -29,6 +29,8 @@ public sealed class ConfigurationCentralizationRegressionTest
             config.SetNormalized("role", "Broker");
             config.Set("storage.provider", "file");
             config.Set("storage.file.data.dir", "./data");
+            config.Set("storage.file.segment.max.bytes", "2048");
+            config.Set("storage.file.index.interval", "128");
             config.Set("cluster.enabled", true);
             config.Set("cluster.seeds", "http://localhost:9090,http://localhost:9091");
             config.Set("cluster.replication.factor", 2);
@@ -42,11 +44,17 @@ public sealed class ConfigurationCentralizationRegressionTest
             var loaded = await BeepStreamConfigFile.LoadJsonAsync(path);
 
             Assert.Contains("\"configVersion\": 1", json, StringComparison.Ordinal);
+            Assert.Contains("\"provider\": \"file\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"dataDirectory\": \"./data\"", json, StringComparison.Ordinal);
+            Assert.Contains("\"segmentSizeBytes\": 2048", json, StringComparison.Ordinal);
+            Assert.Contains("\"indexIntervalBytes\": 128", json, StringComparison.Ordinal);
             Assert.Equal("node-a", loaded.GetString("node.id"));
             Assert.Equal("Node A", loaded.GetString("node.display.name"));
             Assert.Equal("Broker", loaded.GetString("node.role"));
             Assert.Equal("file", loaded.GetString("storage.provider"));
             Assert.Equal("./data", loaded.GetString("storage.file.data.dir"));
+            Assert.Equal(2048, loaded.GetLong("storage.file.segment.max.bytes"));
+            Assert.Equal(128, loaded.GetInt("storage.file.index.interval"));
             Assert.Equal("http://localhost:9090,http://localhost:9091", loaded.GetString("cluster.seeds"));
             Assert.True(loaded.GetBool("http.enabled"));
             Assert.Equal(9090, loaded.GetInt("http.port"));
@@ -147,6 +155,46 @@ public sealed class ConfigurationCentralizationRegressionTest
         Assert.Contains(report.Warnings, warning =>
             warning.Contains("storage:file:dataDir", StringComparison.OrdinalIgnoreCase)
             && warning.Contains("storage.file.data.dir", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Validate_WhenFileStorageIsInferred_FileSettingsStillRequireDataDirectory()
+    {
+        var config = new BeepStreamConfigFile();
+        config.Set("storage.file.segment.max.bytes", "4096");
+
+        var issues = config.Validate();
+
+        Assert.Contains(issues, issue =>
+            issue.Contains("File storage settings require storage.file.data.dir", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Validate_FileStorageSettings_RequirePositiveNumbersAndConsistentOrdering()
+    {
+        var config = new BeepStreamConfigFile();
+        config.Set("storage.provider", "file");
+        config.Set("storage.file.data.dir", "./data");
+        config.Set("storage.file.segment.max.bytes", "0");
+        config.Set("storage.file.index.interval", "-1");
+
+        var issues = config.Validate();
+
+        Assert.Contains(issues, issue =>
+            issue.Contains("storage.file.segment.max.bytes", StringComparison.OrdinalIgnoreCase)
+            && issue.Contains("positive integer", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(issues, issue =>
+            issue.Contains("storage.file.index.interval", StringComparison.OrdinalIgnoreCase)
+            && issue.Contains("positive integer", StringComparison.OrdinalIgnoreCase));
+
+        config.Set("storage.file.segment.max.bytes", "1024");
+        config.Set("storage.file.index.interval", "2048");
+
+        issues = config.Validate();
+
+        Assert.Contains(issues, issue =>
+            issue.Contains("storage.file.index.interval", StringComparison.OrdinalIgnoreCase)
+            && issue.Contains("less than or equal", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

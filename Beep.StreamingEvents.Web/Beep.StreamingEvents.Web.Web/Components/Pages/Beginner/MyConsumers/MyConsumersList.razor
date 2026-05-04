@@ -1,0 +1,261 @@
+@page "/beginner/my-consumers"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@inject IStreamingAdminClient AdminClient
+@inject IUIModeService ModeService
+@inject NavigationManager Nav
+
+<div class="beep-beginner-home">
+    <MudPaper Elevation="0" Class="beep-beginner-hero mb-6">
+        <MudGrid Spacing="4">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Consumers</MudChip>
+                    <MudText Typo="Typo.h3">Consumers read messages from your topics</MudText>
+                    <MudText Typo="Typo.body1" Color="Color.Secondary">
+                        Once a topic exists, add a consumer group so another app can start reading messages.
+                        Open advanced details only when you need lag, membership, or offset controls.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Class="mt-2 beep-beginner-hero-actions">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateConsumer)">
+                            Create consumer
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="OpenRecommendedActionAsync">
+                            @RecommendedActionText
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudPaper Elevation="0" Class="beep-beginner-focus-card">
+                    @if (_loading)
+                    {
+                        <MudStack Spacing="2" AlignItems="AlignItems.Center" Justify="Justify.Center" Class="beep-beginner-focus-loading">
+                            <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Loading consumer groups...</MudText>
+                        </MudStack>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption" Class="beep-kicker">Recommended next step</MudText>
+                        <MudChip T="string" Color="@RecommendedColor" Variant="Variant.Outlined" Size="Size.Small" Class="mt-3">
+                            @RecommendedLabel
+                        </MudChip>
+                        <MudText Typo="Typo.h5" Class="mt-3 mb-1">@RecommendedTitle</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@RecommendedDescription</MudText>
+                        <MudButton Variant="Variant.Filled" Color="@RecommendedColor" Class="mt-4" OnClick="OpenRecommendedActionAsync">
+                            @RecommendedActionText
+                        </MudButton>
+                    }
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadConsumers">Retry</MudLink></MudAlert>
+    }
+
+    @if (_loading)
+    {
+        <MudGrid Spacing="4" Class="mb-6">
+            @for (int i = 0; i < 3; i++)
+            {
+                <MudItem xs="12" sm="6" md="4">
+                    <MudSkeleton Width="100%" Height="96px" AnimationType="AnimationType.Wave" />
+                </MudItem>
+            }
+        </MudGrid>
+    }
+    else
+    {
+        <MudGrid Spacing="4" Class="mb-6">
+            <MudItem xs="12" sm="6" md="4">
+                <SimpleMetricCard Label="Consumer groups" Value="@_consumers.Count.ToString()" StatusColor="Color.Primary" HelpText="Each consumer group reads messages independently" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="4">
+                <SimpleMetricCard Label="Members running" Value="@_totalMembers.ToString()" StatusColor="Color.Success" HelpText="Members are the active readers inside your consumer groups" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="4">
+                <SimpleMetricCard Label="Need attention" Value="@_attentionCount.ToString()" StatusColor="@(_attentionCount > 0 ? Color.Warning : Color.Success)" HelpText="Groups with lag or non-stable state may need review" />
+            </MudItem>
+        </MudGrid>
+    }
+
+    <MudGrid Spacing="4">
+        <MudItem xs="12" lg="8">
+            <MudText Typo="Typo.h5" Class="mb-1">Review your consumer groups</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+                This view keeps the basics visible: whether a group is healthy, how many members it has, and whether lag needs attention.
+            </MudText>
+
+            @if (!_loading && _consumers.Count == 0 && _error is null)
+            {
+                <MudPaper Elevation="0" Class="beep-beginner-empty-state text-center">
+                    <MudIcon Icon="@Icons.Material.Filled.GroupOff" Size="Size.Large" Color="Color.Secondary" />
+                    <MudText Typo="Typo.h5" Class="mt-4">No consumer groups yet</MudText>
+                    <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
+                        Create a consumer group so messages from your topics can start being read.
+                    </MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateConsumer)">
+                        <MudIcon Icon="@Icons.Material.Filled.GroupAdd" Class="mr-2" /> Create consumer
+                    </MudButton>
+                </MudPaper>
+            }
+            else if (_loading)
+            {
+                @for (int i = 0; i < 3; i++)
+                {
+                    <MudSkeleton Width="100%" Height="112px" Class="mb-3" AnimationType="AnimationType.Wave" />
+                }
+            }
+            else
+            {
+                <MudGrid Spacing="3">
+                    @foreach (var consumer in _consumers)
+                    {
+                        <MudItem xs="12" md="6">
+                            <MudPaper Elevation="0" Class="pa-4 beep-beginner-collection-card">
+                                <MudStack Spacing="2">
+                                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                                        <MudText Typo="Typo.h6">@consumer.GroupId</MudText>
+                                        <MudChip T="string" Size="Size.Small" Color="@GetStateColor(consumer.State)" Variant="Variant.Outlined">
+                                            @consumer.State
+                                        </MudChip>
+                                    </MudStack>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                        @consumer.MemberCount member(s) active, lag: @consumer.TotalLag.
+                                        @(NeedsAttention(consumer) ? "This group may need review." : "This group looks healthy right now.")
+                                    </MudText>
+                                    <MudStack Row="true" Spacing="2" Class="beep-beginner-collection-actions">
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSendMessage)">
+                                            Send test message
+                                        </MudButton>
+                                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="()=>OpenAdvancedAsync(NavConstants.ConsumerDetail(consumer.GroupId))">
+                                            Open advanced details
+                                        </MudButton>
+                                    </MudStack>
+                                </MudStack>
+                            </MudPaper>
+                        </MudItem>
+                    }
+                </MudGrid>
+            }
+        </MudItem>
+
+        <MudItem xs="12" lg="4">
+            <MudPaper Elevation="0" Class="beep-beginner-side-panel">
+                <MudText Typo="Typo.h5" Class="mb-1">What healthy looks like</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    A healthy consumer group is usually stable, has active members, and is not building a large lag backlog.
+                </MudText>
+                <MudStack Spacing="2" Class="mt-4">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateConsumer)">
+                        Add another consumer
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSendMessage)">
+                        Send another message
+                    </MudButton>
+                    @if (_attentionCount > 0)
+                    {
+                        <MudButton Variant="Variant.Text" Color="Color.Warning" OnClick="OpenRecommendedActionAsync">
+                            Review attention items
+                        </MudButton>
+                    }
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</div>
+
+@code {
+    private List<ConsumerGroupSummaryDto> _consumers = [];
+    private bool _loading;
+    private string? _error;
+    private int _totalMembers;
+    private int _attentionCount;
+
+    protected override async Task OnInitializedAsync() => await LoadConsumers();
+
+    private async Task LoadConsumers()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await AdminClient.GetConsumerGroupsAsync(page: 1, pageSize: 100);
+            _consumers = result.IsSuccess ? result.Value.Items.ToList() : [];
+            _totalMembers = 0;
+            _attentionCount = 0;
+            foreach (var consumer in _consumers)
+            {
+                _totalMembers += consumer.MemberCount;
+                if (NeedsAttention(consumer))
+                {
+                    _attentionCount++;
+                }
+            }
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private string RecommendedLabel => _consumers.Count == 0 ? "Start here" : _attentionCount > 0 ? "Needs attention" : "Looks healthy";
+    private string RecommendedTitle => _consumers.Count == 0
+        ? "Create your first consumer"
+        : _attentionCount > 0
+            ? "Review a consumer group that needs attention"
+            : "Your consumer groups are ready";
+    private string RecommendedDescription => _consumers.Count == 0
+        ? "Create a consumer group so messages from your topics can be read by another app."
+        : _attentionCount > 0
+            ? "At least one group has lag or a non-stable state. Use advanced details for deeper inspection."
+            : "Your groups look healthy. Send another message to keep testing the flow.";
+    private string RecommendedActionText => _consumers.Count == 0 ? "Create consumer" : _attentionCount > 0 ? "Review group" : "Send message";
+    private Color RecommendedColor => _consumers.Count == 0 ? Color.Success : _attentionCount > 0 ? Color.Warning : Color.Success;
+
+    private async Task OpenRecommendedActionAsync()
+    {
+        if (_consumers.Count == 0)
+        {
+            Nav.NavigateTo(NavConstants.BeginnerCreateConsumer);
+            return;
+        }
+
+        if (_attentionCount > 0)
+        {
+            foreach (var consumer in _consumers)
+            {
+                if (NeedsAttention(consumer))
+                {
+                    await OpenAdvancedAsync(NavConstants.ConsumerDetail(consumer.GroupId));
+                    return;
+                }
+            }
+        }
+
+        Nav.NavigateTo(NavConstants.BeginnerSendMessage);
+    }
+
+    private static bool NeedsAttention(ConsumerGroupSummaryDto consumer)
+        => consumer.TotalLag > 0 || !string.Equals(consumer.State, "Stable", StringComparison.OrdinalIgnoreCase);
+
+    private static Color GetStateColor(string? state)
+        => state switch
+        {
+            "Stable" => Color.Success,
+            "Empty" => Color.Warning,
+            _ => Color.Error
+        };
+
+    private async Task OpenAdvancedAsync(string route)
+    {
+        await ModeService.SetModeAsync(UIMode.Advanced);
+        Nav.NavigateTo(route);
+    }
+}

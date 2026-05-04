@@ -1,16 +1,74 @@
-@page "/sagas"
+@page "/reliability/sagas"
 @layout AdminLayout
 @inherits FluxorComponent
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>Saga Tracker</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Saga Tracker</MudText>
-    <MudSpacer />
-    <MudIconButton Icon="@Icons.Material.Filled.Refresh"
-                   Title="Refresh"
-                   OnClick="@(() => Dispatcher.Dispatch(new LoadSagasAction()))" />
-</MudStack>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small">Reliability</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Sagas</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Saga Tracker</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Saga tracking helps you follow multi-step workflows across services. Use this page to spot failed or compensating runs,
+                    then move to DLQ or Outbox when the issue is tied to message delivery rather than orchestration state.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Warning"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="RefreshSagas">
+                        Refresh sagas
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Dlq"
+                               StartIcon="@Icons.Material.Filled.ErrorOutline">
+                        Dead letter queue
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Outbox"
+                               StartIcon="@Icons.Material.Filled.Outbox">
+                        Outbox
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered sagas</MudText>
+                        <MudText Typo="Typo.h6">@FilteredSagaCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Running</MudText>
+                        <MudText Typo="Typo.h6">@RunningSagaCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Failed</MudText>
+                        <MudText Typo="Typo.h6">@FailedSagaCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Workflow types</MudText>
+                        <MudText Typo="Typo.h6">@DistinctSagaTypeCount</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 @if (_state.Value.Error is { } err)
 {
@@ -34,6 +92,14 @@
             <MudSelectItem Value="@("Failed")">Failed</MudSelectItem>
             <MudSelectItem Value="@("Compensating")">Compensating</MudSelectItem>
         </MudSelect>
+    </MudStack>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Showing @FilteredSagaCount of @((_state.Value.SagaInstances?.Items ?? []).Count) saga instance(s). Exports use the filtered result set.
+        </MudText>
+        <TableExportActions OnExportCsv="ExportSagasCsvAsync"
+                            OnExportJson="ExportSagasJsonAsync"
+                            Disabled="@(_state.Value.IsLoadingSagas || _isExporting || FilteredSagaCount == 0)" />
     </MudStack>
 </MudPaper>
 

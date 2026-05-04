@@ -17,10 +17,28 @@ public partial class RateLimitsPage
     private string _schedTopic = string.Empty;
     private bool _isLoading;
     private string? _error;
+    private int _activeTabIndex;
     private RateLimitConfigDto? _selectedLimit;
     private TenantQuotaDto? _selectedQuota;
     private TenantUsageDto? _selectedUsage;
     private IReadOnlyList<ScheduledMessageDto> _scheduledMessages = [];
+    private string SelectedRateLimitLabel => _selectedLimit is null ? "Not loaded" : "Loaded";
+    private string SelectedQuotaLabel => _selectedQuota is null ? "Not loaded" : "Loaded";
+    private string SelectedUsageLabel => _selectedUsage is null ? "Not loaded" : "Loaded";
+    private int ScheduledMessageCount => _scheduledMessages.Count;
+
+    private void OnTabChanged(int index) => _activeTabIndex = index;
+
+    private Task RetryCurrentTabAsync() => _activeTabIndex switch
+    {
+        0 => LookupRateLimit(),
+        1 => RetryQuotaTabAsync(),
+        2 => LookupScheduled(),
+        _ => Task.CompletedTask
+    };
+
+    private Task RetryQuotaTabAsync() =>
+        _selectedUsage is not null ? LookupUsage() : LookupQuota();
 
     // ── Rate Limits ──────────────────────────────────────────────────────────
 
@@ -70,7 +88,18 @@ public partial class RateLimitsPage
         if (string.IsNullOrWhiteSpace(_clientId) || string.IsNullOrWhiteSpace(_rlTopic))
             return;
 
-        var result = await AdminClient.RemoveRateLimitAsync(_clientId.Trim(), _rlTopic.Trim());
+        var clientId = _clientId.Trim();
+        var topic = _rlTopic.Trim();
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Remove Rate Limit",
+            $"Are you sure you want to remove the rate limit for client '{clientId}' on topic '{topic}'?",
+            yesText: "Remove",
+            cancelText: "Cancel");
+
+        if (confirmed != true)
+            return;
+
+        var result = await AdminClient.RemoveRateLimitAsync(clientId, topic);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to remove rate limit";
@@ -178,7 +207,20 @@ public partial class RateLimitsPage
 
     private async Task CancelScheduled(string scheduleId)
     {
-        var result = await AdminClient.CancelScheduledMessageAsync(scheduleId);
+        if (string.IsNullOrWhiteSpace(scheduleId))
+            return;
+
+        var trimmedScheduleId = scheduleId.Trim();
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Cancel Scheduled Message",
+            $"Are you sure you want to cancel scheduled message '{trimmedScheduleId}'?",
+            yesText: "Cancel Message",
+            cancelText: "Keep");
+
+        if (confirmed != true)
+            return;
+
+        var result = await AdminClient.CancelScheduledMessageAsync(trimmedScheduleId);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to cancel scheduled message";

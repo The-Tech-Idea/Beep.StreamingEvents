@@ -1,4 +1,6 @@
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Constants;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using MudBlazor;
@@ -38,11 +40,7 @@ public sealed partial class SchemaDetail
 
     protected override async Task OnParametersSetAsync()
     {
-        _breadcrumbs =
-        [
-            new BreadcrumbItem("Schemas", href: "/schemas"),
-            new BreadcrumbItem(Subject, href: null, disabled: true)
-        ];
+        _breadcrumbs = BreadcrumbFactory.SchemaDetail(Subject);
 
         _showDiff = false;
         _previousSchema = null;
@@ -193,7 +191,7 @@ public sealed partial class SchemaDetail
 
             if (AvailableVersions.Count == 0)
             {
-                Nav.NavigateTo("/schemas");
+                Nav.NavigateTo(NavConstants.Schemas);
                 return;
             }
 

@@ -1,9 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using MudBlazor;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Components.Shared;
+using Beep.StreamingEvents.Web.Web.Services.Export;
 using TheTechIdea.Beep.StreamandEvents;
 using TheTechIdea.Beep.StreamandEvents.Admin;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
@@ -14,10 +18,19 @@ public partial class NodeList
 {
     [Inject] private IDialogService         DialogService { get; set; } = default!;
     [Inject] private IStreamingAdminClient  AdminClient   { get; set; } = default!;
+    [Inject] private ISnackbar              Snackbar      { get; set; } = default!;
+    [Inject] private IJSRuntime             JS            { get; set; } = default!;
+
+    private static readonly IReadOnlyList<TableExportColumn<NodeSummaryDto>> _nodeExportColumns =
+        NodeColumnRegistry.Columns;
 
     private IReadOnlyList<NodeSummaryDto> _nodes = Array.Empty<NodeSummaryDto>();
+    private string _searchText = string.Empty;
+    private string _roleFilter = string.Empty;
+    private string _statusFilter = string.Empty;
     private bool _isLoadingNodes;
     private bool _isWorking;
+    private bool _isExporting;
     private string? _loadError;
     private string? _workError;
 
@@ -38,14 +51,36 @@ public partial class NodeList
 
     private bool EditUsesDataDirectory    => _editProvider == "file";
     private bool EditUsesConnectionString => _editProvider is "sqlite" or "litedb" or "postgres" or "sqlserver" or "redis";
+    private IReadOnlyList<NodeSummaryDto> FilteredNodes => _nodes
+        .Where(MatchesFilters)
+        .OrderBy(node => node.NodeId, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    private IReadOnlyList<string> AvailableRoles => _nodes
+        .Select(node => node.Role)
+        .Where(role => !string.IsNullOrWhiteSpace(role))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(role => role, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    private IReadOnlyList<string> AvailableStatuses => _nodes
+        .Select(node => node.Status)
+        .Where(status => !string.IsNullOrWhiteSpace(status))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(status => status, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    private int HealthyNodeCount => FilteredNodes.Count(node => string.Equals(node.Status, "Running", StringComparison.OrdinalIgnoreCase));
+    private int ControllerNodeCount => FilteredNodes.Count(node => string.Equals(node.Role, "ControllerBroker", StringComparison.OrdinalIgnoreCase));
+    private int AssignedPartitionTotal => FilteredNodes.Sum(node => node.AssignedPartitionCount);
+    private string NodesEmptyStateMessage => _nodes.Count == 0
+        ? "No registered nodes found. Use Discover Nodes for localhost/network scans or Add Node for a manual entry. The local ApiService runtime is configured separately on the Local Runtime page."
+        : "No registered nodes match the current filters.";
 
     protected override Task OnInitializedAsync()
         => LoadNodesAsync();
 
     private async Task OpenRegisterNodeDialog()
     {
-        var dialog = await DialogService.ShowAsync<RegisterNodeDialog>("Register Node",
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        var dialog = await DialogService.ShowAsync<NodeWizard>("Add Node",
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
         var result = await dialog.Result;
         if (result is not null && !result.Canceled)
             await LoadNodesAsync();
@@ -292,7 +327,7 @@ public partial class NodeList
 
     private async Task ConfirmRemove(string nodeId)
     {
-        var confirmed = await DialogService.ShowMessageBox(
+        var confirmed = await DialogService.ShowMessageBoxAsync(
             "Remove Node",
             $"Remove node '{nodeId}' from the cluster? This action cannot be undone.",
             yesText: "Remove", cancelText: "Cancel");
@@ -339,6 +374,58 @@ public partial class NodeList
         }
 
         await ShowNodeDetails(node);
+    }
+
+    private Task ExportNodesCsvAsync()
+        => ExportNodesAsync(
+            "csv",
+            "text/csv;charset=utf-8",
+            nodes => TableExportHelpers.ToCsv(nodes, _nodeExportColumns),
+            count => $"Exported {count} filtered node record(s) as CSV.");
+
+    private Task ExportNodesJsonAsync()
+        => ExportNodesAsync(
+            "json",
+            "application/json;charset=utf-8",
+            nodes => TableExportHelpers.ToJson(nodes, _nodeExportColumns),
+            count => $"Exported {count} filtered node record(s) as JSON.");
+
+    private async Task ExportNodesAsync(
+        string extension,
+        string contentType,
+        Func<IReadOnlyList<NodeSummaryDto>, string> contentFactory,
+        Func<int, string> successMessageFactory)
+    {
+        var nodes = FilteredNodes;
+        if (nodes.Count == 0)
+            return;
+
+        _isExporting = true;
+        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+
+        try
+        {
+            var content = contentFactory(nodes);
+            var fileName = TableExportHelpers.BuildFileName("cluster-nodes", extension);
+
+            await JS.InvokeVoidAsync("fileDownloads.downloadText", fileName, content, contentType).ConfigureAwait(false);
+            Snackbar.Add(successMessageFactory(nodes.Count), Severity.Success);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _isExporting = false;
+            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+        }
     }
 
     private static string FormatUptime(TimeSpan? uptime)
@@ -416,4 +503,36 @@ public partial class NodeList
             _ => "In-memory provider with no extra persisted storage settings.",
         };
     }
+
+    private bool MatchesFilters(NodeSummaryDto node)
+    {
+        if (!string.IsNullOrWhiteSpace(_roleFilter)
+            && !string.Equals(node.Role, _roleFilter, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_statusFilter)
+            && !string.Equals(node.Status, _statusFilter, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(_searchText))
+            return true;
+
+        return Contains(node.NodeId, _searchText)
+            || Contains(node.ClusterId, _searchText)
+            || Contains(node.Role, _searchText)
+            || Contains(node.Status, _searchText)
+            || Contains(node.Host, _searchText)
+            || Contains(node.Url, _searchText)
+            || Contains(node.Label, _searchText)
+            || Contains(node.StorageProvider, _searchText)
+            || node.Port.ToString().Contains(_searchText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool Contains(string? value, string searchText)
+        => !string.IsNullOrWhiteSpace(value)
+            && value.Contains(searchText, StringComparison.OrdinalIgnoreCase);
 }

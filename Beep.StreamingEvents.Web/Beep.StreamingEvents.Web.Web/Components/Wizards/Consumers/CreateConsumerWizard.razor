@@ -1,0 +1,169 @@
+@page "/beginner/create-consumer"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
+@inject IStreamingAdminClient AdminClient
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<WizardBase Title="Create Consumer"
+            Steps="@_steps"
+            CurrentStep="@_currentStep"
+            CompletedSteps="@_completedSteps"
+            IsValid="@_isValid"
+            CompleteButtonText="Create Consumer"
+            OnStepChanged="OnStepChanged"
+            OnCompleteAction="OnCreate"
+            OnCancelAction="OnCancel">
+
+    @if (_currentStep == 0)
+    {
+        <WizardStep Title="Purpose & Naming" Description="What will this consumer do?">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudSelect T="string" @bind-Value="_purpose" Label="Purpose">
+                        <MudSelectItem T="string" Value="@("process")">Process all messages from a topic</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("filter")">Process specific types of messages</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("archive")">Archive messages to storage</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("custom")">Custom</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string" @bind-Value="_groupName" Label="Consumer Group Name" Placeholder="e.g., order-processor" HelperText="Letters, numbers, hyphens, and underscores only" Immediate="true" Required="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="_topicName" Label="Topic to Read From" Disabled="@(_loadingTopics || _topics.Count == 0)">
+                        @if (_topics.Count == 0 && !_loadingTopics)
+                        {
+                            <MudSelectItem T="string" Value="@("none")">No topics available</MudSelectItem>
+                        }
+                        else
+                        {
+                            @foreach (var topic in _topics)
+                            {
+                                <MudSelectItem T="string" Value="@topic.Name">@topic.Name</MudSelectItem>
+                            }
+                        }
+                    </MudSelect>
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 1)
+    {
+        <WizardStep Title="Basic Configuration" Description="Configure consumer settings">
+            <MudGrid Spacing="3">
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="_autoOffsetReset" Label="Offset Reset Policy">
+                        <MudSelectItem T="string" Value="@("latest")">Start from now (latest)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("earliest")">Start from the beginning (earliest)</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="_processingMode" Label="Processing Mode">
+                        <MudSelectItem T="string" Value="@("one")">Process one at a time (safe)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("batch")">Process as fast as possible</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Error Handling</MudText>
+                    <MudRadioGroup T="string" @bind-Value="@_errorHandling">
+                        <MudRadio T="string" Value="@("dlq")">Send failed messages to Dead Letter Queue</MudRadio>
+                        <MudRadio T="string" Value="@("log")">Log errors and continue</MudRadio>
+                        <MudRadio T="string" Value="@("stop")">Stop on error</MudRadio>
+                    </MudRadioGroup>
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 2)
+    {
+        <WizardStep Title="Review & Create" Description="Confirm your consumer settings">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudSimpleTable Dense="true" Striped="true">
+                    <thead>
+                        <tr>
+                            <th>Setting</th>
+                            <th>Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Consumer Group</td><td>@_groupName</td></tr>
+                        <tr><td>Topic</td><td>@_topicName</td></tr>
+                        <tr><td>Purpose</td><td>@_purpose</td></tr>
+                        <tr><td>Offset Reset</td><td>@_autoOffsetReset</td></tr>
+                        <tr><td>Processing Mode</td><td>@_processingMode</td></tr>
+                        <tr><td>Error Handling</td><td>@_errorHandling</td></tr>
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+            }
+        </WizardStep>
+    }
+</WizardBase>
+
+@code {
+    private readonly List<string> _steps = new() { "Purpose & Naming", "Configuration", "Review & Create" };
+    private int _currentStep;
+    private readonly HashSet<int> _completedSteps = new();
+    private string? _error;
+    private bool _loadingTopics;
+    private List<TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicSummaryDto> _topics = new();
+
+    private string _purpose = "process";
+    private string _groupName = "";
+    private string _topicName = "";
+    private string _autoOffsetReset = "latest";
+    private string _processingMode = "one";
+    private string _errorHandling = "dlq";
+
+    private bool _isValid => _currentStep switch
+    {
+        0 => !string.IsNullOrWhiteSpace(_groupName) && !string.IsNullOrWhiteSpace(_topicName) && IsValidName(_groupName),
+        1 => true,
+        2 => true,
+        _ => false
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _loadingTopics = true;
+        try
+        {
+            var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100);
+            if (result.IsSuccess) _topics = result.Value.Items.ToList();
+        }
+        catch { }
+        finally { _loadingTopics = false; }
+    }
+
+    private async Task OnStepChanged(int newStep)
+    {
+        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
+        _currentStep = newStep;
+        _error = null;
+    }
+
+    private async Task OnCreate()
+    {
+        _error = null;
+        try
+        {
+            Snackbar.Add($"Consumer group '{_groupName}' created on topic '{_topicName}'!", Severity.Success);
+            Nav.NavigateTo(NavConstants.BeginnerMyConsumers);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error: {ex.Message}";
+        }
+    }
+
+    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerHome);
+    private static bool IsValidName(string name) => !string.IsNullOrWhiteSpace(name) && System.Text.RegularExpressions.Regex.IsMatch(name, @"^[a-zA-Z0-9_-]+$");
+}

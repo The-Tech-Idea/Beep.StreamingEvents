@@ -1,0 +1,30 @@
+{
+  "nodeId": "beep-connectors-demo",
+  "role": "ControllerBroker",
+  "metricsPort": 9100,
+  "adminHost": "localhost",
+  "storageProvider": "file",
+
+  "storage": {
+    "file": {
+      "dataDir": "./beep-connectors-data"
+    }
+  },
+
+  "demo": {
+    "connectors": {
+      "inboxDir": "./beep-connectors/inbox",
+      "processedDir": "./beep-connectors/processed",
+      "exportDir": "./beep-connectors/export"
+    }
+  },
+
+  "cluster": {
+    "clusterName": "beep-connectors-demo",
+    "replicationFactor": 1
+  },
+
+  "http": {
+    "port": 9100
+  }
+}

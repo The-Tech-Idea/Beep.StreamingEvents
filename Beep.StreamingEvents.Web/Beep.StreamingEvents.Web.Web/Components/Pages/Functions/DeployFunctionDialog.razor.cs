@@ -7,7 +7,7 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Functions;
 
 public partial class DeployFunctionDialog
 {
-    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
 
     private MudForm _form = default!;
@@ -17,7 +17,7 @@ public partial class DeployFunctionDialog
 
     private async Task Submit()
     {
-        await _form.Validate();
+        await _form.ValidateAsync();
         if (_form.IsValid)
         {
             _isSubmitting = true;

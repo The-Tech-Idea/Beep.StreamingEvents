@@ -2,7 +2,7 @@
 
 <MudPaper Elevation="1" Class="pa-4">
     <MudText Typo="Typo.subtitle1" Class="mb-2">@Title</MudText>
-    @if (Series.Count == 0 || !Series.Any(s => s.Data.Length > 0))
+    @if (Series.Count == 0 || !Series.Any(s => s.Data.Count > 0))
     {
         <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">No data available.</MudText>
     }

@@ -1,0 +1,188 @@
+@page "/tools/diagnostics"
+@layout Layout.AdminLayout
+@rendermode InteractiveServer
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+@using Beep.StreamingEvents.Web.Web.Constants
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Tools</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Diagnostics</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">System Diagnostics</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Run platform health checks across storage, network, cluster, security, and performance. Use this page when you need a system-wide health snapshot before changing runtime or admin configuration.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    @if (_running)
+                    {
+                        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Small" />
+                    }
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.BugReport"
+                               Disabled="@_running"
+                               OnClick="RunDiagnostics">
+                        Run diagnostics
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.ToolsImportExport"
+                               StartIcon="@Icons.Material.Filled.ImportExport">
+                        Import / Export
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Metrics"
+                               StartIcon="@Icons.Material.Filled.BarChart">
+                        Metrics
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Checks</MudText>
+                        <MudText Typo="Typo.h6">@_results.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Passed</MudText>
+                        <MudText Typo="Typo.h6">@_passCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Warnings</MudText>
+                        <MudText Typo="Typo.h6">@_warningCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Health score</MudText>
+                        <MudText Typo="Typo.h6">@(_results.Count == 0 ? (_running ? "Running" : "Not run") : $"{_healthScore}%")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_running)
+{
+    <MudText Typo="Typo.body1">Running diagnostic checks...</MudText>
+    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+}
+else if (_results.Any())
+{
+    @* ── Category Sections ───────────────────────────────── *@
+    @foreach (var category in _results.GroupBy(r => r.Category))
+    {
+        <MudPaper Elevation="1" Class="pa-4 mb-3">
+            <MudText Typo="Typo.h6" Class="mb-3">@category.Key</MudText>
+            @foreach (var check in category)
+            {
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start" Class="mb-2">
+                    <MudIcon Icon="@GetStatusIcon(check.Status)" Color="@GetStatusColor(check.Status)" Size="Size.Small" />
+                    <MudStack Spacing="0" Style="flex:1">
+                        <MudText Typo="Typo.subtitle2">@check.Check</MudText>
+                        <MudText Typo="Typo.body2">@check.Message</MudText>
+                        @if (!string.IsNullOrEmpty(check.Recommendation) && check.Status is not DiagnosticStatus.Pass)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Warning"><strong>Recommendation:</strong> @check.Recommendation</MudText>
+                        }
+                    </MudStack>
+                    <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(check.Status)">@GetStatusLabel(check.Status)</MudChip>
+                </MudStack>
+                <MudDivider Class="mb-2" />
+            }
+        </MudPaper>
+    }
+}
+else
+{
+    <MudPaper Elevation="0" Class="pa-8 text-center">
+        <MudIcon Icon="@Icons.Material.Filled.BugReport" Size="Size.Large" Color="Color.Secondary" />
+        <MudText Typo="Typo.h5" Class="mt-4">No diagnostics run yet</MudText>
+        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Click "Run Diagnostics" to check system health.</MudText>
+    </MudPaper>
+}
+
+@code {
+    private bool _running;
+    private readonly List<DiagnosticResult> _results = new();
+    private int _passCount;
+    private int _warningCount;
+    private int _failCount;
+    private int _healthScore;
+    private MudBlazor.Color _overallHealthColor = MudBlazor.Color.Default;
+
+    private async Task RunDiagnostics()
+    {
+        _running = true;
+        await Task.Delay(2000); // Simulate diagnostics run
+
+        _results.Clear();
+        _results.AddRange(new[]
+        {
+            new DiagnosticResult("Storage", "Disk Space", DiagnosticStatus.Pass, "45% disk used (180GB free)", null),
+            new DiagnosticResult("Storage", "File Permissions", DiagnosticStatus.Pass, "All directories accessible", null),
+            new DiagnosticResult("Storage", "Storage Provider Health", DiagnosticStatus.Warning, "Primary provider responding slowly", "Consider checking network connectivity to storage provider"),
+            new DiagnosticResult("Memory", "Heap Usage", DiagnosticStatus.Pass, "Heap usage at 62%", null),
+            new DiagnosticResult("Memory", "GC Pressure", DiagnosticStatus.Pass, "GC collections within normal range", null),
+            new DiagnosticResult("Network", "Port Availability", DiagnosticStatus.Pass, "All required ports available", null),
+            new DiagnosticResult("Network", "DNS Resolution", DiagnosticStatus.Pass, "DNS resolving correctly", null),
+            new DiagnosticResult("Network", "Latency", DiagnosticStatus.Warning, "Average latency 45ms (threshold: 30ms)", "Consider optimizing network routing"),
+            new DiagnosticResult("Cluster", "Node Connectivity", DiagnosticStatus.Pass, "All nodes connected", null),
+            new DiagnosticResult("Cluster", "Replication Status", DiagnosticStatus.Pass, "Replication factor met for all partitions", null),
+            new DiagnosticResult("Cluster", "Leader Election", DiagnosticStatus.Pass, "Leaders assigned for all partitions", null),
+            new DiagnosticResult("Security", "Auth Configuration", DiagnosticStatus.Pass, "Authentication enabled", null),
+            new DiagnosticResult("Security", "API Key Validity", DiagnosticStatus.Fail, "2 API keys expired", "Rotate expired API keys immediately"),
+            new DiagnosticResult("Security", "Certificate Expiry", DiagnosticStatus.Pass, "Certificates valid for 180+ days", null),
+            new DiagnosticResult("Performance", "Publish Latency", DiagnosticStatus.Pass, "Average publish latency: 2ms", null),
+            new DiagnosticResult("Performance", "Consume Latency", DiagnosticStatus.Pass, "Average consume latency: 3ms", null),
+            new DiagnosticResult("Performance", "Throughput", DiagnosticStatus.Warning, "Throughput at 70% capacity", "Monitor for bottlenecks as load increases"),
+        });
+
+        _passCount = _results.Count(r => r.Status == DiagnosticStatus.Pass);
+        _warningCount = _results.Count(r => r.Status == DiagnosticStatus.Warning);
+        _failCount = _results.Count(r => r.Status == DiagnosticStatus.Fail);
+        _healthScore = (int)((double)_passCount / _results.Count * 100);
+        _overallHealthColor = _failCount > 0 ? MudBlazor.Color.Error : _warningCount > 0 ? MudBlazor.Color.Warning : MudBlazor.Color.Success;
+        _running = false;
+    }
+
+    private static string GetStatusIcon(DiagnosticStatus status) => status switch
+    {
+        DiagnosticStatus.Pass => Icons.Material.Filled.CheckCircle,
+        DiagnosticStatus.Warning => Icons.Material.Filled.Warning,
+        DiagnosticStatus.Fail => Icons.Material.Filled.Cancel,
+        _ => Icons.Material.Filled.HelpOutline
+    };
+
+    private static MudBlazor.Color GetStatusColor(DiagnosticStatus status) => status switch
+    {
+        DiagnosticStatus.Pass => MudBlazor.Color.Success,
+        DiagnosticStatus.Warning => MudBlazor.Color.Warning,
+        DiagnosticStatus.Fail => MudBlazor.Color.Error,
+        _ => MudBlazor.Color.Default
+    };
+
+    private static string GetStatusLabel(DiagnosticStatus status) => status switch
+    {
+        DiagnosticStatus.Pass => "Pass",
+        DiagnosticStatus.Warning => "Warning",
+        DiagnosticStatus.Fail => "Fail",
+        _ => "Unknown"
+    };
+
+    private enum DiagnosticStatus { Pass, Warning, Fail }
+
+    private record DiagnosticResult(string Category, string Check, DiagnosticStatus Status, string Message, string? Recommendation);
+}

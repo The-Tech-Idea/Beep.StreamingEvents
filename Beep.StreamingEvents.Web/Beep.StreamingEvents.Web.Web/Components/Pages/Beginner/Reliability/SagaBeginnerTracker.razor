@@ -1,0 +1,91 @@
+@page "/beginner/sagas"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@inject IStreamingAdminClient AdminClient
+@inject IUIModeService ModeService
+@inject NavigationManager Nav
+
+<MudText Typo="Typo.h4" Class="mb-2">Saga Workflows</MudText>
+<MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
+    Sagas coordinate distributed transactions across multiple services.
+</MudText>
+
+@if (_loading)
+{
+    @for (int i = 0; i < 3; i++)
+    {
+        <MudSkeleton Width="100%" Height="100px" Class="mb-2" AnimationType="AnimationType.Wave" />
+    }
+}
+else if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadSagas">Retry</MudLink></MudAlert>
+}
+else if (_sagas.Count == 0)
+{
+    <MudPaper Elevation="0" Class="pa-8 text-center">
+        <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Large" Color="Color.Secondary" />
+        <MudText Typo="Typo.h5" Class="mt-4">No active workflows</MudText>
+        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Sagas help you manage complex multi-step processes.</MudText>
+    </MudPaper>
+}
+else
+{
+    <MudGrid Spacing="3">
+        @foreach (var saga in _sagas)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <MudPaper Elevation="2" Class="pa-4">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" Class="mb-2">
+                        <MudText Typo="Typo.h6">@saga.SagaType</MudText>
+                        <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(saga.Status)">@saga.Status</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">Current step: @(saga.CurrentStep ?? "Starting")</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">@saga.Steps.Count step(s)</MudText>
+                    <MudStack Row="true" Spacing="2">
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="()=>OpenAdvancedAsync(NavConstants.Sagas)">Open Advanced Details</MudButton>
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+        }
+    </MudGrid>
+}
+
+@code {
+    private List<SagaInstanceDto> _sagas = [];
+    private bool _loading;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync() => await LoadSagas();
+
+    private async Task LoadSagas()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var result = await AdminClient.GetSagaInstancesAsync(page: 1, pageSize: 50);
+            _sagas = result.IsSuccess ? result.Value.Items.ToList() : [];
+        }
+        catch (Exception ex) { _error = ex.Message; }
+        finally { _loading = false; }
+    }
+
+    private static MudBlazor.Color GetStatusColor(string? status) => status?.ToLower() switch
+    {
+        "running" => MudBlazor.Color.Info,
+        "completed" => MudBlazor.Color.Success,
+        "failed" => MudBlazor.Color.Error,
+        "compensating" => MudBlazor.Color.Warning,
+        _ => MudBlazor.Color.Default
+    };
+
+    private async Task OpenAdvancedAsync(string route)
+    {
+        await ModeService.SetModeAsync(UIMode.Advanced);
+        Nav.NavigateTo(route);
+    }
+}

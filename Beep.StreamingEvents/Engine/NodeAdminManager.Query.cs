@@ -14,11 +14,31 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         /// <inheritdoc/>
         public IReadOnlyList<RemoteNodeInfo> GetAllNodes()
-            => _projectionStore.GetAllNodesAsync().GetAwaiter().GetResult();
+        {
+            try
+            {
+                return _projectionStore.GetAllNodesAsync().GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Failed to get all nodes");
+                return Array.Empty<RemoteNodeInfo>();
+            }
+        }
 
         /// <inheritdoc/>
         public RemoteNodeInfo? GetNode(string nodeId)
-            => _projectionStore.GetNodeAsync(nodeId).GetAwaiter().GetResult();
+        {
+            try
+            {
+                return _projectionStore.GetNodeAsync(nodeId).GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Failed to get node {NodeId}", nodeId);
+                return null;
+            }
+        }
 
         /// <inheritdoc/>
         public async Task<IReadOnlyList<NodeSummaryDto>> GetNodeSummariesAsync(CancellationToken ct = default)

@@ -7,7 +7,7 @@
 <MudSnackbarProvider />
 
 <MudLayout>
-    <MudAppBar Elevation="2" Color="Color.Surface" Dense="true">
+    <MudAppBar Elevation="2" Color="Color.Surface">
         <MudIconButton Icon="@Icons.Material.Filled.Menu"
                        Edge="Edge.Start"
                        OnClick="@ToggleDrawer"
@@ -24,16 +24,16 @@
         @* ── Cluster selector / health ────────────────────────────────── *@
         <div class="beep-appbar-cluster mud-text-secondary">
             <span class="beep-status-dot @ClusterHealthDot"></span>
-            <span class="beep-mono" style="font-size:.78rem">@_clusterName</span>
+            <span class="beep-mono" style="font-size:.875rem">@_clusterName</span>
             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                     Color="@ClusterHealthColor" Style="height:18px;font-size:.66rem">
+                     Color="@ClusterHealthColor" Style="height:20px;font-size:.75rem">
                 @_clusterHealth
             </MudChip>
         </div>
 
         @* ── Environment badge ───────────────────────────────────────── *@
         <MudChip T="string" Size="Size.Small" Color="@EnvColor" Variant="Variant.Filled"
-                 Class="ml-3" Style="height:20px;font-size:.66rem;font-weight:700">
+                 Class="ml-3" Style="height:22px;font-size:.75rem;font-weight:700">
             @_environment
         </MudChip>
 
@@ -51,9 +51,10 @@
             }
         </div>
 
-        @* ── SignalR / version / dark mode ──────────────────────────── *@
+        @* ── SignalR / mode / version / dark mode ──────────────────────── *@
         <SignalRStatusBadge />
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mx-2 beep-mono">
+        <ModeSwitchToggle Class="mx-1" />
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mx-2 beep-mono">
             v@(UiConstants.AppVersion)
         </MudText>
         <MudIconButton Icon="@(_darkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"

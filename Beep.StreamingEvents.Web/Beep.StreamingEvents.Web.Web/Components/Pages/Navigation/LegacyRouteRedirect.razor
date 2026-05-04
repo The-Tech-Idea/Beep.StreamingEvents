@@ -1,0 +1,56 @@
+@page "/"
+@page "/cluster/topology"
+@page "/cluster/config"
+@page "/cluster/nodes"
+@page "/cluster/nodes/{*rest}"
+@page "/cluster/local-runtime"
+@page "/topics"
+@page "/topics/{*rest}"
+@page "/messages"
+@page "/messages/{*rest}"
+@page "/consumers"
+@page "/consumers/{*rest}"
+@page "/schemas"
+@page "/schemas/{*rest}"
+@page "/dlq"
+@page "/dlq/{*rest}"
+@page "/sagas"
+@page "/sagas/{*rest}"
+@page "/outbox"
+@page "/outbox/{*rest}"
+@page "/metrics"
+@page "/metrics/{*rest}"
+@page "/observability"
+@page "/observability/{*rest}"
+@page "/tenants"
+@page "/tenants/{*rest}"
+@page "/rate-limits"
+@page "/rate-limits/{*rest}"
+@page "/storage"
+@page "/storage/{*rest}"
+@page "/security"
+@page "/security/{*rest}"
+@page "/connectors"
+@page "/connectors/{*rest}"
+@page "/geo-replication"
+@page "/geo-replication/{*rest}"
+@page "/kv-store"
+@page "/kv-store/{*rest}"
+@page "/query"
+@page "/query/{*rest}"
+@page "/functions"
+@page "/functions/{*rest}"
+@page "/encryption"
+@page "/encryption/{*rest}"
+@inject NavigationManager Nav
+
+@code {
+    [Parameter]
+    public string? rest { get; set; }
+
+    protected override void OnInitialized()
+    {
+        var target = LegacyRouteMap.TryMap(Nav.ToBaseRelativePath(Nav.Uri)) ?? NavConstants.Dashboard;
+        Nav.NavigateTo(target, replace: true);
+    }
+}

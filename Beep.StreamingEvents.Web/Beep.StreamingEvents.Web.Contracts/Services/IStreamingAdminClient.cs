@@ -12,18 +12,23 @@ public interface IStreamingAdminClient
 {
     // ── Capability Discovery ─────────────────────────────────────────────
     Task<OperationResult<IReadOnlyList<AdminCapabilityDto>>> GetCapabilitiesAsync(CancellationToken ct = default);
+    Task<OperationResult<MetricHistoryDto>>                  GetMetricHistoryAsync(MetricHistoryQueryDto query, CancellationToken ct = default);
 
     // ── Cluster ────────────────────────────────────────────────────────────
     Task<OperationResult<ClusterSummaryDto>> GetClusterSummaryAsync(CancellationToken ct = default);
+    Task<OperationResult<ClusterConfigDto>>  GetClusterConfigAsync(CancellationToken ct = default);
+    Task<OperationResult<ClusterConfigDto>>  UpdateClusterConfigAsync(ClusterConfigUpdateDto config, CancellationToken ct = default);
 
     // ── Nodes (admin) ─────────────────────────────────────────────────────
     Task<OperationResult<IReadOnlyList<NodeSummaryDto>>> GetNodesAsync(CancellationToken ct = default);
+    Task<OperationResult<IReadOnlyList<NodeHealthDto>>>  GetNodeHealthAsync(CancellationToken ct = default);
     Task<OperationResult<NodeDiscoveryResult>>           DiscoverNodesAsync(NodeDiscoveryRequest request, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>               AdminRegisterNodeAsync(NodeSpec spec, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>               AdminUpdateNodeAsync(string nodeId, NodeSpec spec, CancellationToken ct = default);
     Task<OperationResult<bool>>                          AdminRemoveNodeAsync(string nodeId, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>               AdminDecommissionLiveNodeAsync(string nodeId, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>               AdminRestartLiveNodeAsync(string nodeId, CancellationToken ct = default);
+    Task<OperationResult<NodeAdminResult>>               AdminReassignNodePartitionsAsync(string nodeId, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>               AdminSetNodeRoleAsync(string nodeId, string role, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>               AdminSetNodeStorageAsync(string nodeId, string provider, IReadOnlyDictionary<string, string> storageConfig, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>               AdminAssignNodeToClusterAsync(string nodeId, IReadOnlyList<string> seeds, int replicationFactor = 1, CancellationToken ct = default);
@@ -113,7 +118,7 @@ public interface IStreamingAdminClient
     Task<OperationResult<GenerateApiKeyResultDto>>         GenerateApiKeyAsync(GenerateApiKeyModel model, CancellationToken ct = default);
     Task<OperationResult<bool>>                            RevokeApiKeyAsync(string keyId, CancellationToken ct = default);
     Task<OperationResult<IReadOnlyList<AuditLogEntryDto>>> GetAuditLogsAsync(AuditLogFilter filter, int page, int pageSize, CancellationToken ct = default);
-    Task<OperationResult<int>>                             GetAuditLogTotalCountAsync(CancellationToken ct = default);
+    Task<OperationResult<int>>                             GetAuditLogTotalCountAsync(AuditLogFilter? filter = null, CancellationToken ct = default);
 
     // ── Connectors ─────────────────────────────────────────────────────────
     Task<OperationResult<IReadOnlyList<ConnectorSummaryDto>>> ListConnectorsAsync(CancellationToken ct = default);

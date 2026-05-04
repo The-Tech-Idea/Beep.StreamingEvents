@@ -63,18 +63,59 @@ namespace TheTechIdea.Beep.StreamandEvents
                     return PublishResult.Fail(envelope.EventId, $"Schema incompatible: {compatibility.Reason}");
             }
 
-            // Run producer interceptors (before) — may mutate headers on the context
+            var payloadBytes = _serializer.Serialize(envelope.Payload);
+
+            // Quota enforcement gate (R3-P5-04 G-5 fix) — check after serialization to use actual byte count
+            if (_quotaEnforcement != null)
+            {
+                string tenantId = null;
+                if (envelope.Headers?.All != null && envelope.Headers.All.TryGetValue("x-tenant-id", out var tid))
+                    tenantId = tid;
+                tenantId ??= envelope.Source;
+
+                if (!string.IsNullOrEmpty(tenantId))
+                {
+                    var quotaResult = _quotaEnforcement.CheckPublish(tenantId, payloadBytes.Length);
+                    if (!quotaResult.Allowed)
+                        return PublishResult.Fail(envelope.EventId, $"Quota exceeded: {quotaResult.Message}");
+                }
+            }
+
+            // Run producer interceptors (before) — may mutate headers and payload metadata on the context.
             var context = InterceptorPipelineContext.FromEnvelope(envelope);
+            context.SetMetadata("payloadBytes", payloadBytes.ToArray());
+            context.SetMetadata("payloadSizeBytes", (long)payloadBytes.Length);
             await ProducerChain.RunBeforePublishAsync(context, cancellationToken).ConfigureAwait(false);
             context.ApplyHeadersTo(envelope.Headers);
 
-            var bytes = _serializer.Serialize(envelope.Payload);
-            var request = BuildPublishRequest(envelope, bytes);
+            var finalPayload = ResolvePublishPayloadBytes(context, payloadBytes);
+            var request = BuildPublishRequest(envelope, finalPayload);
 
             var result = await _broker.PublishAsync(request, cancellationToken).ConfigureAwait(false);
 
             // Run producer interceptors (after) — for audit / metrics
             await ProducerChain.RunAfterPublishAsync(context, result, cancellationToken).ConfigureAwait(false);
+
+            if (result.Success)
+            {
+                IncrementLocalCounter(envelope.Topic, "published", 1);
+                IncrementLocalCounter(envelope.Topic, "ingress-bytes", request.PayloadBytes.LongLength);
+
+                // Record quota usage (R3-P5-04 G-5 fix)
+                if (_quotaEnforcement != null)
+                {
+                    string tenantId = null;
+                    if (envelope.Headers?.All != null && envelope.Headers.All.TryGetValue("x-tenant-id", out var tid))
+                        tenantId = tid;
+                    tenantId ??= envelope.Source;
+                    if (!string.IsNullOrEmpty(tenantId))
+                        _quotaEnforcement.RecordMessagePublished(tenantId);
+                }
+            }
+            else
+            {
+                IncrementLocalCounter(envelope.Topic, "failed", 1);
+            }
 
             return result;
         }
@@ -89,10 +130,26 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             ArgumentNullException.ThrowIfNull(envelope);
 
+            var bytes = _serializer.Serialize(envelope.Payload);
+
+            // Quota enforcement gate for outbox publish (R3-P5-04 G-5 fix)
+            if (_quotaEnforcement != null)
+            {
+                string tenantId = null;
+                if (envelope.Headers?.All != null && envelope.Headers.All.TryGetValue("x-tenant-id", out var tid))
+                    tenantId = tid;
+                tenantId ??= envelope.Source;
+
+                if (!string.IsNullOrEmpty(tenantId))
+                {
+                    var quotaResult = _quotaEnforcement.CheckPublish(tenantId, bytes.Length);
+                    if (!quotaResult.Allowed)
+                        return PublishResult.Fail(envelope.EventId, $"Quota exceeded: {quotaResult.Message}");
+                }
+            }
+
             if (_outboxStore == null)
                 throw new InvalidOperationException("No IOutboxStore was registered. Cannot use outbox publish path.");
-
-            var bytes = _serializer.Serialize(envelope.Payload);
 
             var record = new OutboxRecord
             {
@@ -107,6 +164,18 @@ namespace TheTechIdea.Beep.StreamandEvents
             };
 
             await _outboxStore.InsertAsync(record, cancellationToken).ConfigureAwait(false);
+
+            // Record quota usage for outbox publish
+            if (_quotaEnforcement != null)
+            {
+                string tenantId = null;
+                if (envelope.Headers?.All != null && envelope.Headers.All.TryGetValue("x-tenant-id", out var tid))
+                    tenantId = tid;
+                tenantId ??= envelope.Source;
+                if (!string.IsNullOrEmpty(tenantId))
+                    _quotaEnforcement.RecordMessagePublished(tenantId);
+            }
+
             return PublishResult.Ok(envelope.EventId);
         }
 
@@ -118,13 +187,60 @@ namespace TheTechIdea.Beep.StreamandEvents
             ArgumentNullException.ThrowIfNull(envelopes);
             ThrowIfNotRunning();
 
-            var requests = envelopes.Select(e =>
-            {
-                var bytes = _serializer.Serialize(e.Payload);
-                return BuildPublishRequest(e, bytes);
-            }).ToList();
+            var envelopeList = envelopes.ToList();
 
-            return await _broker.PublishBatchAsync(requests, cancellationToken).ConfigureAwait(false);
+            // Serialize once and cache bytes for quota check + request building
+            var serializedBytes = new ReadOnlyMemory<byte>[envelopeList.Count];
+            for (int i = 0; i < envelopeList.Count; i++)
+                serializedBytes[i] = _serializer.Serialize(envelopeList[i].Payload);
+
+            // Quota enforcement gate for batch (R3-P5-04 G-5 fix)
+            if (_quotaEnforcement != null)
+            {
+                for (int i = 0; i < envelopeList.Count; i++)
+                {
+                    var envelope = envelopeList[i];
+                    string tenantId = null;
+                    if (envelope.Headers?.All != null && envelope.Headers.All.TryGetValue("x-tenant-id", out var tid))
+                        tenantId = tid;
+                    tenantId ??= envelope.Source;
+
+                    if (!string.IsNullOrEmpty(tenantId))
+                    {
+                        var quotaResult = _quotaEnforcement.CheckPublish(tenantId, serializedBytes[i].Length);
+                        if (!quotaResult.Allowed)
+                        {
+                            var failResults = new List<PublishResult>();
+                            foreach (var e in envelopeList)
+                                failResults.Add(PublishResult.Fail(e.EventId, $"Quota exceeded: {quotaResult.Message}"));
+                            return failResults;
+                        }
+                    }
+                }
+            }
+
+            var requests = envelopeList.Select((e, i) => BuildPublishRequest(e, serializedBytes[i])).ToList();
+
+            var results = await _broker.PublishBatchAsync(requests, cancellationToken).ConfigureAwait(false);
+
+            // Record quota usage for successful publishes
+            if (_quotaEnforcement != null)
+            {
+                for (int i = 0; i < envelopeList.Count && i < results.Count; i++)
+                {
+                    if (results[i].Success)
+                    {
+                        string tenantId = null;
+                        if (envelopeList[i].Headers?.All != null && envelopeList[i].Headers.All.TryGetValue("x-tenant-id", out var tid))
+                            tenantId = tid;
+                        tenantId ??= envelopeList[i].Source;
+                        if (!string.IsNullOrEmpty(tenantId))
+                            _quotaEnforcement.RecordMessagePublished(tenantId);
+                    }
+                }
+            }
+
+            return results;
         }
 
         // ── Helpers ─────────────────────────────────────────────────────────────
@@ -152,6 +268,26 @@ namespace TheTechIdea.Beep.StreamandEvents
                 ContentType    = "application/json",
                 Headers        = headers
             };
+        }
+
+        private ReadOnlyMemory<byte> ResolvePublishPayloadBytes(
+            IStreamInterceptorContext context,
+            ReadOnlyMemory<byte> fallbackPayload)
+        {
+            if (context.Metadata.TryGetValue("claimCheckApplied", out var claimCheckApplied)
+                && claimCheckApplied is true)
+                return _serializer.Serialize(ClaimCheckSentinel.Instance);
+
+            if (context.Metadata.TryGetValue("payloadBytes", out var payloadOverride))
+            {
+                if (payloadOverride is byte[] payloadBytes)
+                    return payloadBytes;
+
+                if (payloadOverride is ReadOnlyMemory<byte> readOnlyMemory)
+                    return readOnlyMemory;
+            }
+
+            return fallbackPayload;
         }
 
         private async Task<SchemaCompatibilityResult> ValidateSchemaCompatibilityAsync(

@@ -26,9 +26,9 @@ namespace TheTechIdea.Beep.StreamandEvents
         private readonly ILogger<SagaOrchestrator<TState>>       _logger;
 
         // correlationId → sagaId — enables O(1) lookup when receiving reply events
-        // P6-03 G-6: _correlationIndex is in-memory only; correlation mappings are lost on restart.
-        // Incoming replies after a process restart cannot be routed to existing sagas unless
-        // the index is rebuilt from the state store (e.g. via ListByStatusAsync).
+        // P6-03 G-6 (FIXED): _correlationIndex is now rebuilt on startup via RebuildCorrelationIndexAsync().
+        // If a correlationId is not found in the index, HandleEventAsync falls back to scanning
+        // the state store for sagas with matching CorrelationId.
         private readonly ConcurrentDictionary<string, string>    _correlationIndex = new(StringComparer.Ordinal);
 
         /// <param name="steps">Ordered list of saga steps (event type erased to object).</param>
@@ -48,6 +48,43 @@ namespace TheTechIdea.Beep.StreamandEvents
             _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
             _serializer  = serializer  ?? throw new ArgumentNullException(nameof(serializer));
             _logger      = logger      ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<SagaOrchestrator<TState>>.Instance;
+        }
+
+        // ── Recovery ────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Rebuilds the in-memory correlation index by scanning the state store for
+        /// sagas in <see cref="SagaStatus.Running"/> or <see cref="SagaStatus.WaitingForReply"/> state.
+        /// Call this after a process restart to restore correlation routing (fixes P6-03 G-1/G-6).
+        /// </summary>
+        /// <param name="cancellationToken">Cancellation token.</param>
+        /// <returns>The number of correlation mappings restored.</returns>
+        public async Task<int> RebuildCorrelationIndexAsync(CancellationToken cancellationToken = default)
+        {
+            int restored = 0;
+
+            await foreach (var saga in _store.ListByStatusAsync(SagaStatus.Running, cancellationToken)
+                                              .ConfigureAwait(false))
+            {
+                if (!string.IsNullOrEmpty(saga.CorrelationId))
+                {
+                    _correlationIndex[saga.CorrelationId] = saga.SagaId;
+                    restored++;
+                }
+            }
+
+            await foreach (var saga in _store.ListByStatusAsync(SagaStatus.WaitingForReply, cancellationToken)
+                                              .ConfigureAwait(false))
+            {
+                if (!string.IsNullOrEmpty(saga.CorrelationId))
+                {
+                    _correlationIndex[saga.CorrelationId] = saga.SagaId;
+                    restored++;
+                }
+            }
+
+            _logger.LogInformation("Rebuilt saga correlation index: {Restored} mappings restored", restored);
+            return restored;
         }
 
         // ── Start ─────────────────────────────────────────────────────────────
@@ -105,9 +142,11 @@ namespace TheTechIdea.Beep.StreamandEvents
             // Transition to WaitingForReply if steps are defined
             if (_steps.Count > 0)
             {
+                var expectedVersion = instance.Version;
                 instance.Status       = SagaStatus.WaitingForReply;
                 instance.LastUpdatedAt = DateTimeOffset.UtcNow;
-                await _store.SaveAsync(instance, expectedVersion: 0, cancellationToken).ConfigureAwait(false);
+                instance.Version++;
+                await _store.SaveAsync(instance, expectedVersion, cancellationToken).ConfigureAwait(false);
             }
 
             return instance;
@@ -131,9 +170,22 @@ namespace TheTechIdea.Beep.StreamandEvents
             ReceivedEvent<TEvent> receivedEvent,
             CancellationToken   cancellationToken = default)
         {
-            if (!_correlationIndex.TryGetValue(correlationId, out var sagaId))
+            string sagaId;
+
+            // Fast path: in-memory correlation index
+            if (_correlationIndex.TryGetValue(correlationId, out sagaId))
+                goto RouteEvent;
+
+            // Fallback (P6-03 G-6 fix): scan state store for saga with matching CorrelationId.
+            // This handles replies after a process restart before RebuildCorrelationAsync is called.
+            sagaId = await FindSagaByCorrelationIdAsync(correlationId, cancellationToken).ConfigureAwait(false);
+            if (sagaId is null)
                 return; // unknown correlation — not our saga
 
+            // Cache the found mapping for future lookups
+            _correlationIndex[correlationId] = sagaId;
+
+        RouteEvent:
             for (var retry = 0; retry <= MaxConcurrencyRetries; retry++)
             {
                 var instance = await _store.LoadAsync(sagaId, cancellationToken).ConfigureAwait(false);
@@ -223,8 +275,9 @@ namespace TheTechIdea.Beep.StreamandEvents
             instance.Status        = SagaStatus.Compensating;
             instance.FailureReason = reason;
             instance.LastUpdatedAt = DateTimeOffset.UtcNow;
-            await _store.SaveAsync(instance, instance.Version, cancellationToken).ConfigureAwait(false);
+            var markCompensatingVersion = instance.Version;
             instance.Version++;
+            await _store.SaveAsync(instance, markCompensatingVersion, cancellationToken).ConfigureAwait(false);
 
             // Walk completed step names in reverse; find step by name and compensate
             var completedInOrder = instance.CompletedStepNames.ToList();
@@ -253,7 +306,9 @@ namespace TheTechIdea.Beep.StreamandEvents
             instance.Status       = anyCompensationFailed ? SagaStatus.Failed : SagaStatus.Compensated;
             instance.CompletedAt  = DateTimeOffset.UtcNow;
             instance.LastUpdatedAt = DateTimeOffset.UtcNow;
-            await _store.SaveAsync(instance, instance.Version, cancellationToken).ConfigureAwait(false);
+            var finalizeVersion = instance.Version;
+            instance.Version++;
+            await _store.SaveAsync(instance, finalizeVersion, cancellationToken).ConfigureAwait(false);
         }
 
         // ── Status query ──────────────────────────────────────────────────────
@@ -268,10 +323,8 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         /// <summary>
         /// Scans for timed-out saga instances and triggers compensation for each one.
-        /// Should be called periodically by a background scheduler.
-        /// <para><b>P6-03 G-3:</b> This method has no self-scheduling loop — the host must
-        /// call it externally (or use <see cref="StartTimeoutMonitorAsync"/>).  If neither is
-        /// invoked, timed-out sagas are never detected.</para>
+        /// Should be called periodically by a background scheduler, or use
+        /// <see cref="StartTimeoutMonitorAsync"/> for a built-in background loop.
         /// <para><b>P6-03 G-7:</b> Timeout is global: sagas are considered timed-out when
         /// <c>LastUpdatedAt &lt; before</c>.  There is no per-step deadline.</para>
         /// </summary>
@@ -292,8 +345,9 @@ namespace TheTechIdea.Beep.StreamandEvents
 
                 try
                 {
-                    await _store.SaveAsync(timedOut, timedOut.Version, cancellationToken).ConfigureAwait(false);
+                    var expectedVersion = timedOut.Version;
                     timedOut.Version++;
+                    await _store.SaveAsync(timedOut, expectedVersion, cancellationToken).ConfigureAwait(false);
                     await TriggerCompensationAsync(timedOut.SagaId, timedOut.FailureReason!, cancellationToken)
                           .ConfigureAwait(false);
                 }
@@ -354,6 +408,27 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         // ── Private helpers ───────────────────────────────────────────────────
 
+        private async Task<string?> FindSagaByCorrelationIdAsync(
+            string correlationId,
+            CancellationToken ct)
+        {
+            // Scan Running sagas first
+            await foreach (var saga in _store.ListByStatusAsync(SagaStatus.Running, ct).ConfigureAwait(false))
+            {
+                if (string.Equals(saga.CorrelationId, correlationId, StringComparison.Ordinal))
+                    return saga.SagaId;
+            }
+
+            // Then WaitingForReply sagas
+            await foreach (var saga in _store.ListByStatusAsync(SagaStatus.WaitingForReply, ct).ConfigureAwait(false))
+            {
+                if (string.Equals(saga.CorrelationId, correlationId, StringComparison.Ordinal))
+                    return saga.SagaId;
+            }
+
+            return null;
+        }
+
         private async Task MarkFailedAsync(
             SagaInstance<TState> instance,
             string               reason,
@@ -363,9 +438,10 @@ namespace TheTechIdea.Beep.StreamandEvents
             instance.FailureReason = reason;
             instance.CompletedAt   = DateTimeOffset.UtcNow;
             instance.LastUpdatedAt = DateTimeOffset.UtcNow;
+            var expectedVersion = instance.Version;
             instance.Version++;
 
-            await _store.SaveAsync(instance, instance.Version - 1, ct).ConfigureAwait(false);
+            await _store.SaveAsync(instance, expectedVersion, ct).ConfigureAwait(false);
         }
     }
 }

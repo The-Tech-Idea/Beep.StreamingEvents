@@ -1,0 +1,36 @@
+@using MudBlazor
+<MudStack Row="true" Spacing="2" Class="mb-4" Justify="Justify.Center">
+    @for (int i = 0; i < Steps.Count; i++)
+    {
+        var stepIndex = i;
+        var stepNumber = stepIndex + 1;
+        var isCompleted = CompletedSteps.Contains(stepIndex);
+        var isCurrent = CurrentStep == stepIndex;
+
+        @if (i > 0)
+        {
+            <MudDivider Style="width:40px;margin:12px 4px" Color="@(isCompleted ? Color.Success : Color.Default)" />
+        }
+
+        <MudStack Spacing="0" AlignItems="AlignItems.Center">
+            <MudIconButton
+                Icon="@(isCompleted ? Icons.Material.Filled.Check : null)"
+                Size="Size.Small"
+                Color="@(isCurrent ? Color.Primary : isCompleted ? Color.Success : Color.Default)"
+                Disabled="@(!isCurrent && !isCompleted)"
+                Style="@(isCurrent ? "background-color:var(--mud-palette-primary);color:white;border-radius:50%" : "border-radius:50%")">
+                @if (!isCompleted)
+                {
+                    <MudText Typo="Typo.caption" Style="@(isCurrent ? "color:white" : "")">@stepNumber</MudText>
+                }
+            </MudIconButton>
+            <MudText Typo="Typo.caption" Color="@(isCurrent ? Color.Primary : isCompleted ? Color.Success : Color.Secondary)" Style="max-width:80px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">@Steps[stepIndex]</MudText>
+        </MudStack>
+    }
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public List<string> Steps { get; set; } = new();
+    [Parameter] public int CurrentStep { get; set; }
+    [Parameter] public HashSet<int> CompletedSteps { get; set; } = new();
+}

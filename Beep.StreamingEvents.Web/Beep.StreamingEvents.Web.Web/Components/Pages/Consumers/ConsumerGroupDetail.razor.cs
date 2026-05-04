@@ -1,5 +1,6 @@
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -18,11 +19,7 @@ public sealed partial class ConsumerGroupDetail
     private string? _error;
 
     private List<BreadcrumbItem> _breadcrumbs =>
-    [
-        new("Home", "/"),
-        new("Consumer Groups", "/consumers"),
-        new(GroupId, null, disabled: true)
-    ];
+        BreadcrumbFactory.ConsumerGroupDetail(GroupId);
 
     private readonly TableGroupDefinition<PartitionLagDto> _groupDef = new()
     {
@@ -78,13 +75,21 @@ public sealed partial class ConsumerGroupDetail
         await LoadConsumerAsync();
     }
 
-    private static Color StateColor(string state) => state switch
+    private static Color StateColor(string state) => ConsumerGroupPageHelpers.StateColor(state);
+
+    private static string DisplayState(string state) => ConsumerGroupPageHelpers.DisplayState(state);
+
+    private static string FormatObservedAt(DateTimeOffset observedAt) => observedAt.ToLocalTime().ToString("g");
+
+    private static string FormatTransitionSummary(ConsumerGroupStateTransitionDto transition)
+        => $"Members {transition.MemberCount} • Lag {transition.TotalLag:N0}";
+
+    private static string TimelineMarkerClass(string state) => ConsumerGroupPageHelpers.NormalizeState(state) switch
     {
-        "Stable" => Color.Success,
-        "Rebalancing" => Color.Warning,
-        "Dead" => Color.Error,
-        "Empty" => Color.Default,
-        _ => Color.Default
+        "Stable" => "consumer-state-timeline__marker--success",
+        "Rebalancing" => "consumer-state-timeline__marker--warning",
+        "Dead" => "consumer-state-timeline__marker--error",
+        _ => "consumer-state-timeline__marker--default",
     };
 
     private static Color LagTextColor(long lag) =>

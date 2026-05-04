@@ -39,6 +39,8 @@ public sealed class TieredReadRouter : IStreamStorageProvider
 
     public bool SupportsPersistence => _hotProvider.SupportsPersistence;
 
+    public IStreamStorageProvider HotProvider => _hotProvider;
+
     // ── Lifecycle ───────────────────────────────────────────────────────
 
     public Task InitializeAsync(CancellationToken cancellationToken = default)

@@ -1,58 +1,156 @@
-@page "/functions"
+@page "/platform/functions"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Functions
 
 <PageTitle>Functions</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-4">Functions</MudText>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Functions</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Functions</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Functions transform or react to stream data inside the platform. Review deployment health and throughput here,
+                    then move to connectors or BeepQL when you need integration and query surfaces around those functions.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenDeployDialog">
+                        Deploy function
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="LoadFunctionsAsync">
+                        Refresh
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Connectors"
+                               StartIcon="@Icons.Material.Filled.Cable">
+                        Connectors
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Query"
+                               StartIcon="@Icons.Material.Filled.Terminal">
+                        BeepQL
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-@if (!string.IsNullOrEmpty(_error))
-{
-    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true"
-              CloseIconClicked="() => _error = null">@_error</MudAlert>
-}
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered functions</MudText>
+                        <MudText Typo="Typo.h6">@FilteredItems.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Running</MudText>
+                        <MudText Typo="Typo.h6">@RunningFunctionCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Processed</MudText>
+                        <MudText Typo="Typo.h6">@FilteredProcessedCount.ToString("N0")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Errors</MudText>
+                        <MudText Typo="Typo.h6">@FilteredErrorCount.ToString("N0")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadFunctionsAsync" />
 
 <MudToolBar Dense="true" Class="mb-2">
-    <MudSpacer />
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-               OnClick="OpenDeployDialog">Deploy Function</MudButton>
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="w-100">
+        <MudTextField @bind-Value="_searchText"
+                      Placeholder="Search functions by name, topic, type, or status..."
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true"
+                      DebounceInterval="250"
+                      Clearable="true"
+                      Class="flex-grow-1" />
+        <MudSelect T="string" Label="Status" @bind-Value="_statusFilter" Style="min-width:200px">
+            <MudSelectItem T="string" Value="@string.Empty">All statuses</MudSelectItem>
+            @foreach (var status in AvailableStatuses)
+            {
+                <MudSelectItem T="string" Value="@status">@status</MudSelectItem>
+            }
+        </MudSelect>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="OpenDeployDialog">Deploy Function</MudButton>
+    </MudStack>
 </MudToolBar>
 
-<MudTable Items="_items" Loading="@_isLoading" Hover="true" Dense="true"
-          Striped="true" Breakpoint="Breakpoint.Sm">
-    <HeaderContent>
-        <MudTh>Name</MudTh>
-        <MudTh>Type</MudTh>
-        <MudTh>Input</MudTh>
-        <MudTh>Output</MudTh>
-        <MudTh>Status</MudTh>
-        <MudTh>Parallelism</MudTh>
-        <MudTh>Processed</MudTh>
-        <MudTh>Errors</MudTh>
-        <MudTh Style="width:120px">Actions</MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd DataLabel="Name">
-            <MudLink Href="@($"/functions/{context.Name}")">@context.Name</MudLink>
-        </MudTd>
-        <MudTd DataLabel="Type"><MudChip T="string" Size="Size.Small">@context.Type</MudChip></MudTd>
-        <MudTd DataLabel="Input">@context.InputTopic</MudTd>
-        <MudTd DataLabel="Output">@context.OutputTopic</MudTd>
-        <MudTd DataLabel="Status">@context.Status</MudTd>
-        <MudTd DataLabel="Parallelism">@context.Parallelism</MudTd>
-        <MudTd DataLabel="Processed">@context.MessagesProcessed.ToString("N0")</MudTd>
-        <MudTd DataLabel="Errors">@context.ErrorCount.ToString("N0")</MudTd>
-        <MudTd>
-            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true" Size="Size.Small">
-                <MudMenuItem OnClick="() => Start(context.Name)">Start</MudMenuItem>
-                <MudMenuItem OnClick="() => Stop(context.Name)">Stop</MudMenuItem>
-                <MudMenuItem OnClick="() => Pause(context.Name)">Pause</MudMenuItem>
-                <MudMenuItem OnClick="() => Resume(context.Name)">Resume</MudMenuItem>
-                <MudMenuItem OnClick="() => Delete(context.Name)">Delete</MudMenuItem>
-            </MudMenu>
-        </MudTd>
-    </RowTemplate>
-    <NoRecordsContent>
-        <MudText>No functions deployed.</MudText>
-    </NoRecordsContent>
-</MudTable>
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3 flex-wrap gap-2">
+    <MudText Typo="Typo.caption" Color="Color.Secondary">
+        Showing @FilteredItems.Count of @_items.Count function(s). Exports use the filtered result set.
+    </MudText>
+    <TableExportActions OnExportCsv="ExportFunctionsCsvAsync"
+                        OnExportJson="ExportFunctionsJsonAsync"
+                        Disabled="@(_isLoading || _isExporting || FilteredItems.Count == 0)" />
+</MudStack>
+
+@if (_isLoading && !_items.Any())
+{
+    <TableLoadingSkeleton Rows="6" Columns="9" />
+}
+else
+{
+    <MudTable Items="FilteredItems" Loading="@_isLoading" Hover="true" Dense="true"
+              Striped="true" Breakpoint="Breakpoint.Sm">
+        <HeaderContent>
+            <MudTh>Name</MudTh>
+            <MudTh>Type</MudTh>
+            <MudTh>Input</MudTh>
+            <MudTh>Output</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Parallelism</MudTh>
+            <MudTh>Processed</MudTh>
+            <MudTh>Errors</MudTh>
+            <MudTh Style="width:120px">Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Name">
+                <MudLink Href="@NavConstants.FunctionDetail(context.Name)">@context.Name</MudLink>
+            </MudTd>
+            <MudTd DataLabel="Type"><MudChip T="string" Size="Size.Small">@context.Type</MudChip></MudTd>
+            <MudTd DataLabel="Input">@context.InputTopic</MudTd>
+            <MudTd DataLabel="Output">@context.OutputTopic</MudTd>
+            <MudTd DataLabel="Status">@context.Status</MudTd>
+            <MudTd DataLabel="Parallelism">@context.Parallelism</MudTd>
+            <MudTd DataLabel="Processed">@context.MessagesProcessed.ToString("N0")</MudTd>
+            <MudTd DataLabel="Errors">@context.ErrorCount.ToString("N0")</MudTd>
+            <MudTd>
+                <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true" Size="Size.Small">
+                    <MudMenuItem OnClick="() => Start(context.Name)">Start</MudMenuItem>
+                    <MudMenuItem OnClick="() => Stop(context.Name)">Stop</MudMenuItem>
+                    <MudMenuItem OnClick="() => Pause(context.Name)">Pause</MudMenuItem>
+                    <MudMenuItem OnClick="() => Resume(context.Name)">Resume</MudMenuItem>
+                    <MudMenuItem OnClick="() => Delete(context.Name)">Delete</MudMenuItem>
+                </MudMenu>
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Color="Color.Secondary" Class="pa-4">@EmptyStateMessage</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}

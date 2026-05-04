@@ -1,0 +1,59 @@
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@using Beep.StreamingEvents.Web.Web.Constants
+@implements IDisposable
+@inject IUIModeService ModeService
+@inject NavigationManager Nav
+
+@if (ModeService.CurrentMode == UIMode.Beginner)
+{
+    <MudChip T="string"
+             Color="Color.Primary"
+             Variant="Variant.Outlined"
+             Size="Size.Small"
+             OnClick="SwitchModeAsync"
+             Class="@Class"
+             Style="cursor:pointer"
+             aria-label="Switch to Advanced view">
+        Simple View &nbsp;·&nbsp; Switch to Advanced ›
+    </MudChip>
+}
+else
+{
+    <MudChip T="string"
+             Color="Color.Default"
+             Variant="Variant.Text"
+             Size="Size.Small"
+             OnClick="SwitchModeAsync"
+             Class="@Class"
+             Style="cursor:pointer"
+             aria-label="Switch to Simple view">
+        Advanced View &nbsp;·&nbsp; Switch to Simple ›
+    </MudChip>
+}
+
+@code {
+    [Parameter] public string? Class { get; set; }
+
+    protected override void OnInitialized()
+        => ModeService.ModeChanged += OnModeChanged;
+
+    private async Task SwitchModeAsync()
+    {
+        if (ModeService.CurrentMode == UIMode.Beginner)
+        {
+            await ModeService.SetModeAsync(UIMode.Advanced);
+            Nav.NavigateTo(NavConstants.Dashboard);
+        }
+        else
+        {
+            await ModeService.SetModeAsync(UIMode.Beginner);
+            Nav.NavigateTo(NavConstants.BeginnerHome);
+        }
+    }
+
+    private void OnModeChanged(object? sender, UIMode _)
+        => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+        => ModeService.ModeChanged -= OnModeChanged;
+}

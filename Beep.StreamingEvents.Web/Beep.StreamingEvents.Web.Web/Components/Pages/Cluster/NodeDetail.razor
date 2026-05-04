@@ -1,0 +1,584 @@
+@page "/admin/cluster/nodes/{NodeId}"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Constants
+@using System.Collections.Generic
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@using TheTechIdea.Beep.StreamandEvents.Admin.Security
+@using TheTechIdea.Beep.StreamandEvents
+
+<PageTitle>Node @NodeId — Beep Streaming Admin</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+<RetryAlert Message="@(_node is null ? _error : null)"
+            OnRetry="LoadNodeAsync" />
+
+@if (_isLoading && _node == null)
+{
+    <StatCardLoadingSkeleton Cards="4" />
+    <TableLoadingSkeleton Rows="8" Columns="2" />
+}
+
+@if (_node != null)
+{
+    @* ── Header ─────────────────────────────────────────────────────────── *@
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Node Detail</MudChip>
+                        <MudChip T="string" Color="@GetStatusColor(_node.Status)" Size="Size.Small">@_node.Status</MudChip>
+                        <MudChip T="string" Color="@GetRoleColor(_node.Role)" Size="Size.Small" Variant="Variant.Outlined">@_node.Role</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h4">Node: @NodeId</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Inspect one registered node, review its hosted partitions and runtime health, and edit the persisted node config without leaving the cluster administration flow.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Warning"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="RestartNode"
+                                   Disabled="@_isWorking">
+                            Restart
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Info"
+                                   StartIcon="@Icons.Material.Filled.CallSplit"
+                                   OnClick="ReassignPartitions"
+                                   Disabled="@_isWorking">
+                            Reassign partitions
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Nodes"
+                                   StartIcon="@Icons.Material.Filled.Dns">
+                            Nodes
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.ClusterConfig"
+                                   StartIcon="@Icons.Material.Filled.Settings">
+                            Cluster config
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.LocalRuntime"
+                                   StartIcon="@Icons.Material.Filled.SettingsEthernet">
+                            Local runtime
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Error"
+                                   StartIcon="@Icons.Material.Filled.DeleteForever"
+                                   OnClick="ConfirmDecommission"
+                                   Disabled="@_isWorking">
+                            Decommission
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Runtime</MudText>
+                            <MudText Typo="Typo.h6">@RuntimeStatusLabel</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Host</MudText>
+                            <MudText Typo="Typo.h6">@($"{_node.Host}:{_node.Port}")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Hosted partitions</MudText>
+                            <MudText Typo="Typo.h6">@_hostedPartitions.Count</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Lagging replicas</MudText>
+                            <MudText Typo="Typo.h6">@LaggingReplicaCount</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @* ── Info Cards ─────────────────────────────────────────────────────── *@
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12" sm="6" md="3">
+            <MetricCard Title="Host" Value="@_node.Host" Icon="@Icons.Material.Filled.Dns" Color="Color.Primary"
+                        SubTitle="@($"Port: {_node.Port}")" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MetricCard Title="Partitions" Value="@_node.AssignedPartitionCount.ToString()"
+                        Icon="@Icons.Material.Filled.GridOn" Color="Color.Info" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MetricCard Title="CPU" Value="@FormatPercent(_node.CpuPercent)"
+                        Icon="@Icons.Material.Filled.Memory" Color="@GetLoadColor(_node.CpuPercent)" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MetricCard Title="Memory" Value="@FormatPercent(_node.MemoryPercent)"
+                        Icon="@Icons.Material.Filled.Storage" Color="@GetLoadColor(_node.MemoryPercent)" />
+        </MudItem>
+    </MudGrid>
+
+    @if (EffectiveUptime is not null)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">Uptime: @FormatUptime(EffectiveUptime)</MudText>
+    }
+
+    @* ── Configuration ──────────────────────────────────────────────────── *@
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Configuration</MudText>
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        <div class="d-flex justify-space-between align-center mb-3" style="gap:8px;flex-wrap:wrap">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Edit the persisted config record for this registered node.</MudText>
+            <div class="d-flex gap-2">
+                @if (_isEditingConfig)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Save"
+                               Disabled="@_isSavingConfig"
+                               OnClick="SaveConfigAsync">@(_isSavingConfig ? "Saving…" : "Save")</MudButton>
+                    <MudButton Variant="Variant.Text"
+                               Disabled="@_isSavingConfig"
+                               OnClick="CancelConfigEdit">Cancel</MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Edit"
+                               Disabled="@(_isLoading || _node is null)"
+                               OnClick="StartConfigEdit">Edit Config</MudButton>
+                }
+            </div>
+        </div>
+
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
+            This is the persisted config record for the selected registered node. It is separate from the local ApiService runtime profile.
+        </MudAlert>
+
+        @if (HasAdvancedInlineSettings(_config))
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">
+                @GetInlineEditWarning(_config)
+            </MudAlert>
+        }
+
+        @if (_configSaveError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-3">@_configSaveError</MudAlert>
+        }
+
+        @if (_isSavingConfig)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mb-3" />
+        }
+
+        @if (_isEditingConfig)
+        {
+            <MudGrid Spacing="2" Class="mb-3">
+                <MudItem xs="12" md="4">
+                    <MudSelect T="string" Label="Storage Provider"
+                               @bind-Value="_editProvider"
+                               Variant="Variant.Outlined" Dense="true">
+                        <MudSelectItem Value="@("memory")">Memory</MudSelectItem>
+                        <MudSelectItem Value="@("file")">File</MudSelectItem>
+                        <MudSelectItem Value="@("sqlite")">SQLite</MudSelectItem>
+                        <MudSelectItem Value="@("litedb")">LiteDB</MudSelectItem>
+                        <MudSelectItem Value="@("postgres")">PostgreSQL</MudSelectItem>
+                        <MudSelectItem Value="@("sqlserver")">SQL Server</MudSelectItem>
+                        <MudSelectItem Value="@("redis")">Redis</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudNumericField T="int" Label="Replication Factor"
+                                     @bind-Value="_editReplicationFactor"
+                                     Min="1" Max="99"
+                                     Variant="Variant.Outlined" Dense="true" />
+                </MudItem>
+                @if (EditUsesDataDirectory)
+                {
+                    <MudItem xs="12" md="4">
+                        <MudTextField Label="Data Directory"
+                                      @bind-Value="_editStorageValue"
+                                      Variant="Variant.Outlined" Dense="true"
+                                      Placeholder="./beep-data" />
+                    </MudItem>
+                }
+                else if (EditUsesConnectionString)
+                {
+                    <MudItem xs="12" md="8">
+                        <MudTextField Label="Connection String"
+                                      @bind-Value="_editStorageValue"
+                                      Variant="Variant.Outlined" Dense="true" />
+                    </MudItem>
+                }
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Class="mb-1">Cluster Seeds</MudText>
+                    <div class="d-flex flex-wrap gap-1 mt-1 mb-2">
+                        @foreach (var seed in _editSeeds)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                     OnClose="@(_ => RemoveSeed(seed))">@seed</MudChip>
+                        }
+                        @if (_editSeeds.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2" Style="opacity: 0.6;">No seeds — standalone mode.</MudText>
+                        }
+                    </div>
+                    <div class="d-flex gap-2 align-center">
+                        <MudTextField @bind-Value="_editNewSeed"
+                                      Placeholder="http://host:port"
+                                      Label="Add Seed"
+                                      Variant="Variant.Outlined"
+                                      Dense="true"
+                                      Class="flex-grow-1" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Add"
+                                       Color="Color.Primary"
+                                       OnClick="AddSeed" />
+                    </div>
+                </MudItem>
+            </MudGrid>
+        }
+
+        @if (GetClusterSeeds(_config).Length > 0 && !_isEditingConfig)
+        {
+            <MudText Typo="Typo.caption">Configured Seeds</MudText>
+            <div class="d-flex flex-wrap gap-2 mb-3 mt-1">
+                @foreach (var seed in GetClusterSeeds(_config))
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@seed</MudChip>
+                }
+            </div>
+        }
+
+        @if (ConfigRows.Count > 0)
+        {
+            <MudTable T="KeyValuePair<string, string>" Items="@ConfigRows" Dense="true" Hover="true" Striped="true">
+                <HeaderContent>
+                    <MudTh>Key</MudTh>
+                    <MudTh>Value</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Key"><MudText Typo="Typo.body2" Style="font-weight:500">@context.Key</MudText></MudTd>
+                    <MudTd DataLabel="Value"><MudText Typo="Typo.body2">@context.Value</MudText></MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Configuration not available.</MudText>
+        }
+    </MudPaper>
+
+    @* ── Storage ────────────────────────────────────────────────────────── *@
+    @if (!string.IsNullOrEmpty(_node.StorageProvider))
+    {
+        <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Storage</MudText>
+        <MudPaper Elevation="1" Class="pa-4 mb-4">
+            <MudGrid Spacing="2" Class="mb-2">
+                <MudItem xs="12" md="4">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Provider</MudText>
+                    <MudText Typo="Typo.body1"><strong>@_node.StorageProvider</strong></MudText>
+                </MudItem>
+                <MudItem xs="12" md="5">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Location</MudText>
+                    <MudText Typo="Typo.body2">@StorageLocationSummary</MudText>
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Replication</MudText>
+                    <MudText Typo="Typo.body2">RF @_node.ReplicationFactor · Seeds @_node.ClusterSeedCount</MudText>
+                </MudItem>
+            </MudGrid>
+
+            @if (_healthWarning is not null)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">@_healthWarning</MudAlert>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_nodeHealth?.ErrorMessage))
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@_nodeHealth.ErrorMessage</MudAlert>
+            }
+
+            <MudGrid Spacing="3">
+                <MudItem xs="12" sm="6" md="2">
+                    <MetricCard Title="Stored Data"
+                                Value="@FormatBytes(_nodeHealth?.StoredBytes)"
+                                Icon="@Icons.Material.Filled.Folder"
+                                Color="Color.Primary"
+                                SubTitle="@GetStoredDataSubTitle(_nodeHealth)" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="2">
+                    <MetricCard Title="Disk Free"
+                                Value="@FormatBytes(_nodeHealth?.DiskFreeBytes)"
+                                Icon="@Icons.Material.Filled.Save"
+                                Color="Color.Success"
+                                SubTitle="@GetDiskFreeSubTitle(_nodeHealth)" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="2">
+                    <MetricCard Title="Disk Capacity"
+                                Value="@FormatBytes(_nodeHealth?.DiskCapacityBytes)"
+                                Icon="@Icons.Material.Filled.Storage"
+                                Color="Color.Info" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="2">
+                    <MetricCard Title="Topics"
+                                Value="@(_nodeHealth?.TopicCount.ToString("N0") ?? "—")"
+                                Icon="@Icons.Material.Filled.Topic"
+                                Color="Color.Info" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="2">
+                    <MetricCard Title="Pending"
+                                Value="@FormatCount(_nodeHealth?.PendingMessages)"
+                                Icon="@Icons.Material.Filled.Schedule"
+                                Color="@((_nodeHealth?.PendingMessages ?? 0) > 0 ? Color.Warning : Color.Success)" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="2">
+                    <MetricCard Title="Runtime Status"
+                                Value="@RuntimeStatusLabel"
+                                Icon="@Icons.Material.Filled.MonitorHeart"
+                                Color="@GetStatusColor(RuntimeStatusLabel)"
+                                SubTitle="@($"Last sample: {LastHealthSampleLabel}")" />
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+    }
+
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Runtime Activity</MudText>
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" sm="6" md="2">
+                <MetricCard Title="Messages In"
+                            Value="@FormatCount(_nodeHealth?.TotalMessagesIn)"
+                            Icon="@Icons.Material.Filled.Download"
+                            Color="Color.Success" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MetricCard Title="Messages Out"
+                            Value="@FormatCount(_nodeHealth?.TotalMessagesOut)"
+                            Icon="@Icons.Material.Filled.Upload"
+                            Color="Color.Info" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MetricCard Title="Traffic In"
+                            Value="@FormatBytes(_nodeHealth?.IngressBytes)"
+                            Icon="@Icons.Material.Filled.ArrowDownward"
+                            Color="Color.Success" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MetricCard Title="Traffic Out"
+                            Value="@FormatBytes(_nodeHealth?.EgressBytes)"
+                            Icon="@Icons.Material.Filled.ArrowUpward"
+                            Color="Color.Info" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MetricCard Title="Consumer Groups"
+                            Value="@(_nodeHealth?.ActiveConsumerGroups.ToString("N0") ?? "—")"
+                            Icon="@Icons.Material.Filled.Groups"
+                            Color="Color.Secondary" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MetricCard Title="Health Sample"
+                            Value="@LastHealthSampleLabel"
+                            Icon="@Icons.Material.Filled.Update"
+                            Color="Color.Default"
+                            SubTitle="@($"Status: {RuntimeStatusLabel}")" />
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <div class="d-flex align-center justify-space-between mb-2" style="gap:8px;flex-wrap:wrap">
+        <MudText Typo="Typo.subtitle1" Style="font-weight:600">Recent Activity</MudText>
+        <div class="d-flex gap-2">
+            <MudButton Variant="Variant.Text"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Refresh"
+                       Disabled="@_isLoadingActivity"
+                       OnClick="RefreshRecentActivityAsync">
+                Refresh
+            </MudButton>
+            <MudButton Variant="Variant.Text"
+                       Color="Color.Primary"
+                       Href="@NavConstants.SecurityAudit"
+                       StartIcon="@Icons.Material.Filled.OpenInNew">
+                Open Audit Log
+            </MudButton>
+        </div>
+    </div>
+
+    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        <MudGrid Spacing="2" Class="mb-3">
+            <MudItem xs="12" md="4">
+                <MudTextField Label="Principal"
+                              @bind-Value="_activityFilter.Principal"
+                              Variant="Variant.Outlined"
+                              Dense="true"
+                              Clearable="true"
+                              Disabled="@_isLoadingActivity" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudTextField Label="Action"
+                              @bind-Value="_activityFilter.Action"
+                              Variant="Variant.Outlined"
+                              Dense="true"
+                              Clearable="true"
+                              Disabled="@_isLoadingActivity" />
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudSelect T="string" Label="Result"
+                           @bind-Value="_activityFilter.Result"
+                           Variant="Variant.Outlined"
+                           Dense="true"
+                           Clearable="true"
+                           Disabled="@_isLoadingActivity">
+                    <MudSelectItem Value='@("Ok")'>Ok</MudSelectItem>
+                    <MudSelectItem Value='@("Success")'>Success</MudSelectItem>
+                    <MudSelectItem Value='@("Denied")'>Denied</MudSelectItem>
+                    <MudSelectItem Value='@("Error")'>Error</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="2">
+                <MudStack Row="true" AlignItems="AlignItems.End" Justify="Justify.FlexEnd" Class="h-100">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Search"
+                               Disabled="@_isLoadingActivity"
+                               OnClick="ApplyActivityFiltersAsync">
+                        Apply
+                    </MudButton>
+                    <MudButton Disabled="@_isLoadingActivity" OnClick="ResetActivityFiltersAsync">Reset</MudButton>
+                </MudStack>
+            </MudItem>
+        </MudGrid>
+
+        @if (_isLoadingActivity)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-3" />
+        }
+
+        @if (_activityWarning is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@_activityWarning</MudAlert>
+        }
+
+        <div class="d-flex align-center justify-space-between mb-2" style="gap:8px;flex-wrap:wrap">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">@RecentActivitySummary</MudText>
+            @if (_activityTotalCount > 0)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Page @_activityPage of @ActivityTotalPages</MudText>
+            }
+        </div>
+
+        @if (_recentActivity.Count > 0)
+        {
+            <MudTable T="AuditLogEntryDto" Items="@_recentActivity" Dense="true" Hover="true" Striped="true">
+                <HeaderContent>
+                    <MudTh>Timestamp</MudTh>
+                    <MudTh>Principal</MudTh>
+                    <MudTh>Action</MudTh>
+                    <MudTh>Result</MudTh>
+                    <MudTh>Details</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Timestamp">
+                        <MudText Typo="Typo.caption">@context.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")</MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Principal">@context.Principal</MudTd>
+                    <MudTd DataLabel="Action">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text">@context.Action</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Result">
+                        <MudChip T="string" Size="Size.Small" Color="@GetAuditResultColor(context.Result)">@context.Result</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Details">
+                        <MudText Typo="Typo.caption">@(string.IsNullOrWhiteSpace(context.Details) ? "—" : context.Details)</MudText>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+
+            @if (_activityTotalCount > 0)
+            {
+                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.Center" Class="mt-4" Spacing="2">
+                    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft"
+                                   Disabled="@(!CanLoadPreviousActivityPage)"
+                                   OnClick="LoadPreviousActivityPageAsync" />
+                    <MudText Typo="Typo.caption">Page @_activityPage of @ActivityTotalPages</MudText>
+                    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight"
+                                   Disabled="@(!CanLoadNextActivityPage)"
+                                   OnClick="LoadNextActivityPageAsync" />
+                </MudStack>
+            }
+        }
+        else if (_activityWarning is null && !_isLoadingActivity)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                @RecentActivitySummary
+            </MudAlert>
+        }
+    </MudPaper>
+
+    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Hosted Partitions</MudText>
+
+    @if (_partitionWarning is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@_partitionWarning</MudAlert>
+    }
+
+    @if (_hostedPartitions.Count > 0)
+    {
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined">Leader @LeaderPartitionCount</MudChip>
+            <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined">Replica @ReplicaPartitionCount</MudChip>
+            <MudChip T="string" Color="@(LaggingReplicaCount > 0 ? Color.Error : Color.Success)" Variant="Variant.Outlined">Lagging @LaggingReplicaCount</MudChip>
+        </div>
+
+        <MudPaper Elevation="1" Class="pa-4 mb-4">
+            <MudTable T="HostedPartitionRow" Items="@_hostedPartitions" Dense="true" Hover="true" Striped="true">
+                <HeaderContent>
+                    <MudTh>Topic</MudTh>
+                    <MudTh>Partition</MudTh>
+                    <MudTh>Role</MudTh>
+                    <MudTh>Leader</MudTh>
+                    <MudTh>ISR</MudTh>
+                    <MudTh>Messages</MudTh>
+                    <MudTh>Health</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Topic">
+                        <MudButton Variant="Variant.Text"
+                                   Color="Color.Primary"
+                                   Style="min-width: 0; padding: 0; text-transform: none;"
+                                   OnClick="@(() => NavigateToTopic(context.TopicName))">
+                            @context.TopicName
+                        </MudButton>
+                    </MudTd>
+                    <MudTd DataLabel="Partition">P@context.PartitionId</MudTd>
+                    <MudTd DataLabel="Role">
+                        <MudChip T="string" Color="@(context.IsLeader ? Color.Warning : Color.Info)" Size="Size.Small" Variant="Variant.Filled">@context.RoleLabel</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Leader">@context.LeaderNodeId</MudTd>
+                    <MudTd DataLabel="ISR">@context.InSyncReplicaIds.Count/@context.ReplicaNodeIds.Count</MudTd>
+                    <MudTd DataLabel="Messages">@context.MessageCount.ToString("N0")</MudTd>
+                    <MudTd DataLabel="Health">
+                        <MudChip T="string" Color="@GetPartitionHealthColor(context)" Size="Size.Small" Variant="Variant.Outlined">@GetPartitionHealthLabel(context)</MudChip>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudPaper>
+    }
+    else
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+            No hosted partitions are currently assigned to this node.
+        </MudAlert>
+    }
+}

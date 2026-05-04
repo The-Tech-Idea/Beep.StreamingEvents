@@ -1,4 +1,4 @@
-@page "/consumers/{GroupId}"
+@page "/streams/consumers/{GroupId}"
 @layout AdminLayout
 
 <PageTitle>@GroupId — Consumer Group</PageTitle>
@@ -11,18 +11,70 @@
 }
 else if (_group is { } group)
 {
-    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-4">
-        <MudText Typo="Typo.h5">@group.GroupId</MudText>
-        <MudStack Row="true" Spacing="2">
-            <MudChip T="string" Color="@StateColor(group.State)" Text="@group.State" Size="Size.Medium" />
-            <MudButton Variant="Variant.Outlined"
-                       Color="Color.Warning"
-                       StartIcon="@Icons.Material.Filled.Replay"
-                       OnClick="@(() => _showResetDialog = true)">
-                Reset Offsets
-            </MudButton>
-        </MudStack>
-    </MudStack>
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Consumer Group Detail</MudChip>
+                        <MudChip T="string" Color="@StateColor(group.State)" Size="Size.Small" Variant="Variant.Outlined" Text="@DisplayState(group.State)" />
+                    </MudStack>
+                    <MudText Typo="Typo.h4">@group.GroupId</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Review lag posture, member assignment, and partition offsets for this consumer group before resetting offsets or changing downstream processing.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Consumers"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            All consumer groups
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Topics"
+                                   StartIcon="@Icons.Material.Filled.Topic">
+                            Topics
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Color="Color.Warning"
+                                   StartIcon="@Icons.Material.Filled.Replay"
+                                   OnClick="@(() => _showResetDialog = true)">
+                            Reset offsets
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Members</MudText>
+                            <MudText Typo="Typo.h6">@group.MemberCount</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Total lag</MudText>
+                            <MudText Typo="Typo.h6">@group.TotalLag.ToString("N0")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Topics</MudText>
+                            <MudText Typo="Typo.h6">@TopicList.Count</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">State history</MudText>
+                            <MudText Typo="Typo.h6">@group.StateHistory.Count</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
 
     @if (group.TotalLag > 10_000)
     {
@@ -40,6 +92,38 @@ else if (_group is { } group)
                 <LagSummaryChart Lags="@group.PartitionLags" />
             </MudItem>
         </MudGrid>
+    </MudPaper>
+
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
+            <MudText Typo="Typo.subtitle1">State Timeline</MudText>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Text="Observed during the current admin session" />
+        </MudStack>
+
+        @if (group.StateHistory.Count > 1)
+        {
+            <div class="consumer-state-timeline">
+                @foreach (var transition in group.StateHistory)
+                {
+                    <div class="consumer-state-timeline__item">
+                        <span class="consumer-state-timeline__marker @TimelineMarkerClass(transition.State)"></span>
+                        <MudStack Spacing="1">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                                <MudChip T="string" Color="@StateColor(transition.State)" Size="Size.Small" Text="@DisplayState(transition.State)" />
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@FormatObservedAt(transition.ObservedAt)</MudText>
+                            </MudStack>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@FormatTransitionSummary(transition)</MudText>
+                        </MudStack>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Dense="true">
+                State transitions will appear here as this admin session observes the group move between states.
+            </MudAlert>
+        }
     </MudPaper>
 
     <MudTabs Elevation="1" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
@@ -117,6 +201,7 @@ else if (_group is { } group)
     {
         <ResetOffsetDialog GroupId="@GroupId"
                            Topics="@TopicList"
+                           PartitionLags="@group.PartitionLags"
                            OnClose="@CloseResetDialog" />
     }
 }

@@ -1,0 +1,444 @@
+@using MudBlazor
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center justify-space-between" style="gap:12px; flex-wrap:wrap;">
+            <MudText Typo="Typo.h6">Add Node</MudText>
+            @if (!string.IsNullOrWhiteSpace(CurrentClusterId))
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">
+                    Cluster: @CurrentClusterId
+                </MudChip>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_isLoadingContext)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-3" />
+        }
+
+        @if (_contextWarning is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@_contextWarning</MudAlert>
+        }
+
+        @if (_submitError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-3">@_submitError</MudAlert>
+        }
+
+        @if (_isCreationComplete)
+        {
+            <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Class="mb-3">
+                Node <strong>@_draft.NodeId</strong> is registered, visible in the cluster, and completed post-create validation.
+                @if (!string.IsNullOrWhiteSpace(CreatedNodeStatus))
+                {
+                    <span> Current status: @CreatedNodeStatus.</span>
+                }
+            </MudAlert>
+        }
+
+        <MudStepper @bind-ActiveIndex="_activeStep" Linear="true" Color="Color.Primary">
+            <MudStep Title="Node Type" Icon="@Icons.Material.Filled.Dns" CompletedIcon="@Icons.Material.Filled.CheckCircle">
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="string"
+                                   @bind-Value="_draft.Role"
+                                   @bind-Value:after="HandleRoleChanged"
+                                   Label="Node Type"
+                                   Variant="Variant.Outlined"
+                                   Required="true">
+                            <MudSelectItem Value='@("ControllerBroker")'>ControllerBroker</MudSelectItem>
+                            <MudSelectItem Value='@("Broker")'>Broker</MudSelectItem>
+                            <MudSelectItem Value='@("Observer")'>Observer</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string"
+                                      @bind-Value="_draft.Label"
+                                      Label="Display Label"
+                                      Variant="Variant.Outlined"
+                                      Placeholder="Optional friendly label" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                            <strong>@SelectedRoleTitle</strong> @SelectedRoleDescription
+                        </MudAlert>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudPaper Outlined="true" Class="pa-3">
+                            <MudText Typo="Typo.subtitle2">Current Cluster Shape</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                Controllers: @ExistingControllerCount · Broker-capable nodes: @ExistingBrokerCount · Observers: @ExistingObserverCount
+                            </MudText>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+            </MudStep>
+            <MudStep Title="Storage" Icon="@Icons.Material.Filled.Storage" CompletedIcon="@Icons.Material.Filled.CheckCircle">
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="string"
+                                   @bind-Value="_draft.StorageProvider"
+                                   Label="Storage Provider"
+                                   Variant="Variant.Outlined">
+                            <MudSelectItem Value='@("memory")'>Memory</MudSelectItem>
+                            <MudSelectItem Value='@("file")'>File</MudSelectItem>
+                            <MudSelectItem Value='@("sqlite")'>SQLite</MudSelectItem>
+                            <MudSelectItem Value='@("litedb")'>LiteDB</MudSelectItem>
+                            <MudSelectItem Value='@("postgres")'>PostgreSQL</MudSelectItem>
+                            <MudSelectItem Value='@("sqlserver")'>SQL Server</MudSelectItem>
+                            <MudSelectItem Value='@("redis")'>Redis</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudPaper Outlined="true" Class="pa-3">
+                            <MudText Typo="Typo.subtitle2">Cluster Storage Snapshot</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">@StorageProviderSummary</MudText>
+                        </MudPaper>
+                    </MudItem>
+
+                    @if (UsesDataDirectory)
+                    {
+                        <MudItem xs="12">
+                            <MudTextField T="string"
+                                          @bind-Value="_draft.FileDataDir"
+                                          Label="Data Directory"
+                                          Variant="Variant.Outlined"
+                                          Placeholder="./beep-data"
+                                          HelperText="Local segment and metadata directory for file-backed storage." />
+                        </MudItem>
+                    }
+                    else if (UsesConnectionString)
+                    {
+                        <MudItem xs="12">
+                            <MudTextField T="string"
+                                          @bind-Value="_draft.StorageConnectionString"
+                                          Label="Connection String"
+                                          Variant="Variant.Outlined"
+                                          Placeholder="Server=...;Database=...;..."
+                                          Lines="3"
+                                          HelperText="Provider-specific connection string for the selected backend." />
+                        </MudItem>
+                    }
+                    else
+                    {
+                        <MudItem xs="12">
+                            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                                The memory provider is useful for demos or disposable environments. No external storage settings are required.
+                            </MudAlert>
+                        </MudItem>
+                    }
+
+                    <MudItem xs="12">
+                        <div class="d-flex align-center justify-space-between" style="gap:12px; flex-wrap:wrap;">
+                            <MudText Typo="Typo.subtitle2">Storage Checks</MudText>
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.FolderOpen"
+                                       Disabled="@(_isRunningStorageChecks || ActiveValidation.HasErrors)"
+                                       OnClick="RunStorageChecksAsync">
+                                Run Storage Checks
+                            </MudButton>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudStep>
+            <MudStep Title="Network" Icon="@Icons.Material.Filled.SettingsEthernet" CompletedIcon="@Icons.Material.Filled.CheckCircle">
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string"
+                                      @bind-Value="_draft.NodeId"
+                                      Label="Node ID"
+                                      Variant="Variant.Outlined"
+                                      Immediate="true"
+                                      Placeholder="node-broker-1"
+                                      HelperText="Stable unique identifier for this registered node." />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string"
+                                      @bind-Value="_draft.ClusterId"
+                                      Label="Cluster ID"
+                                      Variant="Variant.Outlined"
+                                      Immediate="true"
+                                      Placeholder="cluster-main"
+                                      HelperText="Optional. Defaults to the current cluster when one is already known." />
+                    </MudItem>
+                    <MudItem xs="12" sm="8">
+                        <MudTextField T="string"
+                                      @bind-Value="_draft.Url"
+                                      Label="Advertised URL"
+                                      Variant="Variant.Outlined"
+                                      Immediate="true"
+                                      Placeholder="http://localhost:9091"
+                                      HelperText="Absolute admin endpoint used for probes and operator actions." />
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudNumericField T="int"
+                                         @bind-Value="_draft.Port"
+                                         @bind-Value:after="HandlePortChanged"
+                                         Label="Health/Admin Port"
+                                         Variant="Variant.Outlined"
+                                         Min="1024"
+                                         Max="65535" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField T="string"
+                                      @bind-Value="_draft.LeaderUrl"
+                                      Label="Leader URL"
+                                      Variant="Variant.Outlined"
+                                      Immediate="true"
+                                      Placeholder="http://leader-node:9091"
+                                      HelperText="Optional for follower nodes. ControllerBroker nodes ignore this field." />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField T="string"
+                                      @bind-Value="_draft.ClusterSeedsText"
+                                      Label="Seed Nodes"
+                                      Variant="Variant.Outlined"
+                                      Lines="2"
+                                      Placeholder="http://node-1:9091, http://node-2:9092"
+                                      HelperText="Comma-separated seed URLs used when joining an existing cluster." />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudNumericField T="int"
+                                         @bind-Value="_draft.ReplicationFactor"
+                                         Label="Replication Factor"
+                                         Variant="Variant.Outlined"
+                                         Min="1"
+                                         Max="32" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudPaper Outlined="true" Class="pa-3">
+                            <MudText Typo="Typo.subtitle2">Join Summary</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                Existing nodes: @_existingNodes.Count · Seeds provided: @ParsedSeedCount · Total nodes after add: @(_existingNodes.Count + 1)
+                            </MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <div class="d-flex align-center justify-space-between" style="gap:12px; flex-wrap:wrap;">
+                            <MudText Typo="Typo.subtitle2">Connectivity Checks</MudText>
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.NetworkCheck"
+                                       Disabled="@(_isRunningPreflight || ActiveValidation.HasErrors)"
+                                       OnClick="RunPreflightAsync">
+                                Run Checks
+                            </MudButton>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudStep>
+            <MudStep Title="Review" Icon="@Icons.Material.Filled.FactCheck" CompletedIcon="@Icons.Material.Filled.CheckCircle">
+                <MudGrid Spacing="3">
+                    <MudItem xs="12" md="6">
+                        <MudPaper Outlined="true" Class="pa-4 h-100">
+                            <MudText Typo="Typo.subtitle1" Class="mb-2">Node</MudText>
+                            <MudText Typo="Typo.body2"><strong>ID:</strong> @_draft.NodeId</MudText>
+                            <MudText Typo="Typo.body2"><strong>Type:</strong> @_draft.Role</MudText>
+                            <MudText Typo="Typo.body2"><strong>Label:</strong> @DisplayOrDash(_draft.Label)</MudText>
+                            <MudText Typo="Typo.body2"><strong>Cluster ID:</strong> @DisplayOrDash(_draft.ClusterId)</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudPaper Outlined="true" Class="pa-4 h-100">
+                            <MudText Typo="Typo.subtitle1" Class="mb-2">Connectivity</MudText>
+                            <MudText Typo="Typo.body2"><strong>Advertised URL:</strong> @_draft.Url</MudText>
+                            <MudText Typo="Typo.body2"><strong>Port:</strong> @_draft.Port</MudText>
+                            <MudText Typo="Typo.body2"><strong>Leader URL:</strong> @DisplayOrDash(_draft.LeaderUrl)</MudText>
+                            <MudText Typo="Typo.body2"><strong>Seeds:</strong> @DisplaySeeds()</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudPaper Outlined="true" Class="pa-4">
+                            <MudText Typo="Typo.subtitle1" Class="mb-2">Storage</MudText>
+                            <MudText Typo="Typo.body2"><strong>Provider:</strong> @_draft.StorageProvider</MudText>
+                            @if (UsesDataDirectory)
+                            {
+                                <MudText Typo="Typo.body2"><strong>Data directory:</strong> @_draft.FileDataDir</MudText>
+                            }
+                            else if (UsesConnectionString)
+                            {
+                                <MudText Typo="Typo.body2"><strong>Connection string:</strong> Provided</MudText>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2"><strong>Runtime durability:</strong> In-memory only</MudText>
+                            }
+                            <MudText Typo="Typo.body2"><strong>Replication factor:</strong> @_draft.ReplicationFactor</MudText>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudPaper Outlined="true" Class="pa-4">
+                            <div class="d-flex align-center justify-space-between mb-2" style="gap:12px; flex-wrap:wrap;">
+                                <MudText Typo="Typo.subtitle1">Storage Validation</MudText>
+                                <div class="d-flex align-center gap-2">
+                                    @if (LastStorageCheckLabel is not null)
+                                    {
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">Last run: @LastStorageCheckLabel</MudText>
+                                    }
+                                    <MudButton Variant="Variant.Outlined"
+                                               Color="Color.Primary"
+                                               StartIcon="@Icons.Material.Filled.Refresh"
+                                               Disabled="@(_isRunningStorageChecks || ActiveValidation.HasErrors)"
+                                               OnClick="RunStorageChecksAsync">
+                                        Re-run Storage Checks
+                                    </MudButton>
+                                </div>
+                            </div>
+                            @if (!HasStorageChecks)
+                            {
+                                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                                    Run storage checks to validate file-system write access and available free space before creating the node.
+                                </MudAlert>
+                            }
+                            else if (IsStorageCheckStale)
+                            {
+                                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-2">
+                                    Storage inputs changed after the last validation. Re-run storage checks before creating the node.
+                                </MudAlert>
+                            }
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudPaper Outlined="true" Class="pa-4">
+                            <div class="d-flex align-center justify-space-between mb-2" style="gap:12px; flex-wrap:wrap;">
+                                <MudText Typo="Typo.subtitle1">Pre-flight</MudText>
+                                <div class="d-flex align-center gap-2">
+                                    @if (LastPreflightLabel is not null)
+                                    {
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">Last run: @LastPreflightLabel</MudText>
+                                    }
+                                    <MudButton Variant="Variant.Outlined"
+                                               Color="Color.Primary"
+                                               StartIcon="@Icons.Material.Filled.Refresh"
+                                               Disabled="@(_isRunningPreflight || ActiveValidation.HasErrors)"
+                                               OnClick="RunPreflightAsync">
+                                        Re-run Pre-flight
+                                    </MudButton>
+                                </div>
+                            </div>
+                            @if (!HasPreflightChecks)
+                            {
+                                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                                    Run the pre-flight checks to validate the advertised endpoint, local port availability, and seed node health before creation.
+                                </MudAlert>
+                            }
+                            else if (IsPreflightStale)
+                            {
+                                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-2">
+                                    Connectivity inputs changed after the last probe. Re-run pre-flight before creating the node.
+                                </MudAlert>
+                            }
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudPaper Outlined="true" Class="pa-4">
+                            <MudText Typo="Typo.subtitle1" Class="mb-2">Creation Status</MudText>
+                            @if (!HasWorkflowSteps)
+                            {
+                                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                                    Creating the node will show live progress here: registration, config persistence, cluster visibility, health verification, smoke-test publish/read, and storage verification.
+                                </MudAlert>
+                            }
+                            else
+                            {
+                                <MudTimeline TimelinePosition="TimelinePosition.Start" Class="py-2">
+                                    @foreach (var step in _workflowSteps)
+                                    {
+                                        <MudTimelineItem Color="@GetWorkflowColor(step.Status)" Size="Size.Small" Elevation="0">
+                                            <ItemContent>
+                                                <MudStack Row="false" Spacing="0">
+                                                    <MudText Typo="Typo.body2">
+                                                        <strong>@step.Title</strong>
+                                                        <MudChip T="string"
+                                                                 Size="Size.Small"
+                                                                 Color="@GetWorkflowColor(step.Status)"
+                                                                 Class="ml-2"
+                                                                 Style="height:18px">@step.Status</MudChip>
+                                                    </MudText>
+                                                    @if (step.CompletedAt.HasValue)
+                                                    {
+                                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                                            @step.CompletedAt.Value.ToLocalTime().ToString("HH:mm:ss")
+                                                        </MudText>
+                                                    }
+                                                    @if (!string.IsNullOrWhiteSpace(step.Detail))
+                                                    {
+                                                        <MudText Typo="Typo.caption" Color="Color.Secondary">@step.Detail</MudText>
+                                                    }
+                                                </MudStack>
+                                            </ItemContent>
+                                        </MudTimelineItem>
+                                    }
+                                </MudTimeline>
+                            }
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+            </MudStep>
+        </MudStepper>
+
+        @if (_isRunningPreflight)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
+        }
+
+        @if (_isRunningStorageChecks)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Info" Class="mt-4" />
+        }
+
+        @if (VisibleStorageChecks.Count > 0)
+        {
+            <MudStack Spacing="1" Class="mt-4">
+                @foreach (var check in VisibleStorageChecks)
+                {
+                    <MudAlert Severity="@GetSeverity(check.Severity)" Variant="Variant.Outlined">
+                        <strong>@check.Title:</strong> @check.Message
+                    </MudAlert>
+                }
+            </MudStack>
+        }
+
+        @if (VisiblePreflightChecks.Count > 0)
+        {
+            <MudStack Spacing="1" Class="mt-4">
+                @foreach (var check in VisiblePreflightChecks)
+                {
+                    <MudAlert Severity="@GetSeverity(check.Severity)" Variant="Variant.Outlined">
+                        <strong>@check.Title:</strong> @check.Message
+                    </MudAlert>
+                }
+            </MudStack>
+        }
+
+        @if (ActiveValidation.Messages.Count > 0)
+        {
+            <MudStack Spacing="1" Class="mt-4">
+                @foreach (var message in ActiveValidation.Messages)
+                {
+                    <MudAlert Severity="@GetSeverity(message.Severity)" Variant="Variant.Outlined">@message.Message</MudAlert>
+                }
+            </MudStack>
+        }
+
+        @if (_isBusy)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="@(_isBusy || _isRunningStorageChecks)">@(_isCreationComplete ? "Close" : "Cancel")</MudButton>
+        <MudButton OnClick="Back" Disabled="@(_isBusy || _isRunningStorageChecks || _isCreationComplete || _activeStep == 0)">Back</MudButton>
+        <MudButton Color="Color.Primary"
+                   Variant="Variant.Filled"
+                   Disabled="@(!CanAdvance)"
+                   OnClick="ContinueOrSubmitAsync">
+            @PrimaryActionText
+        </MudButton>
+    </DialogActions>
+</MudDialog>

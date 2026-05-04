@@ -1,0 +1,380 @@
+@page "/tools/migration"
+@layout Layout.AdminLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<WizardBase Title="Kafka Migration Assistant"
+            Steps="@_steps"
+            CurrentStep="@_currentStep"
+            CompletedSteps="@_completedSteps"
+            IsValid="@_isValid"
+            CompleteButtonText="Finish"
+            OnStepChanged="OnStepChanged"
+            OnCompleteAction="OnFinish"
+            OnCancelAction="OnCancel">
+
+    @* ── Step 0: Connect to Kafka ─────────────────────────── *@
+    @if (_currentStep == 0)
+    {
+        <WizardStep Title="Connect to Kafka" Description="Enter your Kafka cluster connection details">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudTextField T="string" @bind-Value="_bootstrapServers" Label="Bootstrap Servers" Placeholder="localhost:9092,localhost:9093" HelperText="Comma-separated list of Kafka brokers" Required="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="_authType" Label="Authentication">
+                        <MudSelectItem T="string" Value="@("none")">None</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("sasl-plain")">SASL/PLAIN</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("sasl-scram")">SASL/SCRAM</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("ssl")">SSL</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                @if (_authType is "sasl-plain" or "sasl-scram")
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string" @bind-Value="_username" Label="Username" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string" @bind-Value="_password" Label="Password" InputType="InputType.Password" />
+                    </MudItem>
+                }
+                @if (_authType == "ssl")
+                {
+                    <MudItem xs="12">
+                        <MudTextField T="string" @bind-Value="_certPath" Label="Certificate Path" Placeholder="/path/to/client.pem" />
+                    </MudItem>
+                }
+                <MudItem xs="12">
+                    <MudButton Variant="Variant.Outlined" StartIcon="@(_testing ? Icons.Material.Filled.Loop : Icons.Material.Filled.ConnectedTv)" Disabled="@_testing" OnClick="TestConnection">
+                        @(_testing ? "Testing..." : "Test Connection")
+                    </MudButton>
+                    @if (_connectionResult is not null)
+                    {
+                        <MudAlert Severity="@(_connectionResult == true ? Severity.Success : Severity.Error)" Class="mt-2">
+                            @(_connectionResult == true ? "Connection successful!" : "Connection failed. Check your settings.")
+                        </MudAlert>
+                    }
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @* ── Step 1: Analyze Cluster ──────────────────────────── *@
+    @if (_currentStep == 1)
+    {
+        <WizardStep Title="Analyze Cluster" Description="Discovering topics and consumer groups...">
+            @if (_analyzing)
+            {
+                <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+                <MudText Typo="Typo.body2" Class="mt-2">Analyzing Kafka cluster...</MudText>
+            }
+            else if (_analysis is not null)
+            {
+                <MudGrid Spacing="4" Class="mb-4">
+                    <MudItem xs="12" sm="3">
+                        <SimpleMetricCard Label="Topics" Value="@_analysis.TopicCount.ToString()" StatusColor="Color.Primary" />
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <SimpleMetricCard Label="Consumer Groups" Value="@_analysis.ConsumerGroupCount.ToString()" StatusColor="Color.Info" />
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <SimpleMetricCard Label="Total Messages" Value="@_analysis.TotalMessages.ToString("N0")" StatusColor="Color.Success" />
+                    </MudItem>
+                    <MudItem xs="12" sm="3">
+                        <SimpleMetricCard Label="Est. Data Size" Value="@FormatBytes(_analysis.EstimatedSizeBytes)" StatusColor="Color.Warning" />
+                    </MudItem>
+                </MudGrid>
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Topics to migrate:</MudText>
+                <MudPaper Elevation="1" Class="pa-2">
+                    <MudCheckBox T="bool" @bind-Value="_selectAllTopics" Label="Select All" Changed="OnSelectAllTopicsChanged" />
+                    @foreach (var topic in _analysis.Topics)
+                    {
+                        <MudCheckBox T="bool" Value="@_selectedTopics.Contains(topic.Name)" Changed="@((bool v) => ToggleTopic(topic.Name, v))">@topic.Name (@topic.PartitionCount partitions, @topic.MessageCount messages)</MudCheckBox>
+                    }
+                </MudPaper>
+                <MudSwitch T="bool" @bind-Value="_migrateConsumerGroups" Label="Also migrate consumer groups" Class="mt-3" />
+            }
+        </WizardStep>
+    }
+
+    @* ── Step 2: Review Migration Plan ────────────────────── *@
+    @if (_currentStep == 2)
+    {
+        <WizardStep Title="Migration Plan" Description="Review the planned migration steps">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudTimeline>
+                    @for (int i = 0; i < _migrationSteps.Count; i++)
+                    {
+                        var step = _migrationSteps[i];
+                        <MudTimelineItem Color="@(step.Type == MigrationStepType.CreateTopic ? Color.Success : step.Type == MigrationStepType.TransferData ? Color.Primary : Color.Warning)">
+                            <MudTimelineSeparator>
+                                <MudTimelineDot Color="@(step.Type == MigrationStepType.CreateTopic ? Color.Success : step.Type == MigrationStepType.TransferData ? Color.Primary : Color.Warning)">
+                                    <MudIcon Icon="@(step.Type == MigrationStepType.CreateTopic ? Icons.Material.Filled.Create : step.Type == MigrationStepType.TransferData ? Icons.Material.Filled.SyncAlt : Icons.Material.Filled.Group)" Size="Size.Small" />
+                                </MudTimelineDot>
+                                @if (i < _migrationSteps.Count - 1) { <MudTimelineConnector /> }
+                            </MudTimelineSeparator>
+                            <MudTimelineContent>
+                                <MudText Typo="Typo.subtitle2">@step.Description</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">~@step.EstimatedDurationSeconds seconds</MudText>
+                            </MudTimelineContent>
+                        </MudTimelineItem>
+                    }
+                </MudTimeline>
+            </MudPaper>
+            <MudPaper Elevation="1" Class="pa-3 mt-3">
+                <MudStack Row="true" Spacing="4">
+                    <MudText Typo="Typo.body2">Estimated total time:</MudText>
+                    <MudText Typo="Typo.body1" Color="Color.Primary">@_estimatedDurationMinutes minutes</MudText>
+                </MudStack>
+                <MudSwitch T="bool" @bind-Value="_dryRun" Label="Dry run (validate without applying)" Class="mt-2" />
+            </MudPaper>
+        </WizardStep>
+    }
+
+    @* ── Step 3: Execute Migration ────────────────────────── *@
+    @if (_currentStep == 3)
+    {
+        <WizardStep Title="Executing Migration" Description="Migration in progress...">
+            @if (_migrationRunning)
+            {
+                <MudStack Spacing="3">
+                    <MudText Typo="Typo.subtitle1">@_migrationStatus?.CurrentMessage</MudText>
+                    <MudProgressLinear Color="Color.Primary" Value="@(_migrationStatus?.ProgressPercent ?? 0)" DisplayValue="true" Rounded="true" />
+                    <MudGrid>
+                        <MudItem xs="12" sm="4">
+                            <MudText Typo="Typo.body2">Messages transferred: <strong>@_migrationStatus?.MessagesTransferred.ToString("N0")</strong></MudText>
+                        </MudItem>
+                        <MudItem xs="12" sm="4">
+                            <MudText Typo="Typo.body2">Step: <strong>@(_migrationStatus?.CurrentStep ?? 0) / @(_migrationStatus?.TotalSteps ?? 0)</strong></MudText>
+                        </MudItem>
+                    </MudGrid>
+                    <MudStack Row="true" Spacing="2">
+                        <MudButton Variant="Variant.Outlined" OnClick="PauseMigration">@(_migrationPaused ? "Resume" : "Pause")</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="CancelMigration">Cancel</MudButton>
+                    </MudStack>
+                </MudStack>
+            }
+            else if (_migrationComplete)
+            {
+                <MudAlert Severity="Severity.Success">Migration completed successfully!</MudAlert>
+            }
+            else
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="StartMigration">Start Migration</MudButton>
+            }
+        </WizardStep>
+    }
+
+    @* ── Step 4: Migration Complete ───────────────────────── *@
+    @if (_currentStep == 4)
+    {
+        <WizardStep Title="Migration Complete" Description="Your Kafka cluster has been migrated to Beep Streaming">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudSimpleTable Dense="true" Striped="true">
+                    <thead>
+                        <tr><th>Metric</th><th>Value</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Topics migrated</td><td>@_topicsMigrated</td></tr>
+                        <tr><td>Consumer groups migrated</td><td>@(_migrateConsumerGroups ? _consumerGroupsMigrated : 0)</td></tr>
+                        <tr><td>Total messages transferred</td><td>@_messagesTransferred.ToString("N0")</td></tr>
+                        <tr><td>Duration</td><td>@_migrationDuration</td></tr>
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+            <MudStack Row="true" Spacing="2" Class="mt-4">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerMyTopics)">View Topics</MudButton>
+                <MudButton Variant="Variant.Outlined" OnClick="()=>Nav.NavigateTo(NavConstants.ToolsMigration)">Migrate Another Cluster</MudButton>
+            </MudStack>
+        </WizardStep>
+    }
+</WizardBase>
+
+@code {
+    private readonly List<string> _steps = new() { "Connect", "Analyze", "Plan", "Execute", "Complete" };
+    private int _currentStep;
+    private readonly HashSet<int> _completedSteps = new();
+
+    // Step 0: Connection
+    private string _bootstrapServers = "";
+    private string _authType = "none";
+    private string _username = "";
+    private string _password = "";
+    private string _certPath = "";
+    private bool _testing;
+    private bool? _connectionResult;
+
+    // Step 1: Analysis
+    private bool _analyzing;
+    private ClusterAnalysis? _analysis;
+    private readonly HashSet<string> _selectedTopics = new();
+    private bool _selectAllTopics;
+    private bool _migrateConsumerGroups = true;
+
+    // Step 2: Plan
+    private List<MigrationStepInfo> _migrationSteps = new();
+    private int _estimatedDurationMinutes;
+    private bool _dryRun;
+
+    // Step 3: Execute
+    private bool _migrationRunning;
+    private bool _migrationPaused;
+    private bool _migrationComplete;
+    private MigrationStatusInfo? _migrationStatus;
+
+    // Step 4: Results
+    private int _topicsMigrated;
+    private int _consumerGroupsMigrated;
+    private long _messagesTransferred;
+    private string _migrationDuration = "";
+
+    private bool _isValid => _currentStep switch
+    {
+        0 => !string.IsNullOrWhiteSpace(_bootstrapServers) && _connectionResult == true,
+        1 => _selectedTopics.Count > 0,
+        2 => true,
+        3 => _migrationComplete,
+        4 => true,
+        _ => false
+    };
+
+    private async Task OnStepChanged(int newStep)
+    {
+        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
+        _currentStep = newStep;
+        if (newStep == 1 && _analysis is null) await AnalyzeCluster();
+        if (newStep == 2 && _migrationSteps.Count == 0) await GeneratePlan();
+    }
+
+    private async Task TestConnection()
+    {
+        _testing = true;
+        _connectionResult = null;
+        await Task.Delay(1500); // Simulate connection test
+        _testing = false;
+        _connectionResult = !string.IsNullOrWhiteSpace(_bootstrapServers);
+        StateHasChanged();
+    }
+
+    private async Task AnalyzeCluster()
+    {
+        _analyzing = true;
+        await Task.Delay(1000); // Simulate analysis
+        _analysis = new ClusterAnalysis
+        {
+            TopicCount = 12,
+            ConsumerGroupCount = 4,
+            TotalMessages = 1_500_000,
+            EstimatedSizeBytes = 2_500_000_000,
+            Topics = new List<TopicInfo>
+            {
+                new("orders", 6, 500_000),
+                new("events", 4, 300_000),
+                new("logs", 8, 700_000),
+                new("notifications", 2, 50_000)
+            }
+        };
+        foreach (var t in _analysis.Topics) _selectedTopics.Add(t.Name);
+        _selectAllTopics = true;
+        _analyzing = false;
+    }
+
+    private async Task GeneratePlan()
+    {
+        _migrationSteps = new List<MigrationStepInfo>();
+        foreach (var topic in _selectedTopics)
+        {
+            _migrationSteps.Add(new MigrationStepInfo($"Create topic '{topic}'", topic, MigrationStepType.CreateTopic, 5));
+            _migrationSteps.Add(new MigrationStepInfo($"Transfer data for '{topic}'", topic, MigrationStepType.TransferData, 30));
+        }
+        if (_migrateConsumerGroups)
+            _migrationSteps.Add(new MigrationStepInfo("Migrate consumer groups", "", MigrationStepType.MigrateConsumerGroup, 15));
+
+        _estimatedDurationMinutes = (int)Math.Ceiling(_migrationSteps.Sum(s => s.EstimatedDurationSeconds) / 60.0);
+    }
+
+    private async Task StartMigration()
+    {
+        _migrationRunning = true;
+        _migrationComplete = false;
+        var startTime = DateTime.Now;
+
+        for (int i = 0; i < _migrationSteps.Count; i++)
+        {
+            if (_migrationPaused)
+            {
+                while (_migrationPaused) await Task.Delay(500);
+            }
+            _migrationStatus = new MigrationStatusInfo
+            {
+                CurrentStep = i + 1,
+                TotalSteps = _migrationSteps.Count,
+                ProgressPercent = ((i + 1) / (double)_migrationSteps.Count) * 100,
+                CurrentMessage = _migrationSteps[i].Description,
+                MessagesTransferred = (long)((i + 1) / (double)_migrationSteps.Count * _analysis!.TotalMessages)
+            };
+            await Task.Delay(800); // Simulate work
+            StateHasChanged();
+        }
+
+        _migrationRunning = false;
+        _migrationComplete = true;
+        _topicsMigrated = _selectedTopics.Count;
+        _consumerGroupsMigrated = _migrateConsumerGroups ? 4 : 0;
+        _messagesTransferred = _analysis!.TotalMessages;
+        _migrationDuration = $"{(DateTime.Now - startTime).TotalSeconds:F0} seconds";
+        StateHasChanged();
+    }
+
+    private void PauseMigration() { _migrationPaused = !_migrationPaused; StateHasChanged(); }
+    private void CancelMigration() { _migrationRunning = false; _migrationComplete = false; StateHasChanged(); }
+
+    private void OnSelectAllTopicsChanged(bool value)
+    {
+        _selectAllTopics = value;
+        if (value) { foreach (var t in _analysis!.Topics) _selectedTopics.Add(t.Name); }
+        else { _selectedTopics.Clear(); }
+    }
+
+    private void ToggleTopic(string name, bool selected)
+    {
+        if (selected) _selectedTopics.Add(name); else _selectedTopics.Remove(name);
+        _selectAllTopics = _selectedTopics.Count == _analysis!.Topics.Count;
+    }
+
+    private void OnFinish() => Nav.NavigateTo(NavConstants.BeginnerMyTopics);
+    private void OnCancel() => Nav.NavigateTo(NavConstants.ToolsMigration);
+
+    private static string FormatBytes(long bytes) => bytes switch
+    {
+        >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F1} GB",
+        >= 1_000_000 => $"{bytes / 1_000_000.0:F1} MB",
+        _ => $"{bytes / 1_000.0:F1} KB"
+    };
+
+    private record ClusterAnalysis
+    {
+        public int TopicCount { get; init; }
+        public int ConsumerGroupCount { get; init; }
+        public long TotalMessages { get; init; }
+        public long EstimatedSizeBytes { get; init; }
+        public List<TopicInfo> Topics { get; init; } = new();
+    }
+
+    private record TopicInfo(string Name, int PartitionCount, long MessageCount);
+
+    private record MigrationStepInfo(string Description, string TopicName, MigrationStepType Type, int EstimatedDurationSeconds);
+
+    private record MigrationStatusInfo
+    {
+        public int CurrentStep { get; init; }
+        public int TotalSteps { get; init; }
+        public double ProgressPercent { get; init; }
+        public string? CurrentMessage { get; init; }
+        public long MessagesTransferred { get; init; }
+    }
+
+    private enum MigrationStepType { CreateTopic, TransferData, MigrateConsumerGroup }
+}

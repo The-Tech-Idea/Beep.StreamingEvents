@@ -2,10 +2,8 @@
 
 <MudDialog>
     <DialogContent>
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mb-3">@_error</MudAlert>
-        }
+        <RetryAlert Message="@_error"
+                    CssClass="mb-3" />
 
         <MudForm @ref="_form">
             <MudTextField @bind-Value="_model.BucketName" Label="Bucket Name" Required="true"
@@ -19,7 +17,7 @@
     <DialogActions>
         <MudButton OnClick="Cancel" Disabled="_isSaving">Cancel</MudButton>
         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit" Disabled="_isSaving">
-            @if (_isSaving) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            <BusyButtonSpinner Visible="@_isSaving" />
             Create
         </MudButton>
     </DialogActions>

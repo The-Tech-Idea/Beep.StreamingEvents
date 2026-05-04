@@ -22,6 +22,8 @@ public interface IStreamingAdminService
     // ─── Phase 2 – Cluster ──────────────────────────────────────────────────
 
     Task<OperationResult<ClusterSummaryDto>>             GetClusterSummaryAsync(CancellationToken ct = default);
+    Task<OperationResult<ClusterConfigDto>>              GetClusterConfigAsync(CancellationToken ct = default);
+    Task<OperationResult<ClusterConfigDto>>              UpdateClusterConfigAsync(ClusterConfigUpdateDto config, CancellationToken ct = default);
     Task<OperationResult<IReadOnlyList<NodeSummaryDto>>> GetNodesAsync(CancellationToken ct = default);
     Task<OperationResult<IReadOnlyList<NodeHealthDto>>>  GetNodeHealthAsync(CancellationToken ct = default);
     Task<OperationResult<NodeDiscoveryResult>>           DiscoverNodesAsync(NodeDiscoveryRequest request, CancellationToken ct = default);
@@ -47,7 +49,7 @@ public interface IStreamingAdminService
 
     // ─── Phase 4 – Consumer Groups ──────────────────────────────────────────
 
-    Task<OperationResult<PagedResult<ConsumerGroupSummaryDto>>> GetConsumerGroupsAsync(PaginationRequest pagination, CancellationToken ct = default);
+    Task<OperationResult<PagedResult<ConsumerGroupSummaryDto>>> GetConsumerGroupsAsync(PaginationRequest pagination, CancellationToken ct = default, string? search = null, string? stateFilter = null);
     Task<OperationResult<ConsumerGroupDetailDto>>               GetConsumerGroupDetailAsync(string groupId, CancellationToken ct = default);
     Task<OperationResult<bool>>                                 ResetOffsetAsync(ResetOffsetViewModel vm, CancellationToken ct = default);
     Task<OperationResult<bool>>                                 DeleteConsumerGroupAsync(string groupId, CancellationToken ct = default);
@@ -55,8 +57,8 @@ public interface IStreamingAdminService
 
     // ─── Phase 5 – Messages ─────────────────────────────────────────────────
 
-    Task<OperationResult<IReadOnlyList<MessageDto>>> GetMessagesAsync(string topic, MessageFilterViewModel filter, CancellationToken ct = default);
-    Task<OperationResult<bool>>                      ProduceMessageAsync(ProduceMessageViewModel vm, CancellationToken ct = default);
+    Task<OperationResult<PagedResult<MessageDto>>> GetMessagesAsync(string topic, MessageFilterViewModel filter, CancellationToken ct = default);
+    Task<OperationResult<bool>>                    ProduceMessageAsync(ProduceMessageViewModel vm, CancellationToken ct = default);
 
     // ─── Phase 6 – DLQ / Reliability ────────────────────────────────────────
 
@@ -263,6 +265,7 @@ public interface IStreamingAdminService
     Task<OperationResult<NodeAdminResult>>                        AdminRemoveNodeAsync(string nodeId, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>                        AdminDecommissionLiveNodeAsync(string nodeId, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>                        AdminRestartLiveNodeAsync(string nodeId, CancellationToken ct = default);
+    Task<OperationResult<NodeAdminResult>>                        AdminReassignNodePartitionsAsync(string nodeId, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>                        AdminUpdateNodeAsync(string nodeId, NodeSpec spec, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>                        AdminSetNodeRoleAsync(string nodeId, string role, CancellationToken ct = default);
     Task<OperationResult<NodeAdminResult>>                        AdminSetNodeStorageAsync(string nodeId, string provider, Dictionary<string, string> storageConfig, CancellationToken ct = default);

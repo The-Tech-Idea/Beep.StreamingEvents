@@ -12,11 +12,9 @@ namespace TheTechIdea.Beep.StreamandEvents.RateLimiting;
 /// Soft limits log warnings; hard limits throw <see cref="QuotaExceededException"/>.
 /// </summary>
 /// <remarks>
-/// <para><b>R3-P5-04 G-5 — enforcement gap:</b> Quota CRUD operations exist but no
-/// interceptor or pipeline step currently calls <c>CheckPublish</c> or
-/// <c>CheckTopicCreation</c> at runtime. <c>Hard</c>/<c>Soft</c>/<c>Report</c>
-/// enforcement modes have <em>no runtime binding</em>. Integration with a
-/// <c>QuotaEnforcementInterceptor</c> is tracked as a future work item.</para>
+/// <para><b>R3-P5-04 G-5 (FIXED):</b> Quota checks are now wired into the
+/// <c>EventStreamingCoordinator.PublishAsync</c> and <c>EnsureTopicAsync</c> paths.
+/// Callers attach the service via <c>coordinator.SetQuotaEnforcement(service)</c>.</para>
 /// </remarks>
 public sealed class QuotaEnforcementService
 {

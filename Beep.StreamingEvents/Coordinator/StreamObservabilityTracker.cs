@@ -25,6 +25,8 @@ internal sealed class StreamObservabilityTracker
         "dead-lettered",
         "duplicate",
         "retried",
+        "ingress-bytes",
+        "egress-bytes",
         "throttled",
         "circuit-breaker-tripped",
         "schema-validation-failed"
@@ -32,9 +34,14 @@ internal sealed class StreamObservabilityTracker
 
     private readonly ConcurrentDictionary<string, long> _counters = new(StringComparer.OrdinalIgnoreCase);
 
-    public void IncrementCounter(string topic, string counterName, long by = 1)
+    public void IncrementLocalCounter(string topic, string counterName, long by = 1)
     {
         _counters.AddOrUpdate(BuildCounterKey(topic, counterName), by, (_, current) => current + by);
+    }
+
+    public void IncrementCounter(string topic, string counterName, long by = 1)
+    {
+        IncrementLocalCounter(topic, counterName, by);
 
         var tags = StreamTelemetryInstrumentation.TopicTags(topic);
         switch (counterName)

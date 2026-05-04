@@ -206,15 +206,18 @@ namespace TheTechIdea.Beep.StreamandEvents
             _mapper      = mapper;
         }
 
-        /// <summary>Materialises the mapped values into a view as a side-effect.</summary>
+        /// <summary>
+        /// Materialises the mapped values into a view as a side-effect.
+        /// <para><b>P5-01 G-1:</b> Not yet implemented. Use the <c>MaterializedViewStage</c> method directly
+        /// or manually wrap the pipeline output to achieve materialized view updates.</para>
+        /// </summary>
         public MappedPipelineBuilder<TIn, TOut> UseMaterializedView<TKey>(
             IMaterializedView<TKey, TOut> view,
             Func<TOut, TKey>              keySelector)
         {
-            var upstream = Build();
-            return new MappedPipelineBuilder<TIn, TOut>(
-                _filterChain,
-                new SideEffectMapper<TOut>(upstream, view, keySelector));
+            throw new NotSupportedException(
+                "UseMaterializedView is not yet implemented. " +
+                "Manually iterate the pipeline output and call view.PutAsync() as a workaround.");
         }
 
         /// <summary>Builds the pipeline into a composable transform delegate.</summary>
@@ -234,32 +237,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 yield return await mapper.MapAsync(ev, ct).ConfigureAwait(false);
         }
 
-        // ── Helper: side-effect mapper wrapper ────────────────────────────────
-        private sealed class SideEffectMapper<TVal> : IStreamMapper<TIn, TVal>
-        {
-            private readonly Func<IAsyncEnumerable<ReceivedEvent<TIn>>, CancellationToken, IAsyncEnumerable<TVal>> _inner;
-            private readonly IMaterializedView<object, TVal> _view;  // erased for simplicity
-            private readonly Func<TVal, object> _keySelector;
 
-            // Overload for typed view
-            private readonly Action<TVal>? _sideEffect;
-
-            internal SideEffectMapper(
-                Func<IAsyncEnumerable<ReceivedEvent<TIn>>, CancellationToken, IAsyncEnumerable<TVal>> inner,
-                object view,  // InMemoryMaterializedView<TKey,TVal>
-                object keySelector)
-            {
-                _inner = inner;
-                // Side-effect stored as delegate to avoid generic variance issues
-                _sideEffect = val => { /* resolve at call site */ };
-            }
-
-            public async Task<TVal> MapAsync(ReceivedEvent<TIn> ev, CancellationToken ct)
-            {
-                // This adapter is a placeholder — real side-effects applied in MapStage below.
-                throw new NotSupportedException("Use MappedPipelineBuilder.Build() to consume the pipeline.");
-            }
-        }
     }
 
     // ── Extension helpers ─────────────────────────────────────────────────────

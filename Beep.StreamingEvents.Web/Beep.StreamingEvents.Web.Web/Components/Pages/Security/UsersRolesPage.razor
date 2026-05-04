@@ -1,78 +1,173 @@
-@page "/security/users"
+@page "/admin/security/users"
 @layout AdminLayout
 
+@using Beep.StreamingEvents.Web.Web.Constants
 @using TheTechIdea.Beep.StreamandEvents.Admin.Security
 @using MudBlazor
 
 <PageTitle>Users &amp; Roles</PageTitle>
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Users &amp; Roles</MudText>
-    <MudSpacer />
-    <MudButton Variant="Variant.Filled"
-               Color="MudBlazor.Color.Primary"
-               StartIcon="@Icons.Material.Filled.PersonAdd"
-               OnClick="OpenAssign">
-        Assign User
-    </MudButton>
-</MudStack>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Users</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Users &amp; Roles</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Manage user assignments, role coverage, and tenant-scoped access. Use this page when the governance question is identity-based rather than key-based or auth-provider based.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.PersonAdd"
+                               OnClick="OpenAssign">
+                        Assign user
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Security"
+                               StartIcon="@Icons.Material.Filled.Shield">
+                        Security overview
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityApiKeys"
+                               StartIcon="@Icons.Material.Filled.Key">
+                        API keys
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityAudit"
+                               StartIcon="@Icons.Material.Filled.Assignment">
+                        Audit log
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityAuth"
+                               StartIcon="@Icons.Material.Filled.LockOpen">
+                        Auth config
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Assignments</MudText>
+                        <MudText Typo="Typo.h6">@_users.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered</MudText>
+                        <MudText Typo="Typo.h6">@FilteredUsers.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Roles</MudText>
+                        <MudText Typo="Typo.h6">@AvailableRoles.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Tenant-scoped</MudText>
+                        <MudText Typo="Typo.h6">@_users.Count(user => user.TenantScope.Count > 0)</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadUsersAsync" />
 
 @if (_isLoading && !_users.Any())
 {
-    <MudProgressLinear Indeterminate="true" Color="MudBlazor.Color.Primary" Class="mb-4" />
+    <TableLoadingSkeleton Rows="5" Columns="6" />
 }
-
-@if (_error is not null)
+else
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
-}
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="8">
+                <MudTextField @bind-Value="_searchText"
+                              Placeholder="Search users by principal, email, role, or tenant..."
+                              Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true"
+                              DebounceInterval="250"
+                              Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudSelect T="string" Label="Role" @bind-Value="_roleFilter">
+                    <MudSelectItem T="string" Value="@string.Empty">All roles</MudSelectItem>
+                    @foreach (var role in AvailableRoles)
+                    {
+                        <MudSelectItem T="string" Value="@role">@role</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                Showing @FilteredUsers.Count of @_users.Count user assignment(s).
+            </MudText>
+            <TableExportActions OnExportCsv="ExportUsersCsvAsync"
+                                OnExportJson="ExportUsersJsonAsync"
+                                Disabled="@(_isLoading || _isExporting || FilteredUsers.Count == 0)" />
+        </MudStack>
+    </MudPaper>
 
-<MudTable T="UserAssignmentDto"
-          Items="@_users"
-          Dense="true"
-          Hover="true"
-          Elevation="2"
-          Loading="_isLoading">
-    <HeaderContent>
-        <MudTh>Principal</MudTh>
-        <MudTh>Email</MudTh>
-        <MudTh>Roles</MudTh>
-        <MudTh>Tenant Scopes</MudTh>
-        <MudTh>Last Login</MudTh>
-        <MudTh>Actions</MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd DataLabel="Principal">
-            <MudText Typo="Typo.body2"><b>@context.PrincipalId</b></MudText>
-        </MudTd>
-        <MudTd DataLabel="Email">@context.Email</MudTd>
-        <MudTd DataLabel="Roles">
-            @foreach (var role in context.Roles)
-            {
-                <MudChip T="string" Size="Size.Small" Color="MudBlazor.Color.Primary" Class="mr-1">@role</MudChip>
-            }
-        </MudTd>
-        <MudTd DataLabel="Tenant Scopes">
-            @foreach (var tenant in context.TenantScope)
-            {
-                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="mr-1">@tenant</MudChip>
-            }
-        </MudTd>
-        <MudTd DataLabel="Last Login">
-            @(context.LastLoginAt.HasValue ? context.LastLoginAt.Value.ToString("g") : "-")
-        </MudTd>
-        <MudTd DataLabel="Actions">
-            <MudIconButton Icon="@Icons.Material.Filled.PersonRemove"
-                           Color="MudBlazor.Color.Error"
-                           Size="Size.Small"
-                           OnClick="@(() => Revoke(context.PrincipalId))"
-                           Title="Revoke Access" />
-        </MudTd>
-    </RowTemplate>
-    <NoRecordsContent>
-        <MudText>No users assigned.</MudText>
-    </NoRecordsContent>
-</MudTable>
+    <MudTable T="UserAssignmentDto"
+              Items="@FilteredUsers"
+              Dense="true"
+              Hover="true"
+              Elevation="2"
+              Loading="_isLoading">
+        <HeaderContent>
+            <MudTh>Principal</MudTh>
+            <MudTh>Email</MudTh>
+            <MudTh>Roles</MudTh>
+            <MudTh>Tenant Scopes</MudTh>
+            <MudTh>Last Login</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Principal">
+                <MudText Typo="Typo.body2"><b>@context.PrincipalId</b></MudText>
+            </MudTd>
+            <MudTd DataLabel="Email">@context.Email</MudTd>
+            <MudTd DataLabel="Roles">
+                @foreach (var role in context.Roles)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="MudBlazor.Color.Primary" Class="mr-1">@role</MudChip>
+                }
+            </MudTd>
+            <MudTd DataLabel="Tenant Scopes">
+                @foreach (var tenant in context.TenantScope)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="mr-1">@tenant</MudChip>
+                }
+            </MudTd>
+            <MudTd DataLabel="Last Login">
+                @(context.LastLoginAt.HasValue ? context.LastLoginAt.Value.ToString("g") : "-")
+            </MudTd>
+            <MudTd DataLabel="Actions">
+                <MudIconButton Icon="@Icons.Material.Filled.PersonRemove"
+                               Color="MudBlazor.Color.Error"
+                               Size="Size.Small"
+                               OnClick="@(() => Revoke(context.PrincipalId))"
+                               Title="Revoke Access" />
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Color="Color.Secondary" Class="pa-4">@EmptyStateMessage</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
 
 @if (_showAssign)
 {

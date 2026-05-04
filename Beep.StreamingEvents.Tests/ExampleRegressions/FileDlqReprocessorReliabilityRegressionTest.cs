@@ -22,6 +22,12 @@ public sealed class FileDlqReprocessorReliabilityRegressionTest
             var writer = new FileDeadLetterWriter(root);
             var reprocessor = new FileDlqReprocessor(root, logger);
 
+            await using (var storage = new FileBasedStorageProvider(root))
+            {
+                await storage.InitializeAsync();
+                await storage.CreateTopicAsync("orders", 1, TopicStorageConfig.Default);
+            }
+
             await writer.WriteAsync(new DeadLetterRecord
             {
                 DeadLetterId = "dlq-valid",
@@ -34,7 +40,11 @@ public sealed class FileDlqReprocessorReliabilityRegressionTest
                 FirstFailedAt = DateTime.UtcNow,
                 DeadLetteredAt = DateTime.UtcNow,
                 OriginalPayloadBytes = new byte[] { 1, 2, 3 },
-                OriginalHeaders = new Dictionary<string, string> { ["x"] = "1" },
+                OriginalHeaders = new Dictionary<string, string>
+                {
+                    ["x"] = "1",
+                    [StreamHeaderNames.RetryCount] = "7"
+                },
                 Status = "Quarantined"
             });
 
@@ -45,10 +55,27 @@ public sealed class FileDlqReprocessorReliabilityRegressionTest
             var result = await reprocessor.ReprocessAsync(new DlqReprocessRequest
             {
                 DlqTopicName = "orders.dlq",
-                MaxMessages = 10
+                MaxMessages = 10,
+                ResetRetryCount = true
             });
 
             Assert.Equal(1, result.Reprocessed);
+            Assert.Equal(0, result.Failed);
+
+            await using (var verificationStorage = new FileBasedStorageProvider(root))
+            {
+                await verificationStorage.InitializeAsync();
+                var replayed = await verificationStorage.ReadAsync("orders", 0, 0, 10);
+                var message = Assert.Single(replayed);
+                Assert.NotEqual("evt-1", message.EventId);
+                Assert.Equal(new byte[] { 1, 2, 3 }, message.Value);
+                Assert.Equal("1", message.Headers["x"]);
+                Assert.Equal("0", message.Headers[StreamHeaderNames.RetryCount]);
+                Assert.Equal("evt-1", message.Headers[StreamHeaderNames.CausationId]);
+            }
+
+            var deadLetters = await writer.QueryAsync("orders");
+            Assert.Equal("Replayed", Assert.Single(deadLetters).Status);
             Assert.Contains(logger.Entries, entry =>
                 entry.Level == LogLevel.Warning &&
                 entry.Message.Contains("skipped corrupt dead-letter file", StringComparison.OrdinalIgnoreCase) &&
@@ -56,7 +83,68 @@ public sealed class FileDlqReprocessorReliabilityRegressionTest
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            await DeleteDirectoryAsync(root);
+        }
+    }
+
+    [Fact]
+    public async Task ReprocessAsync_SendToAlternateTopic_RepublishesToRequestedTopic()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var writer = new FileDeadLetterWriter(root);
+            var reprocessor = new FileDlqReprocessor(root);
+
+            await using (var storage = new FileBasedStorageProvider(root))
+            {
+                await storage.InitializeAsync();
+                await storage.CreateTopicAsync("orders-recovered", 1, TopicStorageConfig.Default);
+            }
+
+            var payload = new byte[] { 9, 8, 7 };
+            await writer.WriteAsync(new DeadLetterRecord
+            {
+                DeadLetterId = "dlq-alt",
+                OriginalEventId = "evt-alt-1",
+                OriginalTopic = "orders",
+                DeadLetterTopic = "orders.dlq",
+                FailureReason = "bad data",
+                FailureCategory = "Unhandled",
+                AttemptCount = 2,
+                FirstFailedAt = DateTime.UtcNow,
+                DeadLetteredAt = DateTime.UtcNow,
+                OriginalPayloadBytes = payload,
+                OriginalHeaders = new Dictionary<string, string>
+                {
+                    [StreamHeaderNames.EventType] = "orders.demo.RetryOrder"
+                },
+                Status = "Quarantined"
+            });
+
+            var result = await reprocessor.ReprocessAsync(new DlqReprocessRequest
+            {
+                DlqTopicName = "orders.dlq",
+                Mode = DlqReprocessMode.SendToAlternateTopic,
+                TargetTopicName = "orders-recovered",
+                MaxMessages = 10
+            });
+
+            Assert.Equal(1, result.Reprocessed);
+            Assert.Equal(0, result.Failed);
+
+            await using var verificationStorage = new FileBasedStorageProvider(root);
+            await verificationStorage.InitializeAsync();
+            var replayed = await verificationStorage.ReadAsync("orders-recovered", 0, 0, 10);
+            var message = Assert.Single(replayed);
+            Assert.NotEqual("evt-alt-1", message.EventId);
+            Assert.Equal(payload, message.Value);
+            Assert.Equal("orders.demo.RetryOrder", message.Headers[StreamHeaderNames.EventType]);
+            Assert.Equal("evt-alt-1", message.Headers[StreamHeaderNames.CausationId]);
+        }
+        finally
+        {
+            await DeleteDirectoryAsync(root);
         }
     }
 
@@ -109,7 +197,7 @@ public sealed class FileDlqReprocessorReliabilityRegressionTest
         }
         finally
         {
-            Directory.Delete(root, recursive: true);
+            await DeleteDirectoryAsync(root);
         }
     }
 
@@ -118,5 +206,32 @@ public sealed class FileDlqReprocessorReliabilityRegressionTest
         var root = Path.Combine(Path.GetTempPath(), "beep-dlq-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, "dead_letters"));
         return root;
+    }
+
+    private static async Task DeleteDirectoryAsync(string root)
+    {
+        if (!Directory.Exists(root))
+            return;
+
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+                return;
+            }
+            catch (IOException)
+            {
+                if (attempt == 19)
+                    return;
+                await Task.Delay(200);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                if (attempt == 19)
+                    return;
+                await Task.Delay(200);
+            }
+        }
     }
 }

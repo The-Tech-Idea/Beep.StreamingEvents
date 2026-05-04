@@ -1,10 +1,15 @@
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Store.SignalRConnection;
 using Fluxor;
+using Microsoft.AspNetCore.SignalR.Client;
 
 namespace Beep.StreamingEvents.Web.Web.Store.Cluster;
 
 public sealed class ClusterEffects(IStreamingAdminClient client)
 {
+    private static readonly TimeSpan ConnectedRefreshThrottle = TimeSpan.FromSeconds(2);
+    private DateTime _lastConnectedRefreshUtc = DateTime.MinValue;
+
     // ── Summary ────────────────────────────────────────────────────────────────
     [EffectMethod(typeof(LoadClusterAction))]
     public async Task HandleLoad(IDispatcher dispatcher)
@@ -14,6 +19,21 @@ public sealed class ClusterEffects(IStreamingAdminClient client)
             dispatcher.Dispatch(new LoadClusterSuccessAction(result.Value));
         else
             dispatcher.Dispatch(new LoadClusterFailedAction(result.ErrorMessage ?? "Failed to load cluster"));
+    }
+
+    [EffectMethod]
+    public Task HandleConnectionStateChanged(ConnectionStateChangedAction action, IDispatcher dispatcher)
+    {
+        if (action.State != HubConnectionState.Connected)
+            return Task.CompletedTask;
+
+        var now = DateTime.UtcNow;
+        if (now - _lastConnectedRefreshUtc < ConnectedRefreshThrottle)
+            return Task.CompletedTask;
+
+        _lastConnectedRefreshUtc = now;
+        dispatcher.Dispatch(new LoadClusterAction());
+        return Task.CompletedTask;
     }
 
     // ── Node list ──────────────────────────────────────────────────────────────

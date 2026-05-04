@@ -1,19 +1,90 @@
-@page "/query"
+@page "/platform/query"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.BeepQL
 @inherits Fluxor.Blazor.Web.Components.FluxorComponent
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>BeepQL Console</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-4">BeepQL Console</MudText>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">BeepQL</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">BeepQL Console</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Use BeepQL for ad hoc reads, explain plans, and continuous query management. This is the platform workbench when you need direct query control instead of guided administration screens.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.PlayArrow"
+                               OnClick="Execute"
+                               Disabled="@(State.Value.IsExecuting || string.IsNullOrWhiteSpace(_ql))">
+                        Run query
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="RetryCurrentTab">
+                        Refresh current view
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Metrics"
+                               StartIcon="@Icons.Material.Filled.BarChart">
+                        Metrics
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Functions"
+                               StartIcon="@Icons.Material.Filled.Functions">
+                        Functions
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Connectors"
+                               StartIcon="@Icons.Material.Filled.Cable">
+                        Connectors
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-@if (!string.IsNullOrEmpty(State.Value.Error))
-{
-    <MudAlert Severity="Severity.Error" Class="mb-4" ShowCloseIcon="true"
-              CloseIconClicked="() => {}">@State.Value.Error</MudAlert>
-}
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Result rows</MudText>
+                        <MudText Typo="Typo.h6">@LastResultRowCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Elapsed</MudText>
+                        <MudText Typo="Typo.h6">@LastElapsedText</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Continuous queries</MudText>
+                        <MudText Typo="Typo.h6">@ContinuousQueries.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Active continuous queries</MudText>
+                        <MudText Typo="Typo.h6">@ActiveContinuousQueryCount</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
-<MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true">
+<RetryAlert Message="@State.Value.Error"
+            OnRetry="RetryCurrentTab" />
+
+<MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" ActivePanelIndexChanged="OnTabChanged">
 
     @* ── Query Editor Tab ─────────────────────────────────────────── *@
     <MudTabPanel Text="Query" Icon="@Icons.Material.Filled.Terminal">
@@ -108,35 +179,63 @@
     @* ── Continuous Queries Tab ───────────────────────────────────── *@
     <MudTabPanel Text="Continuous Queries" Icon="@Icons.Material.Filled.Stream">
         <MudToolBar Dense="true" Class="mt-2 mb-2">
-            <MudSpacer />
+            <MudTextField @bind-Value="_continuousQuerySearchText"
+                          Placeholder="Search continuous queries by name, topic, kind, or status..."
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          DebounceInterval="250"
+                          Clearable="true"
+                          Class="flex-grow-1 mr-2" />
+            <MudSelect T="string" Label="Status" @bind-Value="_continuousQueryStatusFilter" Style="min-width:180px" Class="mr-2">
+                <MudSelectItem T="string" Value="@string.Empty">All statuses</MudSelectItem>
+                @foreach (var status in AvailableContinuousQueryStatuses)
+                {
+                    <MudSelectItem T="string" Value="@status">@status</MudSelectItem>
+                }
+            </MudSelect>
+            <TableExportActions OnExportCsv="ExportContinuousQueriesCsvAsync"
+                                OnExportJson="ExportContinuousQueriesJsonAsync"
+                                Disabled="@(State.Value.IsLoading || _isExportingContinuousQueries || FilteredContinuousQueries.Count == 0)"
+                                Class="mr-2" />
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
                        OnClick="RefreshCQ">Refresh</MudButton>
         </MudToolBar>
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block">
+            Showing @FilteredContinuousQueries.Count of @ContinuousQueries.Count continuous quer@(FilteredContinuousQueries.Count == 1 ? "y" : "ies").
+        </MudText>
 
-        <MudTable Items="State.Value.ContinuousQueries" Loading="State.Value.IsLoading" Hover="true"
-                  Dense="true" Striped="true" Breakpoint="Breakpoint.Sm">
-            <HeaderContent>
-                <MudTh>Name</MudTh>
-                <MudTh>Kind</MudTh>
-                <MudTh>Output Topic</MudTh>
-                <MudTh>Status</MudTh>
-                <MudTh>Created</MudTh>
-                <MudTh Style="width:80px">Actions</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="Name">@context.Name</MudTd>
-                <MudTd DataLabel="Kind"><MudChip T="string" Size="Size.Small">@context.Kind</MudChip></MudTd>
-                <MudTd DataLabel="Output">@(context.OutputTopic ?? "–")</MudTd>
-                <MudTd DataLabel="Status">@context.Status</MudTd>
-                <MudTd DataLabel="Created">@context.CreatedAt.ToString("g")</MudTd>
-                <MudTd>
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                   OnClick="() => DropCQ(context.QueryId)" />
-                </MudTd>
-            </RowTemplate>
-            <NoRecordsContent>
-                <MudText>No continuous queries.</MudText>
-            </NoRecordsContent>
-        </MudTable>
+        @if (_activeTabIndex == 1 && State.Value.IsLoading && !ContinuousQueries.Any())
+        {
+            <TableLoadingSkeleton Rows="5" Columns="6" />
+        }
+        else
+        {
+            <MudTable Items="FilteredContinuousQueries" Loading="State.Value.IsLoading" Hover="true"
+                      Dense="true" Striped="true" Breakpoint="Breakpoint.Sm">
+                <HeaderContent>
+                    <MudTh>Name</MudTh>
+                    <MudTh>Kind</MudTh>
+                    <MudTh>Output Topic</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh>Created</MudTh>
+                    <MudTh Style="width:80px">Actions</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Name">@context.Name</MudTd>
+                    <MudTd DataLabel="Kind"><MudChip T="string" Size="Size.Small">@context.Kind</MudChip></MudTd>
+                    <MudTd DataLabel="Output">@(context.OutputTopic ?? "–")</MudTd>
+                    <MudTd DataLabel="Status">@context.Status</MudTd>
+                    <MudTd DataLabel="Created">@context.CreatedAt.ToString("g")</MudTd>
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                       OnClick="() => DropCQ(context.QueryId)" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Color="Color.Secondary" Class="pa-4">@ContinuousQueryEmptyStateMessage</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        }
     </MudTabPanel>
 </MudTabs>

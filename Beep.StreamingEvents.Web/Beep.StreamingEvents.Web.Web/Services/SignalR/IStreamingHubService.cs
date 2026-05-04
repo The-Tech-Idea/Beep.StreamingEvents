@@ -7,10 +7,12 @@ namespace Beep.StreamingEvents.Web.Web.Services.SignalR;
 /// Manages the SignalR connection to <c>/hubs/streaming</c> and exposes methods
 /// for subscribing/unsubscribing to server push groups.
 /// </summary>
-public interface IStreamingHubService : IAsyncDisposable
+public interface IStreamingHubService : IControllableService, IAsyncDisposable
 {
-    /// <summary>Current connection state.</summary>
-    HubConnectionState State { get; }
+    /// <summary>Raw SDK connection state (kept for diagnostics/reconnect handlers).</summary>
+    HubConnectionState ConnectionState { get; }
+
+    // ── Legacy shims — kept for smooth internal wiring; external callers use StartAsync/StopAsync ──
 
     /// <summary>Opens the SignalR connection with auto-reconnect.</summary>
     Task ConnectAsync(CancellationToken ct = default);

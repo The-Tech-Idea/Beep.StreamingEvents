@@ -11,17 +11,18 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Core streaming engine — in-memory providers only (no external storage needed) -->
+    <!-- Core streaming engine plus the SQLite outbox provider used by the transactional outbox demo -->
     <ProjectReference Include="..\..\Beep.StreamingEvents\Beep.StreamingEvents.csproj" />
+    <ProjectReference Include="..\..\Beep.StreamingEvents.Sqlite\Beep.StreamingEvents.Sqlite.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.5" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.5" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.7" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.7" />
     <!-- Aspire OpenTelemetry integration so logs/traces appear in the dashboard -->
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.15.1" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.15.1" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.15.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.15.3" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.15.3" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.15.1" />
   </ItemGroup>
 
   <ItemGroup>

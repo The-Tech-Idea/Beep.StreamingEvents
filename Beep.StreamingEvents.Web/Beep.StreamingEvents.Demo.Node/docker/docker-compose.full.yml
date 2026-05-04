@@ -1,0 +1,140 @@
+x-demo-node: &demo-node
+  build:
+    context: ../../../..
+    dockerfile: Beep.StreamingEvents/Beep.StreamingEvents.Web/Beep.StreamingEvents.Demo.Node/Dockerfile
+  environment:
+    BEEP_adminHost: 0.0.0.0
+
+x-demo-job: &demo-job
+  <<: *demo-node
+  restart: "no"
+
+services:
+  node-01:
+    <<: *demo-node
+    container_name: beep-demo-full-node-01
+    command: cluster
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: cluster
+      BEEP_configFile: config/beep-node-leader.json
+      BEEP_cluster__seeds: http://node-01:9091,http://node-02:9092,http://node-03:9093
+    ports:
+      - "9091:9091"
+    volumes:
+      - cluster-data:/app/beep-shared-data
+    restart: unless-stopped
+
+  node-02:
+    <<: *demo-node
+    container_name: beep-demo-full-node-02
+    command: cluster
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: cluster
+      BEEP_configFile: config/beep-node-follower-1.json
+      BEEP_cluster__seeds: http://node-01:9091,http://node-02:9092,http://node-03:9093
+    ports:
+      - "9092:9092"
+    volumes:
+      - cluster-data:/app/beep-shared-data
+    depends_on:
+      - node-01
+    restart: unless-stopped
+
+  node-03:
+    <<: *demo-node
+    container_name: beep-demo-full-node-03
+    command: cluster
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: cluster
+      BEEP_configFile: config/beep-node-follower-2.json
+      BEEP_cluster__seeds: http://node-01:9091,http://node-02:9092,http://node-03:9093
+    ports:
+      - "9093:9093"
+    volumes:
+      - cluster-data:/app/beep-shared-data
+    depends_on:
+      - node-01
+    restart: unless-stopped
+
+  single-node:
+    <<: *demo-job
+    container_name: beep-demo-full-single-node
+    command: quickstart
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: quickstart
+      BEEP_configFile: config/single-node.json
+    ports:
+      - "9094:9094"
+    volumes:
+      - single-node-data:/app/beep-single-node-data
+
+  schema-registry:
+    <<: *demo-job
+    container_name: beep-demo-full-schema
+    command: schema-registry
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: schema-registry
+      BEEP_configFile: config/schema-registry.json
+
+  dlq-retry:
+    <<: *demo-job
+    container_name: beep-demo-full-dlq
+    command: dlq-retry
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: dlq-retry
+      BEEP_configFile: config/dlq-retry.json
+
+  saga-pattern:
+    <<: *demo-job
+    container_name: beep-demo-full-saga
+    command: saga
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: saga
+      BEEP_configFile: config/saga-pattern.json
+
+  outbox-pattern:
+    <<: *demo-job
+    container_name: beep-demo-full-outbox
+    command: outbox
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: outbox
+      BEEP_configFile: config/outbox-pattern.json
+
+  connectors:
+    <<: *demo-job
+    container_name: beep-demo-full-connectors
+    command: connectors
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: connectors
+      BEEP_configFile: config/connectors.json
+
+  geo-replication:
+    <<: *demo-job
+    container_name: beep-demo-full-geo
+    command: geo
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: geo
+      BEEP_configFile: config/geo-replication.json
+
+  functions:
+    <<: *demo-job
+    container_name: beep-demo-full-functions
+    command: functions
+    environment:
+      BEEP_adminHost: 0.0.0.0
+      BEEP_demoExample: functions
+      BEEP_configFile: config/functions.json
+
+volumes:
+  cluster-data:
+  single-node-data:

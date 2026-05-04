@@ -1,9 +1,71 @@
-@page "/consumers"
+@page "/streams/consumers"
 @layout AdminLayout
 
 <PageTitle>Consumer Groups</PageTitle>
 
-<MudText Typo="Typo.h5" Class="mb-4">Consumer Groups</MudText>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Consumer Groups</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Consumer Groups</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Inspect lag, membership, and group health across the stream estate. Use this page to decide which group needs a deeper detail or offset reset.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Topics"
+                               StartIcon="@Icons.Material.Filled.Topic">
+                        Topics
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Messages"
+                               StartIcon="@Icons.Material.Filled.Mail">
+                        Messages
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="ReloadAsync">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Groups</MudText>
+                        <MudText Typo="Typo.h6">@_lastTotalItems</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Visible</MudText>
+                        <MudText Typo="Typo.h6">@_lastLoadedCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Search</MudText>
+                        <MudText Typo="Typo.h6">@(string.IsNullOrWhiteSpace(_searchText) ? "All" : "Filtered")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">State filter</MudText>
+                        <MudText Typo="Typo.h6">@(_stateFilter ?? "All")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 <MudPaper Class="pa-4 mb-4" Elevation="1">
     <MudGrid>
@@ -43,7 +105,7 @@
           Loading="@_isLoading"
           Hover="true"
           Dense="true"
-          OnRowClick="@(e => Nav.NavigateTo($"/consumers/{Uri.EscapeDataString(e.Item!.GroupId)}"))"
+          OnRowClick="@(e => Nav.NavigateTo(NavConstants.ConsumerDetail(e.Item!.GroupId)))"
           RowClass="cursor-pointer">
     <HeaderContent>
         <MudTh>Group ID</MudTh>
@@ -55,7 +117,7 @@
     <RowTemplate>
         <MudTd DataLabel="Group ID"><MudText Typo="Typo.body2">@context.GroupId</MudText></MudTd>
         <MudTd DataLabel="State">
-            <MudChip T="string" Color="@StateColor(context.State)" Size="Size.Small" Text="@context.State" />
+            <MudChip T="string" Color="@StateColor(context.State)" Size="Size.Small" Text="@DisplayState(context.State)" />
         </MudTd>
         <MudTd DataLabel="Members">@context.MemberCount</MudTd>
         <MudTd DataLabel="Total Lag">

@@ -8,8 +8,8 @@ namespace TheTechIdea.Beep.StreamandEvents.Admin;
 public sealed partial class StreamingAdminService
 {
     public async Task<OperationResult<PagedResult<ConsumerGroupSummaryDto>>> GetConsumerGroupsAsync(
-        PaginationRequest pagination, CancellationToken ct = default)
-        => await _consumerService.GetConsumerGroupsAsync(pagination, ct).ConfigureAwait(false);
+        PaginationRequest pagination, CancellationToken ct = default, string? search = null, string? stateFilter = null)
+        => await _consumerService.GetConsumerGroupsAsync(pagination, ct, search, stateFilter).ConfigureAwait(false);
 
     public async Task<OperationResult<ConsumerGroupDetailDto>> GetConsumerGroupDetailAsync(
         string groupId, CancellationToken ct = default)

@@ -13,15 +13,12 @@ namespace TheTechIdea.Beep.StreamandEvents.Scheduling;
 /// time is reached.
 /// </summary>
 /// <remarks>
-/// <para><b>R3-P5-01 P-31/P-32 — recovery gap:</b> On restart all pending messages
-/// are lost. The persisted records in the <c>__scheduled_</c> broker topic are
-/// <em>not</em> re-hydrated into <c>_pending</c> on startup. Callers that require
-/// durable scheduling must implement a recovery path that reads the schedule topic
-/// and re-populates the in-memory store (tracked as R3-P5-01 G-1).</para>
-/// <para><b>R3-P5-04 G-4 — durable status update:</b> Delivery status
-/// (<c>Delivered</c>/<c>Failed</c>) is updated in memory only. The persisted record
-/// in the schedule topic retains <c>Pending</c> status, so WAL replay would see all
-/// messages as undelivered.</para>
+/// <para><b>R3-P5-01 P-31 (FIXED):</b> On startup, <see cref="RecoverAsync"/> replays the
+/// <c>__scheduled_</c> topics to rebuild the in-memory pending queue. Call this before
+/// <see cref="StartAsync"/> to restore durable scheduling after a restart.</para>
+/// <para><b>R3-P5-04 G-4 (FIXED):</b> Delivery status updates are now persisted as tombstone-style
+/// records with <c>x-scheduled-status</c> headers. WAL replay applies these status updates
+/// so that Delivered/Failed/Cancelled messages are not re-delivered.</para>
 /// </remarks>
 public sealed class MessageSchedulerService : IMessageScheduler
 {
@@ -32,6 +29,9 @@ public sealed class MessageSchedulerService : IMessageScheduler
 
     private CancellationTokenSource _loopCts;
     private Task                    _loopTask;
+
+    // Tracks topics that have been scheduled to, for recovery purposes
+    private readonly ConcurrentDictionary<string, bool> _scheduledTopics = new(StringComparer.OrdinalIgnoreCase);
 
     public MessageSchedulerService(
         IBrokerAdapter   broker,
@@ -73,6 +73,9 @@ public sealed class MessageSchedulerService : IMessageScheduler
 
         _pending[msg.ScheduleId] = msg;
 
+        // Track topic for recovery purposes
+        _scheduledTopics[topic] = true;
+
         // Persist to internal topic for durability
         await PersistAsync(msg, ct).ConfigureAwait(false);
 
@@ -85,14 +88,15 @@ public sealed class MessageSchedulerService : IMessageScheduler
         return ScheduleAsync(topic, envelope, DateTimeOffset.UtcNow + delay, ct);
     }
 
-    public Task<bool> CancelAsync(string scheduleId, CancellationToken ct = default)
+    public async Task<bool> CancelAsync(string scheduleId, CancellationToken ct = default)
     {
         if (_pending.TryGetValue(scheduleId, out var msg) && msg.Status == ScheduledMessageStatus.Pending)
         {
             msg.Status = ScheduledMessageStatus.Cancelled;
-            return Task.FromResult(true);
+            await UpdateStatusAsync(msg, ct).ConfigureAwait(false);
+            return true;
         }
-        return Task.FromResult(false);
+        return false;
     }
 
     public Task<ScheduledMessage> GetAsync(string scheduleId, CancellationToken ct = default)
@@ -109,6 +113,96 @@ public sealed class MessageSchedulerService : IMessageScheduler
             .OrderBy(m => m.DeliverAt)
             .ToList();
         return Task.FromResult(result);
+    }
+
+    // ── Recovery (WAL Replay) ─────────────────────────────────────────────
+
+    /// <summary>
+    /// Replays all <c>__scheduled_</c> topics to rebuild the in-memory pending queue.
+    /// Call this before <see cref="StartAsync"/> after a process restart to restore
+    /// durable scheduling (fixes R3-P5-01 P-31).
+    /// </summary>
+    /// <param name="topicNames">
+    /// Optional list of original topic names to recover from. If empty, recovery uses
+    /// topics tracked during this process lifetime. For full recovery after restart,
+    /// callers should pass the list of topics they expect scheduled messages for.
+    /// </param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The number of pending messages recovered.</returns>
+    public async Task<int> RecoverAsync(IEnumerable<string>? topicNames = null, CancellationToken ct = default)
+    {
+        var topicsToRecover = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (topicNames is not null)
+        {
+            foreach (var t in topicNames)
+                topicsToRecover.Add(t);
+        }
+
+        foreach (var t in _scheduledTopics.Keys)
+            topicsToRecover.Add(t);
+
+        int recovered = 0;
+
+        foreach (var topic in topicsToRecover)
+        {
+            if (ct.IsCancellationRequested) break;
+
+            var scheduleTopic = $"__scheduled_{topic}";
+
+            bool exists;
+            try { exists = await _broker.TopicExistsAsync(scheduleTopic, ct).ConfigureAwait(false); }
+            catch { continue; }
+
+            if (!exists) continue;
+
+            // Recovery read: subscribe with a short timeout to drain existing messages
+            // then cancel. This reads persisted records without blocking indefinitely.
+            using var recoveryCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            recoveryCts.CancelAfter(TimeSpan.FromSeconds(2));
+
+            var subscribeRequest = new BrokerSubscribeRequest
+            {
+                Topic = scheduleTopic,
+                AutoCommit = false,
+                ConsumerGroupId = "scheduler-recovery"
+            };
+
+            try
+            {
+                await foreach (var msg in _broker.SubscribeAsync(subscribeRequest, recoveryCts.Token).ConfigureAwait(false))
+                {
+                    if (msg.Headers is not null &&
+                        msg.Headers.TryGetValue("x-scheduled-status", out var statusStr) &&
+                        Enum.TryParse<ScheduledMessageStatus>(statusStr, out var status))
+                    {
+                        if (_pending.TryGetValue(msg.EventId, out var existing))
+                            existing.Status = status;
+                        continue;
+                    }
+
+                    try
+                    {
+                        var scheduled = _serializer.Deserialize<ScheduledMessage>(msg.PayloadBytes);
+                        if (scheduled is not null && scheduled.Status == ScheduledMessageStatus.Pending)
+                        {
+                            _pending[scheduled.ScheduleId] = scheduled;
+                            recovered++;
+                        }
+                    }
+                    catch
+                    {
+                        // Skip malformed records
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected — recovery timeout, continue to next topic
+            }
+        }
+
+        return recovered;
     }
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
@@ -250,7 +344,7 @@ public sealed class MessageSchedulerService : IMessageScheduler
                 ContentType  = _serializer.ContentType,
                 Headers      = new Dictionary<string, string>
                 {
-                    ["x-schedule-status"] = msg.Status.ToString(),
+                    ["x-scheduled-status"] = msg.Status.ToString(),
                     ["x-deliver-at"]      = msg.DeliverAt.ToString("O")
                 }
             }, ct).ConfigureAwait(false);

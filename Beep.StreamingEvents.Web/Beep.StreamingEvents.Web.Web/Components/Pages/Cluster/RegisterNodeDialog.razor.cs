@@ -13,7 +13,7 @@ public partial class RegisterNodeDialog
 {
     [Parameter] public NodeSummaryDto? ExistingNode { get; set; }
 
-    [CascadingParameter] private MudDialogInstance MudDialog   { get; set; } = default!;
+    [CascadingParameter] private IMudDialogInstance MudDialog   { get; set; } = default!;
     [Inject]             private IStreamingAdminClient AdminClient { get; set; } = default!;
 
     private MudForm           _form             = default!;
@@ -62,7 +62,7 @@ public partial class RegisterNodeDialog
 
     private async Task Submit()
     {
-        await _form.Validate();
+        await _form.ValidateAsync();
         if (!_form.IsValid)
             return;
 
@@ -129,8 +129,9 @@ public partial class RegisterNodeDialog
     private void ApplyNodeSummary(NodeSummaryDto node)
     {
         _spec.NodeId = node.NodeId;
+        _spec.ClusterId = node.ClusterId;
         _spec.Role = string.IsNullOrWhiteSpace(node.Role) ? "Broker" : node.Role;
-        _spec.Url = string.IsNullOrWhiteSpace(node.Url) ? BuildUrl(node.Host, node.Port) : node.Url;
+        _spec.Url = string.IsNullOrWhiteSpace(node.Url) ? NodeConfigPersistence.BuildUrl(node.Host, node.Port) : node.Url;
         _spec.Port = node.Port;
         _spec.Label = node.Label;
         _spec.LeaderUrl = node.LeaderUrl;
@@ -138,22 +139,24 @@ public partial class RegisterNodeDialog
 
     private void ApplyConfig(BeepStreamConfigFile config)
     {
+        _spec.ClusterId = config.GetString("cluster.id", _spec.ClusterId) ?? _spec.ClusterId;
         _spec.Role = config.GetString("node.role", _spec.Role) ?? _spec.Role;
         _spec.Port = config.GetInt("node.metrics.port", _spec.Port > 0 ? _spec.Port : config.GetInt("http.port"));
         _spec.StorageProvider = config.GetString("storage.provider", _spec.StorageProvider) ?? _spec.StorageProvider;
         _spec.ReplicationFactor = config.GetInt("cluster.replication.factor", _spec.ReplicationFactor);
-        _spec.StorageConfig = BuildStorageConfig(config, _spec.StorageProvider);
+        _spec.StorageConfig = NodeConfigPersistence.BuildStorageConfig(config, _spec.StorageProvider);
         ApplyStorageFields(_spec.StorageConfig);
         _spec.ClusterSeeds = config.GetStringList("cluster.seeds");
         _clusterSeedsText = _spec.ClusterSeeds.Length == 0 ? string.Empty : string.Join(", ", _spec.ClusterSeeds);
 
         if (string.IsNullOrWhiteSpace(_spec.Url))
-            _spec.Url = BuildUrl(ExistingNode?.Host, _spec.Port);
+            _spec.Url = NodeConfigPersistence.BuildUrl(ExistingNode?.Host, _spec.Port);
     }
 
     private void NormalizeSpec()
     {
         _spec.Url = _spec.Url.Trim().TrimEnd('/');
+        _spec.ClusterId = string.IsNullOrWhiteSpace(_spec.ClusterId) ? null : _spec.ClusterId.Trim();
         _spec.Label = string.IsNullOrWhiteSpace(_spec.Label) ? null : _spec.Label.Trim();
         _spec.LeaderUrl = SelectedRole.Equals("ControllerBroker", StringComparison.OrdinalIgnoreCase)
             ? null
@@ -161,117 +164,20 @@ public partial class RegisterNodeDialog
             ? null
             : _spec.LeaderUrl.Trim().TrimEnd('/');
         _spec.StorageProvider = SelectedStorageProvider;
-        _spec.StorageConfig = BuildStorageConfig(_spec.StorageProvider, _fileDataDir, _storageConnectionString);
+        _spec.StorageConfig = NodeConfigPersistence.BuildStorageConfig(_spec.StorageProvider, _fileDataDir, _storageConnectionString);
         _spec.ClusterSeeds = string.IsNullOrWhiteSpace(_clusterSeedsText)
             ? Array.Empty<string>()
             : _clusterSeedsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     private BeepStreamConfigFile BuildConfigForPersistence(string nodeId)
-    {
-        var config = _loadedConfig?.Clone() ?? new BeepStreamConfigFile();
-
-        config.SetNormalized("nodeId", nodeId);
-        config.SetNormalized("role", _spec.Role);
-
-        if (_spec.Port > 0)
-        {
-            config.Set("node.metrics.port", _spec.Port);
-            config.Set("http.port", _spec.Port);
-            config.Set("http.enabled", true);
-        }
-        else
-        {
-            config.Remove("node.metrics.port");
-            config.Remove("http.port");
-            config.Remove("http.enabled");
-        }
-
-        var storageValue = UsesDataDirectory
-            ? _fileDataDir
-            : UsesConnectionString
-                ? _storageConnectionString
-                : null;
-        config.SetStorageProviderConfiguration(SelectedStorageProvider, storageValue);
-
-        if (_spec.ClusterSeeds is { Length: > 0 })
-        {
-            config.Set("cluster.enabled", true);
-            config.Set("cluster.seeds", string.Join(",", _spec.ClusterSeeds));
-            config.Set("cluster.replication.factor", Math.Max(1, _spec.ReplicationFactor));
-        }
-        else
-        {
-            config.Set("cluster.enabled", false);
-            config.Remove("cluster.seeds");
-            config.Remove("cluster.replication.factor");
-        }
-
-        return config;
-    }
-
-    private static Dictionary<string, string> BuildStorageConfig(BeepStreamConfigFile config, string provider)
-    {
-        var storage = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        switch ((provider ?? "memory").ToLowerInvariant())
-        {
-            case "file":
-                AddIfValue(storage, "dataDir", config.GetString("storage.file.data.dir"));
-                break;
-            case "sqlite":
-                AddIfValue(storage, "connectionString", config.GetString("storage.sqlite.connection.string"));
-                break;
-            case "litedb":
-                AddIfValue(storage, "connectionString", config.GetString("storage.litedb.connection.string"));
-                break;
-            case "postgres":
-                AddIfValue(storage, "connectionString", config.GetString("storage.postgres.connection.string"));
-                break;
-            case "sqlserver":
-                AddIfValue(storage, "connectionString", config.GetString("storage.sqlserver.connection.string"));
-                break;
-            case "redis":
-                AddIfValue(storage, "connectionString", config.GetString("storage.redis.connection.string"));
-                break;
-        }
-        return storage;
-    }
-
-    private static Dictionary<string, string> BuildStorageConfig(string provider, string fileDataDir, string connectionString)
-    {
-        var storage = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        switch ((provider ?? "memory").ToLowerInvariant())
-        {
-            case "file":
-                storage["dataDir"] = string.IsNullOrWhiteSpace(fileDataDir) ? "./beep-data" : fileDataDir.Trim();
-                break;
-            case "sqlite":
-            case "litedb":
-            case "postgres":
-            case "sqlserver":
-            case "redis":
-                if (!string.IsNullOrWhiteSpace(connectionString))
-                    storage["connectionString"] = connectionString.Trim();
-                break;
-        }
-
-        return storage;
-    }
+        => NodeConfigPersistence.BuildConfigForPersistence(nodeId, _spec, _loadedConfig, _fileDataDir, _storageConnectionString);
 
     private void ApplyStorageFields(IReadOnlyDictionary<string, string> storageConfig)
     {
-        _fileDataDir = storageConfig.TryGetValue("dataDir", out var dataDir) && !string.IsNullOrWhiteSpace(dataDir)
-            ? dataDir
-            : "./beep-data";
-        _storageConnectionString = storageConfig.TryGetValue("connectionString", out var connectionString)
-            ? connectionString
-            : string.Empty;
-    }
-
-    private static void AddIfValue(IDictionary<string, string> storage, string key, string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value))
-            storage[key] = value;
+        var fields = NodeConfigPersistence.ReadStorageFields(storageConfig);
+        _fileDataDir = fields.FileDataDir;
+        _storageConnectionString = fields.StorageConnectionString;
     }
 
     private bool HasAdvancedDialogSettings()
@@ -282,12 +188,4 @@ public partial class RegisterNodeDialog
             _loadedConfig,
             RemoteNodeConfigEditScope.DialogManagedKeys,
             "This dialog only manages role, port, storage, and cluster basics for a registered node record.");
-
-    private static string BuildUrl(string? host, int port)
-    {
-        if (string.IsNullOrWhiteSpace(host))
-            return port > 0 ? $"http://localhost:{port}" : string.Empty;
-
-        return port > 0 ? $"http://{host}:{port}" : $"http://{host}";
-    }
 }

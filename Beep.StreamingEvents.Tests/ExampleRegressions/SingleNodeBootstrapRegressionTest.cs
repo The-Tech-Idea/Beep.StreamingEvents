@@ -59,20 +59,27 @@ public sealed class SingleNodeBootstrapRegressionTest
     }
 
     [Fact]
-    public async Task CreateFromConfig_WithoutStorageProvider_UsesInMemoryBrokerPath()
+    public async Task CreateFromConfig_WithoutStorageProvider_UsesStorageBackedFileDefaults()
     {
         var root = CreateTempDirectory();
+        var previousDataDir = Environment.GetEnvironmentVariable("BEEP_DATA_DIR");
         try
         {
             var configPath = Path.Combine(root, "beep.properties");
+            var dataPath = Path.Combine(root, "data");
             var config = new BeepStreamConfigFile();
             config.Set("node.id", "config-memory-node");
             await config.SaveAsync(configPath);
 
+            Environment.SetEnvironmentVariable("BEEP_DATA_DIR", dataPath);
+
             var node = Assert.IsType<BeepStreamingNode>(BeepStreaming.CreateFromConfig(configPath));
             try
             {
-                Assert.Equal("InMemory", node.Coordinator.Broker.BrokerType);
+                Assert.Equal("StorageBacked", node.Coordinator.Broker.BrokerType);
+                Assert.IsType<FileCheckpointStore>(node.Coordinator.RuntimeServices.CheckpointStore);
+                Assert.IsType<FileEventStore>(node.Coordinator.RuntimeServices.EventStore);
+                Assert.IsType<FileOffsetSeeker>(node.Coordinator.RuntimeServices.OffsetSeeker);
             }
             finally
             {
@@ -81,6 +88,7 @@ public sealed class SingleNodeBootstrapRegressionTest
         }
         finally
         {
+            Environment.SetEnvironmentVariable("BEEP_DATA_DIR", previousDataDir);
             Directory.Delete(root, recursive: true);
         }
     }
@@ -103,6 +111,38 @@ public sealed class SingleNodeBootstrapRegressionTest
             try
             {
                 Assert.Equal("StorageBacked", node.Coordinator.Broker.BrokerType);
+            }
+            finally
+            {
+                await node.DisposeAsync();
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task CreateFromFile_UsesStorageBackedPathAndFileRuntimeDefaults()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var dataPath = Path.Combine(root, "data");
+
+            var node = Assert.IsType<BeepStreamingNode>(BeepStreaming.CreateFromFile(dataPath, new BeepStreamingOptions
+            {
+                InstanceId = "bootstrap-file-node"
+            }));
+
+            try
+            {
+                Assert.Equal("StorageBacked", node.Coordinator.Broker.BrokerType);
+                Assert.IsType<FileCheckpointStore>(node.Coordinator.RuntimeServices.CheckpointStore);
+                Assert.IsType<FileEventStore>(node.Coordinator.RuntimeServices.EventStore);
+                Assert.IsType<FileDistributedLock>(node.Coordinator.RuntimeServices.DistributedLock);
+                Assert.IsType<FileTenantStreamRegistry>(node.Coordinator.RuntimeServices.TenantStreamRegistry);
             }
             finally
             {

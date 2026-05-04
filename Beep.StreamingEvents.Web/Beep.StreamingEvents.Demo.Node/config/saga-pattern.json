@@ -1,0 +1,22 @@
+{
+  "nodeId": "beep-saga-pattern-demo",
+  "role": "ControllerBroker",
+  "metricsPort": 9098,
+  "adminHost": "localhost",
+  "storageProvider": "file",
+
+  "storage": {
+    "file": {
+      "dataDir": "./beep-saga-pattern-data"
+    }
+  },
+
+  "cluster": {
+    "clusterName": "beep-saga-demo",
+    "replicationFactor": 1
+  },
+
+  "http": {
+    "port": 9098
+  }
+}

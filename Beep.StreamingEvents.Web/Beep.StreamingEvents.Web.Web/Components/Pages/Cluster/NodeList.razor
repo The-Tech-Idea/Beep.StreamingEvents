@@ -1,49 +1,95 @@
 @using Microsoft.AspNetCore.Components.Web
 @using MudBlazor
-@page "/cluster/nodes"
+@page "/admin/cluster/nodes"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
 
 <PageTitle>Nodes — Beep Streaming Admin</PageTitle>
 
-<div class="d-flex justify-space-between align-center mb-4">
-    <MudText Typo="Typo.h4">Cluster Nodes</MudText>
-    <div class="d-flex gap-2">
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Info"
-                   StartIcon="@Icons.Material.Filled.SettingsEthernet"
-                   Href="@NavConstants.LocalRuntime">
-            Local Runtime
-        </MudButton>
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Search"
-                   OnClick="OpenDiscoverNodesDialog">
-            Discover Nodes
-        </MudButton>
-        <MudButton Variant="Variant.Outlined"
-                   Color="Color.Secondary"
-                   StartIcon="@Icons.Material.Filled.Topic"
-                   Href="/topics">
-            Manage Topics
-        </MudButton>
-        <MudButton Variant="Variant.Filled"
-                   Color="Color.Primary"
-                   StartIcon="@Icons.Material.Filled.Add"
-                   OnClick="OpenRegisterNodeDialog">
-            Register Node
-        </MudButton>
-    </div>
-</div>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Nodes</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Cluster Nodes</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Manage registered cluster members, inspect their role and health, and move into runtime or configuration pages when the issue is broader than one node.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="OpenRegisterNodeDialog">
+                        Add node
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Search"
+                               OnClick="OpenDiscoverNodesDialog">
+                        Discover nodes
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Info"
+                               StartIcon="@Icons.Material.Filled.SettingsEthernet"
+                               Href="@NavConstants.LocalRuntime">
+                        Local runtime
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.ClusterConfig"
+                               StartIcon="@Icons.Material.Filled.Settings">
+                        Cluster config
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.Topic"
+                               Href="@NavConstants.Topics">
+                        Topics
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered nodes</MudText>
+                        <MudText Typo="Typo.h6">@FilteredNodes.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Healthy</MudText>
+                        <MudText Typo="Typo.h6">@HealthyNodeCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Controller brokers</MudText>
+                        <MudText Typo="Typo.h6">@ControllerNodeCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Assigned partitions</MudText>
+                        <MudText Typo="Typo.h6">@AssignedPartitionTotal</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
     This page manages registered node records for remote or external cluster members. The local ApiService runtime config lives on the Local Runtime page, while admin setup persistence and sign-in state stay under the setup flow. ControllerBroker is the control-plane leader and may also host partitions. Broker nodes handle normal data-plane work. Observer nodes stay attached for passive or monitoring workloads.
 </MudAlert>
 
-@if (_loadError is not null)
-{
-    <MudAlert Severity="Severity.Error" Class="mb-3">@_loadError</MudAlert>
-}
+<RetryAlert Message="@_loadError"
+            CssClass="mb-3"
+            OnRetry="LoadNodesAsync" />
 
 @if (_workError is not null)
 {
@@ -53,8 +99,48 @@
     </MudAlert>
 }
 
+<MudPaper Class="pa-4 mb-4" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="6">
+            <MudTextField @bind-Value="_searchText"
+                          Placeholder="Search by node ID, host, cluster, storage, or label..."
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          DebounceInterval="250"
+                          Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="string" Label="Role" @bind-Value="_roleFilter">
+                <MudSelectItem T="string" Value="@string.Empty">All roles</MudSelectItem>
+                @foreach (var role in AvailableRoles)
+                {
+                    <MudSelectItem T="string" Value="@role">@role</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="3">
+            <MudSelect T="string" Label="Status" @bind-Value="_statusFilter">
+                <MudSelectItem T="string" Value="@string.Empty">All statuses</MudSelectItem>
+                @foreach (var status in AvailableStatuses)
+                {
+                    <MudSelectItem T="string" Value="@status">@status</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+    </MudGrid>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
+        <MudText Typo="Typo.caption" Color="Color.Secondary">
+            Showing @FilteredNodes.Count of @_nodes.Count registered node(s).
+        </MudText>
+        <TableExportActions OnExportCsv="ExportNodesCsvAsync"
+                            OnExportJson="ExportNodesJsonAsync"
+                            Disabled="@(_isLoadingNodes || _isWorking || _isExporting || FilteredNodes.Count == 0)" />
+    </MudStack>
+</MudPaper>
+
 <MudTable T="NodeSummaryDto"
-          Items="_nodes"
+          Items="FilteredNodes"
           Loading="@(_isLoadingNodes || _isWorking)"
           Hover="true" Dense="true" Striped="true">
     <HeaderContent>
@@ -122,10 +208,12 @@
         </MudTd>
     </RowTemplate>
     <NoRecordsContent>
-        <MudText>No registered nodes found. Use <strong>Discover Nodes</strong> for localhost/network scans or <strong>Register Node</strong> for a manual entry. The local ApiService runtime is configured separately on the Local Runtime page.</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">
+            @NodesEmptyStateMessage
+        </MudText>
     </NoRecordsContent>
     <LoadingContent>
-        <MudText>Loading nodes…</MudText>
+        <TableLoadingSkeleton Rows="5" Columns="10" />
     </LoadingContent>
 </MudTable>
 

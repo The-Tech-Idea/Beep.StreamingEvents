@@ -1,0 +1,240 @@
+@page "/beginner/dlq/retry"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
+@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
+@inject IStreamingAdminClient AdminClient
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<WizardBase Title="Retry Failed Messages"
+            Steps="@_steps"
+            CurrentStep="@_currentStep"
+            CompletedSteps="@_completedSteps"
+            IsValid="@_isValid"
+            CompleteButtonText="Retry Messages"
+            OnStepChanged="OnStepChanged"
+            OnCompleteAction="OnRetry"
+            OnCancelAction="OnCancel">
+
+    @if (_currentStep == 0)
+    {
+        <WizardStep Title="Select Messages" Description="Choose which failed messages to retry">
+            @if (_loading)
+            {
+                <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+            }
+            else if (_entries.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info">No failed messages available to retry.</MudAlert>
+            }
+            else
+            {
+                <MudPaper Elevation="1" Class="pa-2">
+                    <MudCheckBox T="bool" @bind-Value="_selectAll" Label="Select All" Changed="OnSelectAllChanged" />
+                </MudPaper>
+                <MudStack Spacing="2" Class="mt-3">
+                    @foreach (var entry in _entries)
+                    {
+                        <MudPaper Elevation="@(_selectedIds.Contains(entry.EntryId) ? 2 : 0)" Class="pa-3" Style="cursor:pointer" OnClick="@(() => ToggleSelect(entry.EntryId))">
+                            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
+                                <MudCheckBox T="bool" Value="@_selectedIds.Contains(entry.EntryId)" ReadOnly="true" />
+                                <MudStack Spacing="0" Style="flex:1">
+                                    <MudText Typo="Typo.subtitle2">@entry.Topic</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary" Style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" Title="@entry.ErrorMessage">@entry.ErrorMessage</MudText>
+                                    <MudText Typo="Typo.caption" Color="Color.Warning">Failed @entry.RetryCount time(s) — @FormatTime(entry.EnqueuedAt)</MudText>
+                                </MudStack>
+                            </MudStack>
+                        </MudPaper>
+                    }
+                </MudStack>
+            }
+        </WizardStep>
+    }
+
+    @if (_currentStep == 1)
+    {
+        <WizardStep Title="Retry Options" Description="How should we retry these messages?">
+            <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Retry Strategy</MudText>
+                    <MudRadioGroup T="string" @bind-Value="@_strategy">
+                        <MudRadio T="string" Value="@("immediate")">Retry immediately</MudRadio>
+                        <MudRadio T="string" Value="@("delayed")">Retry with delay</MudRadio>
+                        <MudRadio T="string" Value="@("limited")">Retry up to N times</MudRadio>
+                    </MudRadioGroup>
+                </MudItem>
+                @if (_strategy == "delayed")
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="string" @bind-Value="_delay" Label="Delay">
+                            <MudSelectItem T="string" Value="@("1m")">1 Minute</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("5m")">5 Minutes</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("15m")">15 Minutes</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("1h")">1 Hour</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                }
+                @if (_strategy == "limited")
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudNumericField T="int" @bind-Value="@_maxRetries" Label="Max Retries" Min="1" Max="10" />
+                    </MudItem>
+                }
+                <MudItem xs="12">
+                    <MudSwitch T="bool" @bind-Value="@_modifyMessage" Label="Modify message before retry" />
+                    @if (_modifyMessage)
+                    {
+                        <MudTextField T="string" @bind-Value="_modifiedPayload" Label="Modified Payload (JSON)" Lines="4" Class="mt-2" />
+                    }
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 2)
+    {
+        <WizardStep Title="Confirm & Retry" Description="Review and confirm the retry operation">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudSimpleTable Dense="true" Striped="true">
+                    <thead>
+                        <tr>
+                            <th>Setting</th>
+                            <th>Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Messages to retry</td><td>@_selectedIds.Count</td></tr>
+                        <tr><td>Strategy</td><td>@_strategy</td></tr>
+                        @if (_strategy == "delayed") { <tr><td>Delay</td><td>@_delay</td></tr> }
+                        @if (_strategy == "limited") { <tr><td>Max Retries</td><td>@_maxRetries</td></tr> }
+                        @if (_modifyMessage) { <tr><td>Modify Payload</td><td>Yes</td></tr> }
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+            @if (_retrying)
+            {
+                <MudStack Spacing="2" Class="mt-4">
+                    <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+                    <MudText Typo="Typo.body2">Retrying @_retryProgress of @_selectedIds.Count messages...</MudText>
+                </MudStack>
+            }
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-4">@_error</MudAlert>
+            }
+            @if (_successCount > 0)
+            {
+                <MudAlert Severity="Severity.Success" Class="mt-4">@_successCount message(s) retried successfully!</MudAlert>
+            }
+        </WizardStep>
+    }
+</WizardBase>
+
+@code {
+    private readonly List<string> _steps = new() { "Select Messages", "Retry Options", "Confirm & Retry" };
+    private int _currentStep;
+    private readonly HashSet<int> _completedSteps = new();
+    private List<DlqEntryDto> _entries = [];
+    private readonly HashSet<string> _selectedIds = new();
+    private bool _loading;
+    private string? _error;
+    private bool _retrying;
+    private int _retryProgress;
+    private int _successCount;
+    private string _strategy = "immediate";
+    private string _delay = "5m";
+    private int _maxRetries = 3;
+    private bool _modifyMessage;
+    private string _modifiedPayload = "";
+    private bool _selectAll;
+
+    private bool _isValid => _currentStep switch
+    {
+        0 => _selectedIds.Count > 0,
+        1 => true,
+        2 => true,
+        _ => false
+    };
+
+    protected override async Task OnInitializedAsync() => await LoadEntries();
+
+    private async Task LoadEntries()
+    {
+        _loading = true;
+        try
+        {
+            var result = await AdminClient.GetDlqEntriesAsync(page: 1, pageSize: 50);
+            if (result.IsSuccess) _entries = result.Value.Items.ToList();
+        }
+        catch { }
+        finally { _loading = false; }
+    }
+
+    private void ToggleSelect(string id)
+    {
+        if (_selectedIds.Contains(id)) _selectedIds.Remove(id); else _selectedIds.Add(id);
+        _selectAll = _selectedIds.Count == _entries.Count;
+    }
+
+    private void OnSelectAllChanged(bool selectAll)
+    {
+        _selectAll = selectAll;
+        if (selectAll)
+        {
+            foreach (var entry in _entries) _selectedIds.Add(entry.EntryId);
+        }
+        else
+        {
+            _selectedIds.Clear();
+        }
+    }
+
+    private async Task OnStepChanged(int newStep)
+    {
+        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
+        _currentStep = newStep;
+        _error = null;
+    }
+
+    private async Task OnRetry()
+    {
+        _error = null;
+        _retrying = true;
+        _retryProgress = 0;
+        _successCount = 0;
+        try
+        {
+            foreach (var id in _selectedIds)
+            {
+                var result = await AdminClient.ReplayDlqEntryAsync(Guid.Parse(id));
+                if (result.IsSuccess) _successCount++;
+                _retryProgress++;
+                await InvokeAsync(StateHasChanged);
+            }
+            if (_successCount == _selectedIds.Count)
+            {
+                Snackbar.Add($"All {_successCount} messages retried successfully!", Severity.Success);
+                Nav.NavigateTo(NavConstants.BeginnerDlq);
+            }
+            else if (_successCount > 0)
+            {
+                _error = $"{_successCount} succeeded, {_selectedIds.Count - _successCount} failed.";
+            }
+            else
+            {
+                _error = "All retry attempts failed.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error: {ex.Message}";
+        }
+        finally { _retrying = false; }
+    }
+
+    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerDlq);
+    private static string FormatTime(DateTimeOffset failedAt) =>
+        $"{(DateTimeOffset.UtcNow - failedAt).TotalHours:F0}h ago";
+}

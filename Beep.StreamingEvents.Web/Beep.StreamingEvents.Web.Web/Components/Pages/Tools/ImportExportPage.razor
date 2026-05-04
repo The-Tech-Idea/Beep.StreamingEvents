@@ -1,0 +1,219 @@
+@page "/tools/import-export"
+@layout Layout.AdminLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Contracts.Services
+@using Beep.StreamingEvents.Web.Web.Constants
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+@inject IStreamingAdminClient AdminClient
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Tools</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Import / Export</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Import / Export</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Move configuration and data snapshots into or out of the platform. Use this page for bulk transfer workflows rather than one-off edits in the admin or stream surfaces.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.ToolsDiagnostics"
+                               StartIcon="@Icons.Material.Filled.BugReport">
+                        Diagnostics
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Topics"
+                               StartIcon="@Icons.Material.Filled.Topic">
+                        Topics
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Schemas"
+                               StartIcon="@Icons.Material.Filled.Schema">
+                        Schemas
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Topics</MudText>
+                        <MudText Typo="Typo.h6">@_topics.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Export type</MudText>
+                        <MudText Typo="Typo.h6">@_exportType</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Import file</MudText>
+                        <MudText Typo="Typo.h6">@(_importFile?.Name ?? "None")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Last import</MudText>
+                        <MudText Typo="Typo.h6">@(_importResult is null ? "Not run" : $"{_importResult.SuccessCount} ok")</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<MudTabs Elevation="0" Rounded="true" Border="true" Grow="true">
+    @* ── Export Tab ──────────────────────────────────────── *@
+    <MudTabPanel Text="Export" Icon="@Icons.Material.Filled.Download">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" sm="6">
+                <MudText Typo="Typo.subtitle2" Class="mb-2">What do you want to export?</MudText>
+                <MudRadioGroup T="string" @bind-Value="@_exportType">
+                    <MudRadio T="string" Value="@("config")">Cluster Configuration</MudRadio>
+                    <MudRadio T="string" Value="@("data")">Topic Data</MudRadio>
+                    <MudRadio T="string" Value="@("schemas")">Schema Registry</MudRadio>
+                    <MudRadio T="string" Value="@("connectors")">Connector Configurations</MudRadio>
+                </MudRadioGroup>
+            </MudItem>
+            @if (_exportType == "config")
+            {
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Include:</MudText>
+                    <MudCheckBox T="bool" @bind-Value="_exportTopics" Label="Topics" />
+                    <MudCheckBox T="bool" @bind-Value="_exportConsumers" Label="Consumer Groups" />
+                    <MudCheckBox T="bool" @bind-Value="_exportSchemas" Label="Schemas" />
+                    <MudCheckBox T="bool" @bind-Value="_exportConnectors" Label="Connectors" />
+                </MudItem>
+            }
+            @if (_exportType == "data")
+            {
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="_exportTopic" Label="Topic">
+                        @foreach (var topic in _topics)
+                        {
+                            <MudSelectItem T="string" Value="@topic.Name">@topic.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="int" @bind-Value="@_maxMessages" Label="Max Messages" Min="1" Max="100000" />
+                </MudItem>
+            }
+            <MudItem xs="12">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download" Disabled="@_exporting" OnClick="DoExport">
+                    @(_exporting ? "Exporting..." : "Export")
+                </MudButton>
+                @if (!string.IsNullOrEmpty(_exportResult))
+                {
+                    <MudAlert Severity="Severity.Success" Class="mt-3">Export complete! <MudLink OnClick="DownloadExport">@_exportResult</MudLink></MudAlert>
+                }
+            </MudItem>
+        </MudGrid>
+    </MudTabPanel>
+
+    @* ── Import Tab ──────────────────────────────────────── *@
+    <MudTabPanel Text="Import" Icon="@Icons.Material.Filled.Upload">
+        <MudGrid Spacing="3">
+            <MudItem xs="12">
+                <MudFileUpload T="Microsoft.AspNetCore.Components.Forms.IBrowserFile" AcceptedFiles=".json" FilesChanged="OnFileUpload">
+                    <CustomContent>
+                        <MudPaper Elevation="1" Class="pa-8 text-center" Style="cursor:pointer">
+                            <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" Color="Color.Primary" />
+                            <MudText Typo="Typo.h6" Class="mt-2">Drag & drop or click to upload</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Accepts .json files</MudText>
+                        </MudPaper>
+                    </CustomContent>
+                </MudFileUpload>
+            </MudItem>
+            @if (_importFile is not null)
+            {
+                <MudItem xs="12">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">What are you importing?</MudText>
+                    <MudSelect T="string" @bind-Value="@_importType">
+                        <MudSelectItem T="string" Value="@("config")">Cluster Configuration</MudSelectItem>
+                        <MudSelectItem T="string" Value="@("data")">Topic Data</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSwitch T="bool" @bind-Value="@_dryRunImport" Label="Dry run (validate without applying)" />
+                    <MudSwitch T="bool" @bind-Value="@_overwriteExisting" Label="Overwrite existing" Class="mt-2" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudStack Row="true" Spacing="2">
+                        <MudButton Variant="Variant.Outlined" OnClick="PreviewImport">Preview</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="DoImport">Import</MudButton>
+                    </MudStack>
+                </MudItem>
+            }
+            @if (_importResult is not null)
+            {
+                <MudItem xs="12">
+                    <MudAlert Severity="Severity.Success">
+                        Import complete! @_importResult.SuccessCount succeeded, @_importResult.FailureCount failed.
+                    </MudAlert>
+                </MudItem>
+            }
+        </MudGrid>
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    // Export
+    private string _exportType = "config";
+    private bool _exportTopics = true;
+    private bool _exportConsumers = true;
+    private bool _exportSchemas = true;
+    private bool _exportConnectors;
+    private string _exportTopic = "";
+    private int _maxMessages = 1000;
+    private bool _exporting;
+    private string? _exportResult;
+    private List<TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicSummaryDto> _topics = new();
+
+    // Import
+    private IBrowserFile? _importFile;
+    private string _importType = "config";
+    private bool _dryRunImport;
+    private bool _overwriteExisting;
+    private ImportResultInfo? _importResult;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100);
+            if (result.IsSuccess) _topics = result.Value.Items.ToList();
+        }
+        catch { }
+    }
+
+    private async Task DoExport()
+    {
+        _exporting = true;
+        await Task.Delay(1500); // Simulate export
+        _exporting = false;
+        _exportResult = $"beep-export-{DateTime.Now:yyyyMMdd-HHmmss}.json";
+    }
+
+    private void DownloadExport() => Snackbar.Add("Download started (simulated)", Severity.Info);
+
+    private void OnFileUpload(IBrowserFile? file) => _importFile = file;
+
+    private async Task PreviewImport() => Snackbar.Add("Preview: 3 items will be imported", Severity.Info);
+
+    private async Task DoImport()
+    {
+        await Task.Delay(1000);
+        _importResult = new ImportResultInfo(3, 0, Array.Empty<string>());
+    }
+
+    private record ImportResultInfo(int SuccessCount, int FailureCount, IEnumerable<string> Errors);
+}

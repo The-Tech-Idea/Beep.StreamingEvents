@@ -28,6 +28,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Beep.StreamingEvents.Web.Contracts\Beep.StreamingEvents.Web.Contracts.csproj" />
     <ProjectReference Include="..\Beep.StreamingEvents.Web.ApiService\Beep.StreamingEvents.Web.ApiService.csproj" />
+    <ProjectReference Include="..\Beep.StreamingEvents.Web.Web\Beep.StreamingEvents.Web.Web.csproj" />
   </ItemGroup>
 
 </Project>

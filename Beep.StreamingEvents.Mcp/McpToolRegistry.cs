@@ -188,20 +188,20 @@ public sealed class McpToolRegistry
         Register("create_topic", "Create a new topic with the specified configuration",
             Schema(
                 Prop("topicName", "string", "Name for the new topic", required: true),
-                Prop("partitionCount", "integer", "Number of partitions (default: 1)"),
-                Prop("replicationFactor", "integer", "Replication factor (default: 1)"),
-                Prop("retentionMs", "integer", "Message retention in milliseconds"),
-                Prop("isCompacted", "boolean", "Enable log compaction")
+                Prop("partitionCount", "integer", "Number of partitions (omit to use the cluster default)"),
+                Prop("replicationFactor", "integer", "Replication factor (omit to use the cluster default)"),
+                Prop("retentionMs", "integer", "Message retention in milliseconds (omit to use the cluster default, <= 0 for infinite)"),
+                Prop("isCompacted", "boolean", "Override cleanup policy to compact or delete; omit to use the cluster default")
             ),
             async (args, ct) =>
             {
                 var vm = new TopicCreateViewModel
                 {
                     TopicName         = GetString(args, "topicName"),
-                    PartitionCount    = GetIntOpt(args, "partitionCount") ?? 1,
-                    ReplicationFactor = GetIntOpt(args, "replicationFactor") ?? 1,
+                    PartitionCount    = GetIntOpt(args, "partitionCount"),
+                    ReplicationFactor = GetIntOpt(args, "replicationFactor"),
                     RetentionMs       = GetLongOpt(args, "retentionMs"),
-                    IsCompacted       = GetBoolOpt(args, "isCompacted") ?? false
+                    IsCompacted       = GetBoolOpt(args, "isCompacted")
                 };
                 var result = await _admin.CreateTopicAsync(vm, ct).ConfigureAwait(false);
                 return ToResult(result);

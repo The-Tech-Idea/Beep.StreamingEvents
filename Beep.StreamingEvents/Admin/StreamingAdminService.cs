@@ -44,9 +44,9 @@ public sealed partial class StreamingAdminService : IStreamingAdminService
     private readonly IConsumerLagMonitor?            _lagMonitor;
 
     // ── Optional services (set after construction) ────────────────────────
-    private Connectors.IConnectorManager          _connectorManager;
-    private IEncryptionProvider                   _encryptionProvider;
-    private Functions.IFunctionManager             _functionManager;
+    private Connectors.IConnectorManager?         _connectorManager;
+    private IEncryptionProvider?                  _encryptionProvider;
+    private Functions.IFunctionManager?            _functionManager;
     private INodeAdminManager?                    _nodeAdminManager;
     private IStreamWatchdog?                      _watchdog;
     private ReplicationManager?                   _replicationManager;

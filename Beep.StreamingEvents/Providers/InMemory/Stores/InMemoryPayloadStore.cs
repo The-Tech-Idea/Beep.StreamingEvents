@@ -27,8 +27,8 @@ namespace TheTechIdea.Beep.StreamandEvents
         {
             var interval = gcInterval ?? TimeSpan.FromMinutes(5);
             _gcTimer = new Timer(
-                _ => PurgeExpiredAsync().GetAwaiter().GetResult(),
-                null,
+                static state => _ = ((InMemoryPayloadStore)state!).PurgeExpiredAsync(),
+                this,
                 interval,
                 interval);
         }

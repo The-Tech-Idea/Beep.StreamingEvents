@@ -1,0 +1,33 @@
+@using MudBlazor
+<MudPaper Elevation="0" Class="pa-4 beginner-quick-action" OnClick="@HandleClick">
+    <MudStack Spacing="2" AlignItems="AlignItems.Start" Justify="Justify.Center">
+        <div class="beginner-quick-action-icon">
+            <MudIcon Icon="@Icon" Color="Color.Primary" Size="Size.Medium" />
+        </div>
+        <MudText Typo="Typo.subtitle1">@Title</MudText>
+        @if (!string.IsNullOrWhiteSpace(Description))
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@Description</MudText>
+        }
+        <MudText Typo="Typo.caption" Color="Color.Primary" Class="beginner-quick-action-link">Open</MudText>
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public string Icon { get; set; } = Icons.Material.Filled.Dashboard;
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? NavigationUrl { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+
+    private async Task HandleClick()
+    {
+        if (OnClick.HasDelegate) await OnClick.InvokeAsync();
+        else if (!string.IsNullOrEmpty(NavigationUrl))
+        {
+            Nav.NavigateTo(NavigationUrl);
+        }
+    }
+
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+}

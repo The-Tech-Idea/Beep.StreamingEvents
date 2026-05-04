@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TheTechIdea.Beep.StreamandEvents;
@@ -61,6 +62,31 @@ public sealed class StreamingAdminNodeLifecycleService : IStreamingAdminNodeLife
         catch (Exception ex)
         {
             return OperationResult<NodeAdminResult>.Fail($"Failed to restart node: {ex.Message}", 500);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<OperationResult<NodeAdminResult>> ReassignNodePartitionsAsync(string nodeId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(nodeId))
+            return OperationResult<NodeAdminResult>.Fail("nodeId is required.", 400);
+
+        try
+        {
+            await _cluster.StartAsync(ct).ConfigureAwait(false);
+
+            var targetNode = _cluster.Nodes.FirstOrDefault(node =>
+                string.Equals(node.NodeId, nodeId, StringComparison.OrdinalIgnoreCase));
+
+            if (targetNode is null)
+                return OperationResult<NodeAdminResult>.NotFound($"Node '{nodeId}' was not found in the active cluster.");
+
+            await _cluster.RebalanceAsync(ct).ConfigureAwait(false);
+            return OperationResult<NodeAdminResult>.Ok(NodeAdminResult.Ok(targetNode.NodeId));
+        }
+        catch (Exception ex)
+        {
+            return OperationResult<NodeAdminResult>.Fail($"Failed to reassign partitions: {ex.Message}", 500);
         }
     }
 }

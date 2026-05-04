@@ -1,4 +1,10 @@
-﻿@* Counter.razor — removed; stub redirects to dashboard *@
+﻿@* Counter.razor — removed; stub redirects to the active UI mode home *@
 @page "/counter"
+@using Beep.StreamingEvents.Web.Web.Services.UX
+@inject IUIModeService ModeService
 @inject NavigationManager Nav
-@code { protected override void OnInitialized() => Nav.NavigateTo("/", replace: true); }
+@code
+{
+	protected override void OnInitialized()
+		=> Nav.NavigateTo(UIModeRoutePolicy.GetHomeRoute(ModeService.CurrentMode), replace: true);
+}

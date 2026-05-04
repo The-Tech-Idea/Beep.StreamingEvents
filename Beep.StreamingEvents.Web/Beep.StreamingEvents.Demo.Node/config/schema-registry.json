@@ -1,0 +1,23 @@
+{
+  "nodeId": "beep-schema-registry-demo",
+  "role": "ControllerBroker",
+  "metricsPort": 9096,
+  "adminHost": "localhost",
+  "storageProvider": "file",
+  "schemaRegistryProvider": "file",
+
+  "storage": {
+    "file": {
+      "dataDir": "./beep-schema-registry-data"
+    }
+  },
+
+  "cluster": {
+    "clusterName": "beep-schema-demo",
+    "replicationFactor": 1
+  },
+
+  "http": {
+    "port": 9096
+  }
+}

@@ -11,7 +11,7 @@ public sealed class MessagesEffects(IStreamingAdminClient client)
     {
         var result = await client.GetMessagesAsync(action.TopicName, action.Filter);
         if (result.IsSuccess && result.Value is not null)
-            dispatcher.Dispatch(new LoadMessagesSuccessAction(result.Value));
+            dispatcher.Dispatch(new LoadMessagesSuccessAction(result.Value, action.Append));
         else
             dispatcher.Dispatch(new LoadMessagesFailedAction(result.ErrorMessage ?? "Failed to load messages"));
     }

@@ -19,10 +19,8 @@
                   Style="font-family:monospace;font-size:13px"
                   Class="mb-4" />
 
-    @if (_error is { } error)
-    {
-        <MudAlert Severity="Severity.Error" Class="mb-3">@error</MudAlert>
-    }
+    <RetryAlert Message="@_error"
+                CssClass="mb-3" />
 
     @if (_result is not null)
     {
@@ -51,7 +49,7 @@
                    StartIcon="@Icons.Material.Filled.FactCheck"
                    OnClick="RunValidation"
                    Disabled="@_busy">
-            @if (_busy) { <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" /> }
+            <BusyButtonSpinner Visible="@_busy" />
             Validate
         </MudButton>
     </MudStack>

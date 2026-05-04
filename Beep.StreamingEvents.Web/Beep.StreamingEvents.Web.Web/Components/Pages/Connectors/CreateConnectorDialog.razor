@@ -9,15 +9,11 @@
             <MudNumericField @bind-Value="_vm.TasksMax" Label="Max Tasks" Min="1" Max="64" Class="mt-3" />
         </MudForm>
 
-        @if (_isSubmitting)
-        {
-            <MudProgressLinear Indeterminate="true" Class="mt-3" />
-        }
+        <LinearBusyIndicator Visible="@_isSubmitting" />
 
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@_error</MudAlert>
-        }
+        <RetryAlert Message="@_error"
+                    Dense="true"
+                    CssClass="mt-3" />
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" Disabled="@_isSubmitting">Cancel</MudButton>

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using TheTechIdea.Beep.StreamandEvents.Storage;
 
 namespace TheTechIdea.Beep.StreamandEvents
 {
@@ -93,13 +95,178 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         public NodeHealthSnapshot GetHealth()
         {
+            var topicNames = _coordinator.AllTopics
+                .Select(topic => topic.ResolvedTopicName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            var storageProvider = ResolveStorageProvider();
+            var (pendingMessages, activeConsumerGroups) = GetLagProjection();
+            var storedBytes = GetStoredBytes(storageProvider);
+            var (diskCapacityBytes, diskFreeBytes) = GetDiskProjection(storageProvider);
+
             return new NodeHealthSnapshot
             {
                 NodeId = NodeId,
                 Status = _status,
                 Uptime = _status == NodeStatus.Running ? DateTime.UtcNow - _startedAt : TimeSpan.Zero,
-                TopicCount = _coordinator.AllTopics.Count()
+                TopicCount = topicNames.Length,
+                TotalMessagesIn = topicNames.Sum(topic => _coordinator.ReadCounter(topic, "published")),
+                TotalMessagesOut = topicNames.Sum(topic => _coordinator.ReadCounter(topic, "consumed")),
+                IngressBytes = topicNames.Sum(topic => _coordinator.ReadCounter(topic, "ingress-bytes")),
+                EgressBytes = topicNames.Sum(topic => _coordinator.ReadCounter(topic, "egress-bytes")),
+                PendingMessages = pendingMessages,
+                StoredBytes = storedBytes,
+                DiskCapacityBytes = diskCapacityBytes,
+                DiskFreeBytes = diskFreeBytes,
+                ActiveConsumerGroups = activeConsumerGroups,
             };
+        }
+
+        private (long PendingMessages, int ActiveConsumerGroups) GetLagProjection()
+        {
+            var coordinator = _coordinator as EventStreamingCoordinator;
+            var lagMonitor = coordinator?.RuntimeServices.ConsumerLagMonitor;
+            if (lagMonitor is null)
+                return (0, 0);
+
+            try
+            {
+                IReadOnlyList<ConsumerGroupLagReport> reports = lagMonitor switch
+                {
+                    InMemoryLagMonitor inMemory => inMemory.GetAllLags(),
+                    _ => lagMonitor.GetAllLagsAsync().GetAwaiter().GetResult()
+                };
+                if (reports is null)
+                    return (0, 0);
+
+                var pendingMessages = 0L;
+                var activeGroups = new HashSet<string>(StringComparer.Ordinal);
+
+                foreach (var snapshot in reports.SelectMany(report => report.Snapshots ?? Array.Empty<LagSnapshot>()))
+                {
+                    if (!OwnsPartition(snapshot.Topic, snapshot.Partition))
+                        continue;
+
+                    pendingMessages += snapshot.Lag;
+                    if (!string.IsNullOrWhiteSpace(snapshot.ConsumerGroup))
+                        activeGroups.Add(snapshot.ConsumerGroup);
+                }
+
+                return (pendingMessages, activeGroups.Count);
+            }
+            catch
+            {
+                return (0, 0);
+            }
+        }
+
+        private bool OwnsPartition(string topic, int partition)
+        {
+            if (_assignedPartitions.IsEmpty)
+                return true;
+
+            return _assignedPartitions.TryGetValue(topic, out var partitions)
+                && partitions.Contains(partition);
+        }
+
+        private IStreamStorageProvider? ResolveStorageProvider()
+        {
+            var coordinator = _coordinator as EventStreamingCoordinator;
+            if (coordinator?.Broker is not StorageBackedBrokerAdapter storageBackedBroker)
+                return null;
+
+            return storageBackedBroker.StorageProvider switch
+            {
+                TieredReadRouter tieredReadRouter => tieredReadRouter.HotProvider,
+                _ => storageBackedBroker.StorageProvider,
+            };
+        }
+
+        private long GetStoredBytes(IStreamStorageProvider? storageProvider)
+        {
+            if (storageProvider is not FileBasedStorageProvider fileStorageProvider)
+                return 0;
+
+            try
+            {
+                var storageRoot = Path.GetFullPath(fileStorageProvider.DataDirectory);
+                if (!Directory.Exists(storageRoot))
+                    return 0;
+
+                var partitionDirectories = ResolveStorageDirectories(storageRoot)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+
+                if (partitionDirectories.Length == 0)
+                    return SumDirectory(storageRoot);
+
+                return partitionDirectories.Sum(SumDirectory);
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        private IEnumerable<string> ResolveStorageDirectories(string storageRoot)
+        {
+            if (_assignedPartitions.IsEmpty)
+            {
+                yield return storageRoot;
+                yield break;
+            }
+
+            foreach (var assignment in _assignedPartitions)
+            {
+                var topicDirectory = Path.Combine(storageRoot, CrossPlatformPath.SanitizeName(assignment.Key));
+                foreach (var partition in assignment.Value.Distinct())
+                {
+                    var partitionDirectory = Path.Combine(topicDirectory, $"partition-{partition}");
+                    if (Directory.Exists(partitionDirectory))
+                        yield return partitionDirectory;
+                }
+            }
+        }
+
+        private static long SumDirectory(string directoryPath)
+        {
+            long total = 0;
+            foreach (var filePath in Directory.EnumerateFiles(directoryPath, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    total += new FileInfo(filePath).Length;
+                }
+                catch
+                {
+                }
+            }
+
+            return total;
+        }
+
+        private static (long DiskCapacityBytes, long DiskFreeBytes) GetDiskProjection(IStreamStorageProvider? storageProvider)
+        {
+            if (storageProvider is not FileBasedStorageProvider fileStorageProvider)
+                return (0, 0);
+
+            try
+            {
+                var storageRoot = Path.GetFullPath(fileStorageProvider.DataDirectory);
+                var driveRoot = Path.GetPathRoot(storageRoot);
+                if (string.IsNullOrWhiteSpace(driveRoot))
+                    return (0, 0);
+
+                var drive = new DriveInfo(driveRoot);
+                return drive.IsReady
+                    ? (drive.TotalSize, drive.AvailableFreeSpace)
+                    : (0, 0);
+            }
+            catch
+            {
+                return (0, 0);
+            }
         }
 
         // ── Partition Assignment (called by cluster / controller) ─────────────

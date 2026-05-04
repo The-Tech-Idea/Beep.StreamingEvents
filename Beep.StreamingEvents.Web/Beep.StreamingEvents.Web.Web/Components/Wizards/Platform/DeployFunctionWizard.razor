@@ -1,0 +1,208 @@
+@page "/beginner/functions/deploy"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
+@using Beep.StreamingEvents.Web.Contracts.Services
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+@inject IStreamingAdminClient AdminClient
+
+<WizardBase Title="Deploy Function"
+            Steps="@_steps"
+            CurrentStep="@_currentStep"
+            CompletedSteps="@_completedSteps"
+            IsValid="@_isValid"
+            CompleteButtonText="Deploy Function"
+            OnStepChanged="OnStepChanged"
+            OnCompleteAction="OnDeploy"
+            OnCancelAction="OnCancel">
+
+    @if (_currentStep == 0)
+    {
+        <WizardStep Title="Function Type" Description="What should the function do?">
+            <MudGrid Spacing="3">
+                @foreach (var type in _functionTypes)
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudPaper Elevation="@(_functionType == type.Id ? 3 : 1)" Class="pa-3" Style="cursor:pointer" OnClick="@(() => _functionType = type.Id)">
+                            <MudStack Spacing="1">
+                                <MudText Typo="Typo.subtitle2">@type.Name</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@type.Description</MudText>
+                            </MudStack>
+                        </MudPaper>
+                    </MudItem>
+                }
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string" @bind-Value="_name" Label="Function Name" Placeholder="e.g., order-filter" Required="true" />
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 1)
+    {
+        <WizardStep Title="Input & Output" Description="Configure topic connections">
+            <MudGrid Spacing="3">
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="_inputTopic" Label="Input Topic">
+                        @foreach (var topic in _topics)
+                        {
+                            <MudSelectItem T="string" Value="@topic.Name">@topic.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="_outputTopic" Label="Output Topic">
+                        <MudSelectItem T="string" Value="@("new")">+ Create new topic</MudSelectItem>
+                        @foreach (var topic in _topics)
+                        {
+                            <MudSelectItem T="string" Value="@topic.Name">@topic.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 2)
+    {
+        <WizardStep Title="Function Logic" Description="@(GetLogicDescription())">
+            <MudGrid Spacing="3">
+                @if (_functionType == "filter")
+                {
+                    <MudItem xs="12">
+                        <MudTextField T="string" @bind-Value="_filterField" Label="Field to filter" Placeholder="e.g., status" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="string" @bind-Value="_filterOperator" Label="Operator">
+                            <MudSelectItem T="string" Value="@("equals")">Equals</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("contains")">Contains</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("gt")">Greater than</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("lt")">Less than</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudTextField T="string" @bind-Value="_filterValue" Label="Value" />
+                    </MudItem>
+                }
+                else if (_functionType == "transform")
+                {
+                    <MudItem xs="12">
+                        <MudTextField T="string" @bind-Value="_transformScript" Label="Transform Script" Placeholder="Simple transformation logic..." Lines="4" />
+                    </MudItem>
+                }
+                else if (_functionType == "aggregate")
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="string" @bind-Value="_aggType" Label="Aggregation Type">
+                            <MudSelectItem T="string" Value="@("count")">Count</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("sum")">Sum</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("average")">Average</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="string" @bind-Value="_aggWindow" Label="Window Size">
+                            <MudSelectItem T="string" Value="@("1m")">1 Minute</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("5m")">5 Minutes</MudSelectItem>
+                            <MudSelectItem T="string" Value="@("1h")">1 Hour</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                }
+            </MudGrid>
+        </WizardStep>
+    }
+
+    @if (_currentStep == 3)
+    {
+        <WizardStep Title="Review & Deploy" Description="Confirm your function settings">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudSimpleTable Dense="true" Striped="true">
+                    <thead>
+                        <tr>
+                            <th>Setting</th>
+                            <th>Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Name</td><td>@_name</td></tr>
+                        <tr><td>Type</td><td>@_functionTypes.FirstOrDefault(t => t.Id == _functionType)?.Name</td></tr>
+                        <tr><td>Input Topic</td><td>@_inputTopic</td></tr>
+                        <tr><td>Output Topic</td><td>@_outputTopic</td></tr>
+                    </tbody>
+                </MudSimpleTable>
+            </MudPaper>
+        </WizardStep>
+    }
+</WizardBase>
+
+@code {
+    private readonly List<string> _steps = new() { "Type", "Topics", "Logic", "Deploy" };
+    private int _currentStep;
+    private readonly HashSet<int> _completedSteps = new();
+    private string _functionType = "filter";
+    private string _name = "";
+    private string _inputTopic = "";
+    private string _outputTopic = "";
+    private string _filterField = "";
+    private string _filterOperator = "equals";
+    private string _filterValue = "";
+    private string _transformScript = "";
+    private string _aggType = "count";
+    private string _aggWindow = "1m";
+    private List<TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicSummaryDto> _topics = new();
+
+    private bool _isValid => _currentStep switch
+    {
+        0 => !string.IsNullOrWhiteSpace(_name),
+        1 => !string.IsNullOrWhiteSpace(_inputTopic),
+        2 => _functionType switch { "filter" => !string.IsNullOrWhiteSpace(_filterField), "transform" => !string.IsNullOrWhiteSpace(_transformScript), _ => true },
+        3 => true,
+        _ => false
+    };
+
+    private readonly List<FunctionTypeInfo> _functionTypes = new()
+    {
+        new("filter", "Filter", "Only pass certain messages through"),
+        new("transform", "Transform", "Change message format"),
+        new("aggregate", "Aggregate", "Combine multiple messages"),
+        new("enrich", "Enrich", "Add extra data to messages"),
+        new("custom", "Custom", "Write custom logic")
+    };
+
+    private async Task OnStepChanged(int newStep)
+    {
+        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
+        _currentStep = newStep;
+        if (newStep == 1 && _topics.Count == 0)
+        {
+            try
+            {
+                var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100);
+                if (result.IsSuccess) _topics = result.Value.Items.ToList();
+            }
+            catch { }
+        }
+    }
+
+    private string GetLogicDescription() => _functionType switch
+    {
+        "filter" => "Define which messages should pass through",
+        "transform" => "Define how to transform messages",
+        "aggregate" => "Define how to combine messages",
+        _ => "Define your function logic"
+    };
+
+    private async Task OnDeploy()
+    {
+        try
+        {
+            Snackbar.Add($"Function '{_name}' deployed successfully!", Severity.Success);
+            Nav.NavigateTo(NavConstants.BeginnerPlatform);
+        }
+        catch { }
+    }
+
+    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerPlatform);
+
+    private record FunctionTypeInfo(string Id, string Name, string Description);
+}

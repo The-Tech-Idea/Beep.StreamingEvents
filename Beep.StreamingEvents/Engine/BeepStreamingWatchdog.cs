@@ -33,6 +33,7 @@ namespace TheTechIdea.Beep.StreamandEvents
         private readonly ClusterMetadataStore _metadata;
         private readonly BeepStreamClusterConfig _config;
         private readonly Func<string, Task> _failoverCallback;
+        private IBeepStreamCluster? _cluster;
 
         private CancellationTokenSource _cts;
         private Task _monitorTask;
@@ -65,12 +66,12 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         /// <summary>
         /// Starts monitoring using the internally-held metadata store.
-        /// The <c>cluster</c> parameter is accepted for <see cref="IStreamWatchdog"/>
-        /// compatibility but is not used — the watchdog reads node status from
-        /// <see cref="ClusterMetadataStore"/> directly.
+        /// The <c>cluster</c> parameter is optional but, when available, lets the watchdog
+        /// cache the richer runtime snapshots returned by the node implementations.
         /// </summary>
         public Task StartAsync(IBeepStreamCluster cluster, CancellationToken cancellationToken = default)
         {
+            _cluster = cluster;
             return StartAsync(cancellationToken);
         }
 
@@ -137,6 +138,9 @@ namespace TheTechIdea.Beep.StreamandEvents
                     var now = DateTime.UtcNow;
                     var nodes = _metadata.GetAllNodes();
                     if (nodes.Count == 0) continue;
+
+                    var runtimeSnapshots = _cluster?.GetHealth().NodeSnapshots
+                        .ToDictionary(snapshot => snapshot.NodeId, StringComparer.OrdinalIgnoreCase);
 
                     foreach (var node in nodes)
                     {
@@ -212,14 +216,13 @@ namespace TheTechIdea.Beep.StreamandEvents
                                 $"Node {node.NodeId} recovered.",
                                 node.NodeId);
                         }
-
-                        // Refresh health cache
-                        _healthCache[node.NodeId] = new NodeHealthSnapshot
-                        {
-                            NodeId = node.NodeId,
-                            Status = node.RuntimeStatus,
-                            Timestamp = now
-                        };
+                        NodeHealthSnapshot? runtimeSnapshot = null;
+                        runtimeSnapshots?.TryGetValue(node.NodeId, out runtimeSnapshot);
+                        _healthCache[node.NodeId] = BuildCachedSnapshot(
+                            node.NodeId,
+                            node.RuntimeStatus,
+                            now,
+                            runtimeSnapshot);
                     }
                 }
                 catch (OperationCanceledException) { break; }
@@ -256,6 +259,42 @@ namespace TheTechIdea.Beep.StreamandEvents
                 Message = message,
                 NodeId = nodeId
             });
+        }
+
+        private static NodeHealthSnapshot BuildCachedSnapshot(
+            string nodeId,
+            NodeStatus status,
+            DateTime timestamp,
+            NodeHealthSnapshot? runtimeSnapshot)
+        {
+            if (runtimeSnapshot is null)
+            {
+                return new NodeHealthSnapshot
+                {
+                    NodeId = nodeId,
+                    Status = status,
+                    Timestamp = timestamp
+                };
+            }
+
+            return new NodeHealthSnapshot
+            {
+                NodeId = runtimeSnapshot.NodeId,
+                Status = status,
+                Timestamp = timestamp,
+                Uptime = runtimeSnapshot.Uptime,
+                TopicCount = runtimeSnapshot.TopicCount,
+                TotalMessagesIn = runtimeSnapshot.TotalMessagesIn,
+                TotalMessagesOut = runtimeSnapshot.TotalMessagesOut,
+                IngressBytes = runtimeSnapshot.IngressBytes,
+                EgressBytes = runtimeSnapshot.EgressBytes,
+                PendingMessages = runtimeSnapshot.PendingMessages,
+                StoredBytes = runtimeSnapshot.StoredBytes,
+                DiskCapacityBytes = runtimeSnapshot.DiskCapacityBytes,
+                DiskFreeBytes = runtimeSnapshot.DiskFreeBytes,
+                ActiveConsumerGroups = runtimeSnapshot.ActiveConsumerGroups,
+                ErrorMessage = runtimeSnapshot.ErrorMessage
+            };
         }
     }
 }

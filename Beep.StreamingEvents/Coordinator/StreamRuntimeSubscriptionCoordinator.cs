@@ -215,15 +215,17 @@ internal sealed class RuntimeSubscriptionLease : IDisposable
         if (_disposed) return;
         _disposed = true;
 
+        _linkedCts.Cancel();
+        _heartbeatCts?.Cancel();
+
+        // Best-effort wait for heartbeat task — don't block indefinitely
         try
         {
-            _linkedCts.Cancel();
-            _heartbeatCts?.Cancel();
-            _heartbeatTask?.GetAwaiter().GetResult();
+            _heartbeatTask?.Wait(TimeSpan.FromSeconds(5));
         }
         catch
         {
-            // Best-effort shutdown.
+            // Task may have faulted or been cancelled — acceptable during shutdown
         }
         finally
         {

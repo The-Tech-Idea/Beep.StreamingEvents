@@ -1,63 +1,156 @@
-@page "/storage/backup"
+@page "/admin/storage/backup"
+@layout AdminLayout
+
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <PageTitle>Backup &amp; Restore</PageTitle>
 
-<MudText Typo="Typo.h5" Class="mb-4">Backup &amp; Restore</MudText>
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Backup</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Backup &amp; Restore</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Review backup history, start new backups, and move into partition or storage administration when the issue is operational rather than recovery-focused.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Backup"
+                               OnClick="OpenBackupDialog">
+                        New backup
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Storage"
+                               StartIcon="@Icons.Material.Filled.Storage">
+                        Storage
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.StoragePartitions"
+                               StartIcon="@Icons.Material.Filled.ViewAgenda">
+                        Partitions
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               OnClick="Reload">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
 
-@if (_isLoading)
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Records</MudText>
+                        <MudText Typo="Typo.h6">@_backupHistory.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Filtered</MudText>
+                        <MudText Typo="Typo.h6">@FilteredBackupHistory.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Latest status</MudText>
+                        <MudText Typo="Typo.h6">@(_lastBackup?.Status ?? "None")</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Latest size</MudText>
+                        <MudText Typo="Typo.h6">@FormatBytes(_lastBackup?.SizeBytes ?? 0)</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="Reload" />
+
+@if (_isLoading && !_backupHistory.Any())
 {
-    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
+    <TableLoadingSkeleton Rows="5" Columns="6" />
 }
-
-@if (_error is not null)
+else
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
-}
+    <!-- Last backup summary -->
+    @if (_lastBackup is not null)
+    {
+        <MudPaper Class="pa-4 mb-4" Elevation="1">
+            <MudText Typo="Typo.subtitle1">Last Backup</MudText>
+            <MudText Typo="Typo.body2">
+                @_lastBackup.Timestamp.ToString("yyyy-MM-dd HH:mm UTC") — @FormatBytes(_lastBackup.SizeBytes) — @_lastBackup.Status
+            </MudText>
+        </MudPaper>
+    }
 
-<!-- Last backup summary -->
-@if (_lastBackup is not null)
-{
     <MudPaper Class="pa-4 mb-4" Elevation="1">
-        <MudText Typo="Typo.subtitle1">Last Backup</MudText>
-        <MudText Typo="Typo.body2">
-            @_lastBackup.Timestamp.ToString("yyyy-MM-dd HH:mm UTC") — @FormatBytes(_lastBackup.SizeBytes) — @_lastBackup.Status
-        </MudText>
+        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+            <MudTextField @bind-Value="_searchText"
+                          Placeholder="Search backups by ID, scope, or status..."
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Immediate="true"
+                          DebounceInterval="250"
+                          Clearable="true"
+                          Style="min-width:280px" />
+            <MudSelect T="string" Label="Status" @bind-Value="_statusFilter" Style="min-width:180px">
+                <MudSelectItem T="string" Value="@string.Empty">All statuses</MudSelectItem>
+                @foreach (var status in AvailableStatuses)
+                {
+                    <MudSelectItem T="string" Value="@status">@status</MudSelectItem>
+                }
+            </MudSelect>
+        </MudStack>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                Showing @FilteredBackupHistory.Count of @_backupHistory.Count backup record(s).
+            </MudText>
+            <TableExportActions OnExportCsv="ExportBackupsCsvAsync"
+                                OnExportJson="ExportBackupsJsonAsync"
+                                Disabled="@(_isLoading || _isExporting || FilteredBackupHistory.Count == 0)" />
+        </MudStack>
     </MudPaper>
+
+    <MudTable Items="FilteredBackupHistory" Hover="true" Dense="true" Striped="true" Loading="_isLoading">
+        <HeaderContent>
+            <MudTh>ID</MudTh>
+            <MudTh>Timestamp</MudTh>
+            <MudTh>Size</MudTh>
+            <MudTh>Scope</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd><MudText Typo="Typo.body2" Style="font-family:monospace">@context.BackupId</MudText></MudTd>
+            <MudTd>@context.Timestamp.ToString("yyyy-MM-dd HH:mm")</MudTd>
+            <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
+            <MudTd>@context.Scope</MudTd>
+            <MudTd>
+                <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
+            </MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Restore" Size="Size.Small" Color="Color.Primary"
+                               Title="Restore" OnClick="() => OpenRestoreDialog(context)" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                               Title="Delete" OnClick="() => DeleteBackup(context.BackupId)" />
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText Color="Color.Secondary" Class="pa-4">@BackupEmptyStateMessage</MudText>
+        </NoRecordsContent>
+    </MudTable>
 }
-
-<MudStack Row="true" Spacing="2" Class="mb-4">
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenBackupDialog">+ New Backup</MudButton>
-    <MudButton Variant="Variant.Text" OnClick="Reload">Refresh</MudButton>
-</MudStack>
-
-<MudTable Items="_backupHistory" Hover="true" Dense="true" Striped="true" Loading="_isLoading">
-    <HeaderContent>
-        <MudTh>ID</MudTh>
-        <MudTh>Timestamp</MudTh>
-        <MudTh>Size</MudTh>
-        <MudTh>Scope</MudTh>
-        <MudTh>Status</MudTh>
-        <MudTh>Actions</MudTh>
-    </HeaderContent>
-    <RowTemplate>
-        <MudTd><MudText Typo="Typo.body2" Style="font-family:monospace">@context.BackupId</MudText></MudTd>
-        <MudTd>@context.Timestamp.ToString("yyyy-MM-dd HH:mm")</MudTd>
-        <MudTd>@FormatBytes(context.SizeBytes)</MudTd>
-        <MudTd>@context.Scope</MudTd>
-        <MudTd>
-            <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@context.Status</MudChip>
-        </MudTd>
-        <MudTd>
-            <MudIconButton Icon="@Icons.Material.Filled.Restore" Size="Size.Small" Color="Color.Primary"
-                           Title="Restore" OnClick="() => OpenRestoreDialog(context)" />
-            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
-                           Title="Delete" OnClick="() => DeleteBackup(context.BackupId)" />
-        </MudTd>
-    </RowTemplate>
-    <NoRecordsContent>
-        <MudText>No backups found. Click &quot;+ New Backup&quot; to create one.</MudText>
-    </NoRecordsContent>
-</MudTable>
 
 @if (_showBackupDialog)
 {

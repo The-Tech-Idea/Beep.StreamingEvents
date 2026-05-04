@@ -1,0 +1,147 @@
+@page "/admin/security"
+@layout AdminLayout
+@namespace Beep.StreamingEvents.Web.Web.Components.Pages.Security
+@using Beep.StreamingEvents.Web.Web.Constants
+
+<PageTitle>Security — Beep Streaming Admin</PageTitle>
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Security</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Security &amp; ACL</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Manage access control, authentication, API keys, and audit logs. Use this page as the governance entry point before moving into the specific user, key, or auth configuration surfaces.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               Href="@NavConstants.SecurityUsers"
+                               StartIcon="@Icons.Material.Filled.People">
+                        Users &amp; roles
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityApiKeys"
+                               StartIcon="@Icons.Material.Filled.Key">
+                        API keys
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityAudit"
+                               StartIcon="@Icons.Material.Filled.Assignment">
+                        Audit log
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.SecurityAuth"
+                               StartIcon="@Icons.Material.Filled.Shield">
+                        Auth config
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Users</MudText>
+                        <MudText Typo="Typo.h6">@_userCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Roles</MudText>
+                        <MudText Typo="Typo.h6">@_roleCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Active keys</MudText>
+                        <MudText Typo="Typo.h6">@_activeKeyCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Auth status</MudText>
+                        <MudText Typo="Typo.h6">@_authStatus</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadOverviewAsync" />
+
+@if (_isLoading)
+{
+    <StatCardLoadingSkeleton Cards="4" ShowAction="true" />
+}
+else
+{
+<MudGrid Spacing="3">
+    @* Users & Roles *@
+    <MudItem xs="12" sm="6" md="3">
+        <MudPaper Elevation="2" Class="pa-4" Style="cursor:pointer" @onclick="GoToUsers">
+            <MudStack Spacing="2">
+                <MudIcon Icon="@Icons.Material.Filled.People" Size="Size.Large" Color="Color.Primary" />
+                <MudText Typo="Typo.h6">Users & Roles</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">Manage users and role assignments</MudText>
+                <MudText Typo="Typo.subtitle1" Style="font-weight:700">@_userCount users</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@_roleCount roles defined</MudText>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Manage</MudButton>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+
+    @* API Keys *@
+    <MudItem xs="12" sm="6" md="3">
+        <MudPaper Elevation="2" Class="pa-4" Style="cursor:pointer" @onclick="GoToApiKeys">
+            <MudStack Spacing="2">
+                <MudIcon Icon="@Icons.Material.Filled.Key" Size="Size.Large" Color="Color.Warning" />
+                <MudText Typo="Typo.h6">API Keys</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">Manage API access keys</MudText>
+                <MudText Typo="Typo.subtitle1" Style="font-weight:700">@_activeKeyCount active</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@_totalKeyCount total keys</MudText>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Manage</MudButton>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+
+    @* Audit Log *@
+    <MudItem xs="12" sm="6" md="3">
+        <MudPaper Elevation="2" Class="pa-4" Style="cursor:pointer" @onclick="GoToAuditLog">
+            <MudStack Spacing="2">
+                <MudIcon Icon="@Icons.Material.Filled.Assignment" Size="Size.Large" Color="Color.Info" />
+                <MudText Typo="Typo.h6">Audit Log</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">View security audit trail</MudText>
+                <MudText Typo="Typo.subtitle1" Style="font-weight:700">@_auditCount entries</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    @(_recentAuditEntry is { } recentAuditEntry
+                        ? $"Last: {recentAuditEntry.ToLocalTime():HH:mm:ss}"
+                        : "No recent entries")
+                </MudText>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">View Log</MudButton>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+
+    @* Auth Configuration *@
+    <MudItem xs="12" sm="6" md="3">
+        <MudPaper Elevation="2" Class="pa-4" Style="cursor:pointer" @onclick="GoToAuthConfig">
+            <MudStack Spacing="2">
+                <MudIcon Icon="@Icons.Material.Filled.Shield" Size="Size.Large" Color="@_authColor" />
+                <MudText Typo="Typo.h6">Auth Configuration</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">Authentication provider settings</MudText>
+                <MudText Typo="Typo.subtitle1" Style="font-weight:700">@_authProvider</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@_authStatus</MudText>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" EndIcon="@Icons.Material.Filled.ArrowForward">Configure</MudButton>
+            </MudStack>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+}

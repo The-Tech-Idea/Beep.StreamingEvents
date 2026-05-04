@@ -214,6 +214,45 @@ public sealed class JsonAdminDbContextRegressionTest
         }
     }
 
+    [Fact]
+    public async Task JsonAdminDbContext_QueryAuditLog_FiltersByResource()
+    {
+        var (db, _, tempDirectory) = CreateContext();
+        try
+        {
+            await db.EnsureCreatedAsync();
+
+            await db.AppendAuditLogAsync(new AuditLogEntryDto
+            {
+                EntryId = "audit-node-1",
+                Timestamp = new DateTimeOffset(2026, 4, 11, 13, 0, 0, TimeSpan.Zero),
+                Principal = "admin@example.com",
+                Action = "restart-node",
+                Resource = "node-1",
+                Result = "Ok",
+            });
+
+            await db.AppendAuditLogAsync(new AuditLogEntryDto
+            {
+                EntryId = "audit-node-2",
+                Timestamp = new DateTimeOffset(2026, 4, 11, 13, 1, 0, TimeSpan.Zero),
+                Principal = "admin@example.com",
+                Action = "restart-node",
+                Resource = "node-2",
+                Result = "Ok",
+            });
+
+            var audit = await db.QueryAuditLogAsync(new AuditLogFilter { Resource = "node-1" }, 1, 10);
+
+            var entry = Assert.Single(audit.Items);
+            Assert.Equal("node-1", entry.Resource);
+        }
+        finally
+        {
+            Cleanup(tempDirectory);
+        }
+    }
+
     private static (JsonAdminDbContext Context, AdminPersistenceOptions Options, string TempDirectory) CreateContext()
     {
         var tempDirectory = Path.Combine(

@@ -53,15 +53,10 @@
             </MudGrid>
         </MudForm>
 
-        @if (_isBusy)
-        {
-            <MudProgressLinear Indeterminate="true" Class="mt-3" />
-        }
+        <LinearBusyIndicator Visible="@_isBusy" />
 
-        @if (_error is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mt-3">@_error</MudAlert>
-        }
+        <RetryAlert Message="@_error"
+                    CssClass="mt-3" />
 
         @if (_statusMessage is not null)
         {

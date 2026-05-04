@@ -1,14 +1,21 @@
 using Microsoft.AspNetCore.Components;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Components.Shared;
+using Beep.StreamingEvents.Web.Web.Services.Export;
+using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Reliability;
 
 public sealed partial class DlqBrowser
 {
+    private static readonly IReadOnlyList<TableExportColumn<DlqEntryDto>> _dlqExportColumns =
+        DlqColumnRegistry.Columns;
+
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
 
     private string _searchTerm = string.Empty;
     private readonly HashSet<string> _expanded = [];
@@ -16,6 +23,7 @@ public sealed partial class DlqBrowser
     private MudMessageBox? _purgeBox;
     private IReadOnlyList<DlqEntryDto> _entries = [];
     private bool _isLoading;
+    private bool _isExporting;
     private string? _error;
 
     private IEnumerable<DlqEntryDto> FilteredEntries =>
@@ -23,6 +31,19 @@ public sealed partial class DlqBrowser
             string.IsNullOrWhiteSpace(_searchTerm) ||
             e.Topic.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase) ||
             (e.ErrorType?.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase) ?? false));
+
+    private int FilteredEntryCount => FilteredEntries.Count();
+    private int AffectedTopicCount => FilteredEntries
+        .Select(entry => entry.Topic)
+        .Where(topic => !string.IsNullOrWhiteSpace(topic))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Count();
+    private int DistinctErrorTypeCount => FilteredEntries
+        .Select(entry => entry.ErrorType)
+        .Where(errorType => !string.IsNullOrWhiteSpace(errorType))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Count();
+    private int HighestRetryCount => FilteredEntries.Any() ? FilteredEntries.Max(entry => entry.RetryCount) : 0;
 
     protected override async Task OnInitializedAsync()
     {
@@ -63,6 +84,58 @@ public sealed partial class DlqBrowser
 
             Snackbar.Add("Purge initiated.", Severity.Warning);
             await LoadDlqAsync();
+        }
+    }
+
+    private Task ExportDlqCsvAsync()
+        => ExportDlqAsync(
+            "csv",
+            "text/csv;charset=utf-8",
+            items => TableExportHelpers.ToCsv(items, _dlqExportColumns),
+            count => $"Exported {count} filtered DLQ entr{(count == 1 ? "y" : "ies")} as CSV.");
+
+    private Task ExportDlqJsonAsync()
+        => ExportDlqAsync(
+            "json",
+            "application/json;charset=utf-8",
+            items => TableExportHelpers.ToJson(items, _dlqExportColumns),
+            count => $"Exported {count} filtered DLQ entr{(count == 1 ? "y" : "ies")} as JSON.");
+
+    private async Task ExportDlqAsync(
+        string extension,
+        string contentType,
+        Func<IReadOnlyList<DlqEntryDto>, string> contentFactory,
+        Func<int, string> successMessageFactory)
+    {
+        var items = FilteredEntries.ToList();
+        if (items.Count == 0)
+            return;
+
+        _isExporting = true;
+        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
+
+        try
+        {
+            var content = contentFactory(items);
+            var fileName = TableExportHelpers.BuildFileName("dlq-entries", extension);
+
+            await JS.InvokeVoidAsync("fileDownloads.downloadText", fileName, content, contentType).ConfigureAwait(false);
+            Snackbar.Add(successMessageFactory(items.Count), Severity.Success);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _isExporting = false;
+            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
         }
     }
 

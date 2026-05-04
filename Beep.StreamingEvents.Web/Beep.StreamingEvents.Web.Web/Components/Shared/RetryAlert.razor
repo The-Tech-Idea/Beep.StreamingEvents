@@ -1,0 +1,50 @@
+@using MudBlazor
+
+@if (!string.IsNullOrWhiteSpace(Message) || ChildContent is not null)
+{
+    <MudAlert Severity="@Severity"
+              Variant="@Variant"
+              Dense="@Dense"
+              Class="@CssClass"
+              Icon="@Icon">
+        <div class="beep-retry-alert">
+            <div class="beep-retry-alert__content">
+                @if (ChildContent is not null)
+                {
+                    @ChildContent
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2">@Message</MudText>
+                }
+            </div>
+
+            @if (OnRetry.HasDelegate)
+            {
+                <MudButton Variant="Variant.Text"
+                           Size="Size.Small"
+                           Color="@RetryColor"
+                           StartIcon="@Icons.Material.Filled.Refresh"
+                           OnClick="HandleRetryAsync">
+                    @RetryText
+                </MudButton>
+            }
+        </div>
+    </MudAlert>
+}
+
+@code {
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public Severity Severity { get; set; } = Severity.Error;
+    [Parameter] public Variant Variant { get; set; } = Variant.Outlined;
+    [Parameter] public string CssClass { get; set; } = "mb-4";
+    [Parameter] public bool Dense { get; set; }
+    [Parameter] public string? Icon { get; set; } = Icons.Material.Filled.ErrorOutline;
+    [Parameter] public string RetryText { get; set; } = "Retry";
+    [Parameter] public Color RetryColor { get; set; } = Color.Primary;
+    [Parameter] public EventCallback OnRetry { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private Task HandleRetryAsync()
+        => OnRetry.InvokeAsync();
+}

@@ -110,6 +110,15 @@ namespace TheTechIdea.Beep.StreamandEvents
         public Task<IReadOnlyList<ConsumerGroupLagReport>> GetAllLagsAsync(
             CancellationToken cancellationToken = default)
         {
+            return Task.FromResult<IReadOnlyList<ConsumerGroupLagReport>>(GetAllLags());
+        }
+
+        /// <summary>
+        /// Synchronous version of <see cref="GetAllLagsAsync"/>.
+        /// Safe to call from sync contexts (Timer callbacks, OTel observers).
+        /// </summary>
+        public IReadOnlyList<ConsumerGroupLagReport> GetAllLags()
+        {
             // Group registered pairs by consumerGroup so each group gets one report
             var byGroup = new Dictionary<string, List<LagSnapshot>>(StringComparer.Ordinal);
 
@@ -135,7 +144,7 @@ namespace TheTechIdea.Beep.StreamandEvents
                 });
             }
 
-            return Task.FromResult<IReadOnlyList<ConsumerGroupLagReport>>(reports);
+            return reports;
         }
 
         /// <inheritdoc/>

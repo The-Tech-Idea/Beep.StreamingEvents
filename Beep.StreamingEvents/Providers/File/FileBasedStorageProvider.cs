@@ -46,6 +46,7 @@ namespace TheTechIdea.Beep.StreamandEvents
     {
         public string ProviderName => "File";
         public bool SupportsPersistence => true;
+        internal string DataDirectory => _dataDir;
 
         private readonly string _dataDir;
         private readonly long _maxSegmentBytes;

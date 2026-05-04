@@ -1,0 +1,29 @@
+@using MudBlazor
+
+<div class="beep-table-loading-skeleton" role="status" aria-live="polite">
+    <div class="beep-table-loading-skeleton__header" style="@GridStyle">
+        @for (var column = 0; column < SafeColumns; column++)
+        {
+            <MudSkeleton Width="100%" Height="18px" />
+        }
+    </div>
+
+    @for (var row = 0; row < SafeRows; row++)
+    {
+        <div class="beep-table-loading-skeleton__row" style="@GridStyle">
+            @for (var column = 0; column < SafeColumns; column++)
+            {
+                <MudSkeleton Width="100%" Height="16px" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Rows { get; set; } = 5;
+    [Parameter] public int Columns { get; set; } = 5;
+
+    private int SafeRows => Math.Max(1, Rows);
+    private int SafeColumns => Math.Max(1, Columns);
+    private string GridStyle => $"grid-template-columns: repeat({SafeColumns}, minmax(0, 1fr));";
+}

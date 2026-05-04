@@ -1,0 +1,60 @@
+@using Beep.StreamingEvents.Web.Web.Components.Shared.Actions
+@using MudBlazor
+<MudPaper Elevation="@_elevation" Class="pa-4 beginner-task-card" OnClick="@HandleClick">
+    <MudStack Spacing="3">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+            <div class="beginner-task-card-icon">
+                <MudIcon Icon="@Icon" Color="@DifficultyColor" Size="Size.Large" />
+            </div>
+            <MudChip T="string" Size="Size.Small" Color="@DifficultyColor" Variant="Variant.Outlined">
+                @DifficultyLabel
+            </MudChip>
+        </MudStack>
+
+        <MudStack Spacing="1" Class="beginner-task-card-copy">
+            <MudText Typo="Typo.h6">@Title</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@Description</MudText>
+        </MudStack>
+
+        <MudButton Variant="Variant.Outlined"
+                   Color="@DifficultyColor"
+                   Size="Size.Small"
+                   EndIcon="@Icons.Material.Filled.ArrowForward"
+                   Class="beginner-task-card-button"
+                   OnClick="@HandleClick">
+            @ActionText
+        </MudButton>
+    </MudStack>
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public string Icon { get; set; } = Icons.Material.Filled.CheckCircle;
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Description { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string ActionText { get; set; } = string.Empty;
+    [Parameter] public EventCallback OnClick { get; set; }
+    [Parameter] public CardDifficulty Difficulty { get; set; } = CardDifficulty.Beginner;
+
+    private int _elevation => 0;
+
+    private string DifficultyLabel => Difficulty switch
+    {
+        CardDifficulty.Beginner => "Start here",
+        CardDifficulty.Intermediate => "Next step",
+        CardDifficulty.Advanced => "Advanced later",
+        _ => "Step"
+    };
+
+    private Color DifficultyColor => Difficulty switch
+    {
+        CardDifficulty.Beginner => Color.Success,
+        CardDifficulty.Intermediate => Color.Warning,
+        CardDifficulty.Advanced => Color.Info,
+        _ => Color.Default
+    };
+
+    private async Task HandleClick()
+    {
+        if (OnClick.HasDelegate) await OnClick.InvokeAsync();
+    }
+}

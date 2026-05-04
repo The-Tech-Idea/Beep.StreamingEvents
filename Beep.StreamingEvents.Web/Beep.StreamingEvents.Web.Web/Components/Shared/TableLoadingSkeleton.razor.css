@@ -1,0 +1,28 @@
+.beep-table-loading-skeleton {
+    display: grid;
+    gap: .75rem;
+    padding: 1rem .5rem;
+}
+
+.beep-table-loading-skeleton__header,
+.beep-table-loading-skeleton__row {
+    display: grid;
+    gap: 1rem;
+}
+
+.beep-table-loading-skeleton__header {
+    padding-bottom: .35rem;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+@media (max-width: 960px) {
+    .beep-table-loading-skeleton__header,
+    .beep-table-loading-skeleton__row {
+        gap: .75rem;
+    }
+}
+
+body.mud-dark .beep-table-loading-skeleton__header,
+.mud-dark .beep-table-loading-skeleton__header {
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}

@@ -1,9 +1,48 @@
 @page "/admin/logout"
+@layout EmptyLayout
 @inject Beep.StreamingEvents.Web.Web.Infrastructure.Auth.AdminAuthService Auth
+@using MudBlazor
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="beep-auth-shell">
+    <MudGrid Spacing="3" Justify="Justify.Center">
+        <MudItem xs="12" md="8">
+            <MudPaper Elevation="2" Class="beep-auth-form-card">
+                <MudStack Spacing="3" AlignItems="AlignItems.Center" Class="text-center">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">
+                        Signing out
+                    </MudChip>
+
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+
+                    <MudStack Spacing="1" AlignItems="AlignItems.Center">
+                        <MudText Typo="Typo.h4">Closing your admin session.</MudText>
+                        <MudText Typo="Typo.body1" Color="Color.Secondary">
+                            Your local session is being cleared and you will return to the sign-in screen automatically.
+                        </MudText>
+                    </MudStack>
+
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                        If navigation does not happen in a moment, use the button below.
+                    </MudAlert>
+
+                    <MudButton Href="/admin/login"
+                               Variant="Variant.Outlined"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Login">
+                        Return to sign in
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudContainer>
 
 @code {
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!firstRender)
+            return;
+
         await Auth.LogoutAsync(); // navigates to /admin/login internally
     }
 }

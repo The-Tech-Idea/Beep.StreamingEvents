@@ -1,12 +1,15 @@
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Microsoft.AspNetCore.Components;
+using MudBlazor;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Storage;
 
 public sealed partial class PartitionStorageViewer
 {
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
     private string _topic = string.Empty;
     private int _partition;
@@ -53,6 +56,15 @@ public sealed partial class PartitionStorageViewer
     {
         if (string.IsNullOrEmpty(_topic)) return;
 
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Delete Old Segments",
+            $"Are you sure you want to delete old segments for topic '{_topic}' partition {_partition}?",
+            yesText: "Delete",
+            cancelText: "Cancel");
+
+        if (confirmed != true)
+            return;
+
         var result = await AdminClient.DeleteOldSegmentsAsync(_topic, _partition);
         if (!result.IsSuccess)
         {
@@ -60,6 +72,7 @@ public sealed partial class PartitionStorageViewer
             return;
         }
 
+        Snackbar.Add($"Old segments deleted for '{_topic}' partition {_partition}.", Severity.Warning);
         await LoadSegments();
     }
 
