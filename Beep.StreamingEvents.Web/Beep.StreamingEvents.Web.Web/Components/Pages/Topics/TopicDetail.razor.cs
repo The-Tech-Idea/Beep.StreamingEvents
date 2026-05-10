@@ -13,6 +13,10 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics;
 public sealed partial class TopicDetail
 {
     [Parameter, EditorRequired]           public string                TopicName { get; set; } = string.Empty;
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "cluster")]
+    public string? ClusterId { get; set; }
+
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
@@ -34,9 +38,11 @@ public sealed partial class TopicDetail
     private string? _error;
 
     private PartitionInfoDto? BusiestPartition => TopicPageHelpers.FindBusiestPartition(_topic?.Partitions);
+    private string TopicServicesRoute => NavConstants.TopicServices(TopicName, ClusterId);
+    private string TopicInventoryRoute => NavConstants.TopicInventoryForCluster(ClusterId);
 
     private List<BreadcrumbItem> _breadcrumbs =>
-        BreadcrumbFactory.TopicDetail(TopicName);
+        BreadcrumbFactory.TopicDetail(TopicName, ClusterId);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -209,7 +215,7 @@ public sealed partial class TopicDetail
         if (result.IsSuccess)
         {
             Snackbar.Add($"Topic '{TopicName}' deleted.", Severity.Warning);
-            Nav.NavigateTo(NavConstants.Topics);
+            Nav.NavigateTo(TopicInventoryRoute);
             return;
         }
 

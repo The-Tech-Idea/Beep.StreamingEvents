@@ -1,9 +1,12 @@
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
+using Beep.StreamingEvents.Web.Web.Services.KvObjectStore;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
+using TheTechIdea.Beep.StreamandEvents.Admin;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.KvObjectStore;
@@ -12,11 +15,13 @@ public partial class KvObjectStorePage
 {
     private static readonly IReadOnlyList<TableExportColumn<KvBucketSummaryDto>> _kvBucketExportColumns =
         KvObjectStoreColumnRegistry.KvColumns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.KvStore();
 
     private static readonly IReadOnlyList<TableExportColumn<ObjectBucketSummaryDto>> _objectBucketExportColumns =
         KvObjectStoreColumnRegistry.ObjectColumns;
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+    [Inject] private IKvObjectStoreDomainService DomainService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
@@ -31,28 +36,25 @@ public partial class KvObjectStorePage
     private IReadOnlyList<KvBucketSummaryDto> _kvBuckets = [];
     private IReadOnlyList<ObjectBucketSummaryDto> _objBuckets = [];
 
-    private IReadOnlyList<KvBucketSummaryDto> FilteredKvBuckets => _kvBuckets
-        .Where(bucket => MatchesBucketSearch(bucket.BucketName, _kvSearchText))
-        .ToList();
+    private IReadOnlyList<KvBucketSummaryDto> FilteredKvBuckets =>
+        DomainService.FilterKvBuckets(_kvBuckets, _kvSearchText);
 
-    private IReadOnlyList<ObjectBucketSummaryDto> FilteredObjectBuckets => _objBuckets
-        .Where(bucket => MatchesBucketSearch(bucket.BucketName, _objectSearchText))
-        .ToList();
+    private IReadOnlyList<ObjectBucketSummaryDto> FilteredObjectBuckets =>
+        DomainService.FilterObjectBuckets(_objBuckets, _objectSearchText);
 
-    private long TotalKvKeys => _kvBuckets.Sum(bucket => (long)bucket.KeyCount);
-    private long TotalObjectBytes => _objBuckets.Sum(bucket => bucket.TotalSizeBytes);
+    private long TotalKvKeys => DomainService.GetTotalKvKeys(_kvBuckets);
+    private long TotalObjectBytes => DomainService.GetTotalObjectBytes(_objBuckets);
 
-    private string KvEmptyStateMessage => _kvBuckets.Count == 0
-        ? "No KV buckets found."
-        : "No KV buckets match the current filters.";
+    private string KvEmptyStateMessage => DomainService.GetEmptyStateMessage(_kvBuckets.Count, "KV buckets");
 
-    private string ObjectEmptyStateMessage => _objBuckets.Count == 0
-        ? "No object buckets found."
-        : "No object buckets match the current filters.";
+    private string ObjectEmptyStateMessage => DomainService.GetEmptyStateMessage(_objBuckets.Count, "object buckets");
+
+    private string KvSummaryText => DomainService.GetShowingSummary(FilteredKvBuckets.Count, _kvBuckets.Count, "KV bucket(s)");
+    private string ObjectSummaryText => DomainService.GetShowingSummary(FilteredObjectBuckets.Count, _objBuckets.Count, "object bucket(s)");
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadKvBucketsAsync();
+        await LoadKvBucketsAsync().ConfigureAwait(false);
     }
 
     private async Task OnTabChanged(int index)
@@ -60,9 +62,9 @@ public partial class KvObjectStorePage
         _activeTabIndex = index;
 
         if (index == 0)
-            await LoadKvBucketsAsync();
+            await LoadKvBucketsAsync().ConfigureAwait(false);
         else
-            await LoadObjectBucketsAsync();
+            await LoadObjectBucketsAsync().ConfigureAwait(false);
     }
 
     private Task ReloadActiveTabAsync() =>
@@ -70,43 +72,18 @@ public partial class KvObjectStorePage
 
     // ── KV ───────────────────────────────────────────────────────────────
 
-    private async Task OpenCreateKvDialog()
-    {
-        var dialog = await DialogService.ShowAsync<CreateKvBucketDialog>("Create KV Bucket",
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
-        var result = await dialog.Result;
-        if (result is { Canceled: false })
-        {
-            Snackbar.Add("KV bucket created.", Severity.Success);
-            await LoadKvBucketsAsync();
-        }
-    }
+    private Task OpenCreateKvDialog()
+        => OpenCreateDialogAsync<CreateKvBucketDialog>("Create KV Bucket", "KV bucket created.", LoadKvBucketsAsync);
 
-    private async Task DeleteKv(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-            return;
-
-        var bucketName = name.Trim();
-        var confirmed = await DialogService.ShowMessageBoxAsync(
+    private Task DeleteKv(string name)
+        => DeleteBucketAsync(
+            name,
             "Delete KV Bucket",
-            $"Are you sure you want to delete KV bucket '{bucketName}'?",
-            yesText: "Delete",
-            cancelText: "Cancel");
-
-        if (confirmed != true)
-            return;
-
-        var result = await AdminClient.DeleteKvBucketAsync(bucketName);
-        if (!result.IsSuccess)
-        {
-            _error = result.ErrorMessage ?? "Failed to delete KV bucket";
-            return;
-        }
-
-        Snackbar.Add("KV bucket deleted.", Severity.Warning);
-        await LoadKvBucketsAsync();
-    }
+            bucketName => $"Are you sure you want to delete KV bucket '{bucketName}'?",
+            bucketName => AdminClient.DeleteKvBucketAsync(bucketName),
+            LoadKvBucketsAsync,
+            "Failed to delete KV bucket",
+            "KV bucket deleted.");
 
     private Task ExportKvBucketsCsvAsync()
         => ExportKvBucketsAsync(
@@ -122,83 +99,34 @@ public partial class KvObjectStorePage
             items => TableExportHelpers.ToJson(items, _kvBucketExportColumns),
             count => $"Exported {count} filtered KV bucket(s) as JSON.");
 
-    private async Task ExportKvBucketsAsync(
+    private Task ExportKvBucketsAsync(
         string extension,
         string contentType,
         Func<IReadOnlyList<KvBucketSummaryDto>, string> contentFactory,
         Func<int, string> successMessageFactory)
-    {
-        var items = FilteredKvBuckets;
-        if (items.Count == 0)
-            return;
-
-        _isExportingKv = true;
-        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
-
-        try
-        {
-            var content = contentFactory(items);
-            var fileName = TableExportHelpers.BuildFileName("kv-buckets", extension);
-
-            await JS.InvokeVoidAsync("fileDownloads.downloadText", fileName, content, contentType).ConfigureAwait(false);
-            Snackbar.Add(successMessageFactory(items.Count), Severity.Success);
-        }
-        catch (InvalidOperationException)
-        {
-        }
-        catch (JSDisconnectedException)
-        {
-        }
-        catch (JSException ex)
-        {
-            Snackbar.Add(ex.Message, Severity.Error);
-        }
-        finally
-        {
-            _isExportingKv = false;
-            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
-        }
-    }
+        => ExportBucketsAsync(
+            FilteredKvBuckets,
+            "kv-buckets",
+            extension,
+            contentType,
+            contentFactory,
+            isBusy => _isExportingKv = isBusy,
+            successMessageFactory);
 
     // ── Objects ──────────────────────────────────────────────────────────
 
-    private async Task OpenCreateObjDialog()
-    {
-        var dialog = await DialogService.ShowAsync<CreateObjectBucketDialog>("Create Object Bucket",
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
-        var result = await dialog.Result;
-        if (result is { Canceled: false })
-        {
-            Snackbar.Add("Object bucket created.", Severity.Success);
-            await LoadObjectBucketsAsync();
-        }
-    }
+    private Task OpenCreateObjDialog()
+        => OpenCreateDialogAsync<CreateObjectBucketDialog>("Create Object Bucket", "Object bucket created.", LoadObjectBucketsAsync);
 
-    private async Task DeleteObj(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-            return;
-
-        var bucketName = name.Trim();
-        var confirmed = await DialogService.ShowMessageBoxAsync(
+    private Task DeleteObj(string name)
+        => DeleteBucketAsync(
+            name,
             "Delete Object Bucket",
-            $"Are you sure you want to delete object bucket '{bucketName}'?",
-            yesText: "Delete",
-            cancelText: "Cancel");
-
-        if (confirmed != true)
-            return;
-
-        var result = await AdminClient.DeleteObjectBucketAsync(bucketName);
-        if (!result.IsSuccess)
-        {
-            _error = result.ErrorMessage ?? "Failed to delete object bucket";
-            return;
-        }
-
-        Snackbar.Add("Object bucket deleted.", Severity.Warning);
-        await LoadObjectBucketsAsync();
-    }
+            bucketName => $"Are you sure you want to delete object bucket '{bucketName}'?",
+            bucketName => AdminClient.DeleteObjectBucketAsync(bucketName),
+            LoadObjectBucketsAsync,
+            "Failed to delete object bucket",
+            "Object bucket deleted.");
 
     private Task ExportObjectBucketsCsvAsync()
         => ExportObjectBucketsAsync(
@@ -214,23 +142,133 @@ public partial class KvObjectStorePage
             items => TableExportHelpers.ToJson(items, _objectBucketExportColumns),
             count => $"Exported {count} filtered object bucket(s) as JSON.");
 
-    private async Task ExportObjectBucketsAsync(
+    private Task ExportObjectBucketsAsync(
         string extension,
         string contentType,
         Func<IReadOnlyList<ObjectBucketSummaryDto>, string> contentFactory,
         Func<int, string> successMessageFactory)
+        => ExportBucketsAsync(
+            FilteredObjectBuckets,
+            "object-buckets",
+            extension,
+            contentType,
+            contentFactory,
+            isBusy => _isExportingObjects = isBusy,
+            successMessageFactory);
+
+    private Task LoadKvBucketsAsync()
+        => LoadBucketsAsync(
+            () => AdminClient.ListKvBucketsAsync(),
+            buckets => _kvBuckets = buckets,
+            "Failed to load KV buckets");
+
+    private Task LoadObjectBucketsAsync()
+        => LoadBucketsAsync(
+            () => AdminClient.ListObjectBucketsAsync(),
+            buckets => _objBuckets = buckets,
+            "Failed to load object buckets");
+
+    // ── Helpers ──────────────────────────────────────────────────────────
+
+    private string FormatBytes(long bytes)
+        => DomainService.FormatBytes(bytes);
+
+    private async Task OpenCreateDialogAsync<TDialog>(
+        string title,
+        string successMessage,
+        Func<Task> reloadAsync)
+        where TDialog : IComponent
     {
-        var items = FilteredObjectBuckets;
+        var dialog = await DialogService.ShowAsync<TDialog>(
+            title,
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }).ConfigureAwait(false);
+
+        var result = await dialog.Result.ConfigureAwait(false);
+        if (result is not { Canceled: false })
+            return;
+
+        Snackbar.Add(successMessage, Severity.Success);
+        await reloadAsync().ConfigureAwait(false);
+    }
+
+    private async Task DeleteBucketAsync(
+        string name,
+        string dialogTitle,
+        Func<string, string> confirmationMessageFactory,
+        Func<string, Task<OperationResult<bool>>> deleteAsync,
+        Func<Task> reloadAsync,
+        string failureMessage,
+        string successMessage)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        var bucketName = name.Trim();
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            dialogTitle,
+            confirmationMessageFactory(bucketName),
+            yesText: "Delete",
+            cancelText: "Cancel").ConfigureAwait(false);
+
+        if (confirmed != true)
+            return;
+
+        var result = await deleteAsync(bucketName).ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            _error = result.ErrorMessage ?? failureMessage;
+            return;
+        }
+
+        Snackbar.Add(successMessage, Severity.Warning);
+        await reloadAsync().ConfigureAwait(false);
+    }
+
+    private async Task LoadBucketsAsync<TBucket>(
+        Func<Task<OperationResult<IReadOnlyList<TBucket>>>> loadAsync,
+        Action<IReadOnlyList<TBucket>> setBuckets,
+        string failureMessage)
+    {
+        _isLoading = true;
+        _error = null;
+
+        try
+        {
+            var result = await loadAsync().ConfigureAwait(false);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                setBuckets([]);
+                _error = result.ErrorMessage ?? failureMessage;
+                return;
+            }
+
+            setBuckets(result.Value);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task ExportBucketsAsync<TBucket>(
+        IReadOnlyList<TBucket> items,
+        string filePrefix,
+        string extension,
+        string contentType,
+        Func<IReadOnlyList<TBucket>, string> contentFactory,
+        Action<bool> setBusy,
+        Func<int, string> successMessageFactory)
+    {
         if (items.Count == 0)
             return;
 
-        _isExportingObjects = true;
+        setBusy(true);
         await InvokeAsync(StateHasChanged).ConfigureAwait(false);
 
         try
         {
             var content = contentFactory(items);
-            var fileName = TableExportHelpers.BuildFileName("object-buckets", extension);
+            var fileName = TableExportHelpers.BuildFileName(filePrefix, extension);
 
             await JS.InvokeVoidAsync("fileDownloads.downloadText", fileName, content, contentType).ConfigureAwait(false);
             Snackbar.Add(successMessageFactory(items.Count), Severity.Success);
@@ -247,69 +285,8 @@ public partial class KvObjectStorePage
         }
         finally
         {
-            _isExportingObjects = false;
+            setBusy(false);
             await InvokeAsync(StateHasChanged).ConfigureAwait(false);
         }
     }
-
-    private async Task LoadKvBucketsAsync()
-    {
-        _isLoading = true;
-        _error = null;
-
-        try
-        {
-            var result = await AdminClient.ListKvBucketsAsync();
-            if (!result.IsSuccess || result.Value is null)
-            {
-                _kvBuckets = [];
-                _error = result.ErrorMessage ?? "Failed to load KV buckets";
-                return;
-            }
-
-            _kvBuckets = result.Value;
-        }
-        finally
-        {
-            _isLoading = false;
-        }
-    }
-
-    private async Task LoadObjectBucketsAsync()
-    {
-        _isLoading = true;
-        _error = null;
-
-        try
-        {
-            var result = await AdminClient.ListObjectBucketsAsync();
-            if (!result.IsSuccess || result.Value is null)
-            {
-                _objBuckets = [];
-                _error = result.ErrorMessage ?? "Failed to load object buckets";
-                return;
-            }
-
-            _objBuckets = result.Value;
-        }
-        finally
-        {
-            _isLoading = false;
-        }
-    }
-
-    // ── Helpers ──────────────────────────────────────────────────────────
-
-    private static string FormatBytes(long bytes) => bytes switch
-    {
-        < 1024          => $"{bytes} B",
-        < 1024 * 1024   => $"{bytes / 1024.0:F1} KB",
-        < 1024 * 1024 * 1024 => $"{bytes / (1024.0 * 1024):F1} MB",
-        _               => $"{bytes / (1024.0 * 1024 * 1024):F2} GB"
-    };
-
-    private static bool MatchesBucketSearch(string? bucketName, string searchText)
-        => string.IsNullOrWhiteSpace(searchText)
-            || (!string.IsNullOrWhiteSpace(bucketName)
-                && bucketName.Contains(searchText, StringComparison.OrdinalIgnoreCase));
 }

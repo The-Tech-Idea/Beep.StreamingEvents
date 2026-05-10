@@ -7,41 +7,29 @@
 
 <PageTitle>Audit Log</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Security</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Audit</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Audit Log</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Inspect security activity, filter for principal or result, and move back to users, keys, or auth configuration when you need to change the policy behind the log entries.
+                    Inspect security activity, filter for principal or result, and review what happened before making policy changes elsewhere. This page owns audit visibility.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                     <MudButton Variant="Variant.Outlined"
                                Href="@NavConstants.Security"
-                               StartIcon="@Icons.Material.Filled.Shield">
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
                         Security overview
                     </MudButton>
                     <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.SecurityUsers"
-                               StartIcon="@Icons.Material.Filled.People">
-                        Users &amp; roles
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.SecurityApiKeys"
-                               StartIcon="@Icons.Material.Filled.Key">
-                        API keys
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.SecurityAuth"
-                               StartIcon="@Icons.Material.Filled.LockOpen">
-                        Auth config
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
                                OnClick="ReloadCurrentPageAsync">
                         Refresh
                     </MudButton>

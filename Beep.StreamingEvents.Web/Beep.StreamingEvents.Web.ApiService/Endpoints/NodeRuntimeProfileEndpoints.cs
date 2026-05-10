@@ -7,9 +7,9 @@ public static class NodeRuntimeProfileEndpoints
 {
     public static IEndpointRouteBuilder MapNodeRuntimeProfileEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.NodeConfig).WithTags("NodeConfig").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.NodeConfig).WithTags("NodeConfig");
 
-        group.MapGet("/", async (
+        group.MapGet("", async (
             string? configPath,
             INodeRuntimeProfileFacade facade,
             CancellationToken ct) =>
@@ -20,7 +20,7 @@ public static class NodeRuntimeProfileEndpoints
         .WithName("GetNodeRuntimeProfile")
         .WithSummary("Load the current node runtime profile");
 
-        group.MapPost("/", async (
+        group.MapPost("", async (
             ApplyNodeRuntimeProfileApiRequest request,
             INodeRuntimeProfileFacade facade,
             CancellationToken ct) =>

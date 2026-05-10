@@ -2,10 +2,6 @@
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
 @using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
-@using Beep.StreamingEvents.Web.Contracts.Services
-@inject NavigationManager Nav
-@inject ISnackbar Snackbar
-@inject IStreamingAdminClient AdminClient
 
 <WizardBase Title="Deploy Function"
             Steps="@_steps"
@@ -21,10 +17,25 @@
     {
         <WizardStep Title="Function Type" Description="What should the function do?">
             <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudPaper Elevation="0" Class="beep-beginner-callout">
+                        <MudStack Spacing="1">
+                            <MudText Typo="Typo.subtitle2">Need the full functions workspace?</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                Switch to the advanced Functions page when you need deployment status, logs, or broader stream-function management.
+                            </MudText>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Class="align-self-start" OnClick="()=>OpenAdvancedAsync(NavConstants.Functions)">
+                                Open advanced functions
+                            </MudButton>
+                        </MudStack>
+                    </MudPaper>
+                </MudItem>
                 @foreach (var type in _functionTypes)
                 {
                     <MudItem xs="12" sm="6">
-                        <MudPaper Elevation="@(_functionType == type.Id ? 3 : 1)" Class="pa-3" Style="cursor:pointer" OnClick="@(() => _functionType = type.Id)">
+                        <MudPaper Elevation="@(_functionType == type.Id ? 3 : 1)"
+                                  Class="pa-3 cursor-pointer"
+                                  @onclick="@(() => SelectFunctionType(type.Id))">
                             <MudStack Spacing="1">
                                 <MudText Typo="Typo.subtitle2">@type.Name</MudText>
                                 <MudText Typo="Typo.caption" Color="Color.Secondary">@type.Description</MudText>
@@ -134,75 +145,3 @@
         </WizardStep>
     }
 </WizardBase>
-
-@code {
-    private readonly List<string> _steps = new() { "Type", "Topics", "Logic", "Deploy" };
-    private int _currentStep;
-    private readonly HashSet<int> _completedSteps = new();
-    private string _functionType = "filter";
-    private string _name = "";
-    private string _inputTopic = "";
-    private string _outputTopic = "";
-    private string _filterField = "";
-    private string _filterOperator = "equals";
-    private string _filterValue = "";
-    private string _transformScript = "";
-    private string _aggType = "count";
-    private string _aggWindow = "1m";
-    private List<TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicSummaryDto> _topics = new();
-
-    private bool _isValid => _currentStep switch
-    {
-        0 => !string.IsNullOrWhiteSpace(_name),
-        1 => !string.IsNullOrWhiteSpace(_inputTopic),
-        2 => _functionType switch { "filter" => !string.IsNullOrWhiteSpace(_filterField), "transform" => !string.IsNullOrWhiteSpace(_transformScript), _ => true },
-        3 => true,
-        _ => false
-    };
-
-    private readonly List<FunctionTypeInfo> _functionTypes = new()
-    {
-        new("filter", "Filter", "Only pass certain messages through"),
-        new("transform", "Transform", "Change message format"),
-        new("aggregate", "Aggregate", "Combine multiple messages"),
-        new("enrich", "Enrich", "Add extra data to messages"),
-        new("custom", "Custom", "Write custom logic")
-    };
-
-    private async Task OnStepChanged(int newStep)
-    {
-        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
-        _currentStep = newStep;
-        if (newStep == 1 && _topics.Count == 0)
-        {
-            try
-            {
-                var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100);
-                if (result.IsSuccess) _topics = result.Value.Items.ToList();
-            }
-            catch { }
-        }
-    }
-
-    private string GetLogicDescription() => _functionType switch
-    {
-        "filter" => "Define which messages should pass through",
-        "transform" => "Define how to transform messages",
-        "aggregate" => "Define how to combine messages",
-        _ => "Define your function logic"
-    };
-
-    private async Task OnDeploy()
-    {
-        try
-        {
-            Snackbar.Add($"Function '{_name}' deployed successfully!", Severity.Success);
-            Nav.NavigateTo(NavConstants.BeginnerPlatform);
-        }
-        catch { }
-    }
-
-    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerPlatform);
-
-    private record FunctionTypeInfo(string Id, string Name, string Description);
-}

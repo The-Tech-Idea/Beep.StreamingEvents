@@ -63,13 +63,13 @@ public sealed class ConsumeCommand : AsyncCommand<ConsumeCommand.Settings>
     {
         var storage = PlatformHost.Services.GetRequiredService<IStreamStorageProvider>();
 
-        if (!await storage.TopicExistsAsync(settings.Topic, cancellationToken))
+        if (!await storage.TopicExistsAsync(settings.Topic, cancellationToken).ConfigureAwait(false))
         {
             AnsiConsole.MarkupLine($"[red]Topic '{Markup.Escape(settings.Topic)}' not found.[/]");
             return 1;
         }
 
-        var meta = await storage.GetTopicMetadataAsync(settings.Topic, cancellationToken);
+        var meta = await storage.GetTopicMetadataAsync(settings.Topic, cancellationToken).ConfigureAwait(false);
 
         // Cancellation: user Ctrl-C plus optional --timeout
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -85,7 +85,7 @@ public sealed class ConsumeCommand : AsyncCommand<ConsumeCommand.Settings>
         var offsets = new Dictionary<int, long>();
         foreach (var p in partitions)
         {
-            offsets[p] = await ResolveStartOffsetAsync(storage, settings, p, cancellationToken);
+            offsets[p] = await ResolveStartOffsetAsync(storage, settings, p, cancellationToken).ConfigureAwait(false);
         }
 
         // Header line
@@ -112,8 +112,8 @@ public sealed class ConsumeCommand : AsyncCommand<ConsumeCommand.Settings>
                         {
                             liveTable.AddRow(MessageRenderer.BuildTableRow(msg, p)); // string[]
                             ctx.Refresh();
-                        }, ct);
-                });
+                        }, ct).ConfigureAwait(false);
+                }).ConfigureAwait(false);
         }
         else
         {
@@ -125,10 +125,10 @@ public sealed class ConsumeCommand : AsyncCommand<ConsumeCommand.Settings>
                               System.Text.Encoding.UTF8.GetString(msg.Value ?? Array.Empty<byte>()))
             };
 
-            total = await RunConsumeLoopAsync(storage, settings, partitions, offsets, render, ct);
+            total = await RunConsumeLoopAsync(storage, settings, partitions, offsets, render, ct).ConfigureAwait(false);
         }
 
-        await CommitOffsetsIfNeededAsync(storage, settings, partitions, offsets);
+        await CommitOffsetsIfNeededAsync(storage, settings, partitions, offsets).ConfigureAwait(false);
 
         if (!settings.NoColor)
             AnsiConsole.MarkupLine($"\n[grey]Received {total} message(s).[/]");
@@ -164,7 +164,7 @@ public sealed class ConsumeCommand : AsyncCommand<ConsumeCommand.Settings>
                         : 100;
 
                     IReadOnlyList<StoredMessage> msgs;
-                    try   { msgs = await storage.ReadAsync(settings.Topic, p, offsets[p], batchSize, ct); }
+                    try   { msgs = await storage.ReadAsync(settings.Topic, p, offsets[p], batchSize, ct).ConfigureAwait(false); }
                     catch (OperationCanceledException) { goto done; }
                     catch { msgs = Array.Empty<StoredMessage>(); }
 
@@ -197,7 +197,7 @@ public sealed class ConsumeCommand : AsyncCommand<ConsumeCommand.Settings>
     {
         if (settings.FromBeginning)
         {
-            var earliest = await storage.GetEarliestOffsetAsync(settings.Topic, partition, ct);
+            var earliest = await storage.GetEarliestOffsetAsync(settings.Topic, partition, ct).ConfigureAwait(false);
             return earliest >= 0 ? earliest : 0;
         }
 
@@ -209,14 +209,14 @@ public sealed class ConsumeCommand : AsyncCommand<ConsumeCommand.Settings>
             try
             {
                 var committed = await storage.GetCommittedOffsetAsync(
-                    settings.Group, settings.Topic, partition, ct);
+                    settings.Group, settings.Topic, partition, ct).ConfigureAwait(false);
                 return committed >= 0 ? committed + 1 : 0;
             }
             catch { return 0; }
         }
 
         // Default: only new messages (tail mode)
-        var latest = await storage.GetLatestOffsetAsync(settings.Topic, partition, ct);
+        var latest = await storage.GetLatestOffsetAsync(settings.Topic, partition, ct).ConfigureAwait(false);
         return latest + 1;
     }
 
@@ -233,7 +233,7 @@ public sealed class ConsumeCommand : AsyncCommand<ConsumeCommand.Settings>
                 {
                     await storage.CommitOffsetAsync(
                         settings.Group, settings.Topic, p, offsets[p] - 1,
-                        CancellationToken.None);
+                        CancellationToken.None).ConfigureAwait(false);
                 }
                 catch { /* best-effort */ }
             }

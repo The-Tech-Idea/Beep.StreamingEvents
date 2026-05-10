@@ -1,5 +1,6 @@
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -10,6 +11,8 @@ public sealed partial class PartitionStorageViewer
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.StoragePartitions();
 
     private string _topic = string.Empty;
     private int _partition;
@@ -36,7 +39,7 @@ public sealed partial class PartitionStorageViewer
 
         try
         {
-            var result = await AdminClient.GetPartitionSegmentsAsync(_topic, _partition);
+            var result = await AdminClient.GetPartitionSegmentsAsync(_topic, _partition).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _segments = [];
@@ -60,12 +63,12 @@ public sealed partial class PartitionStorageViewer
             "Delete Old Segments",
             $"Are you sure you want to delete old segments for topic '{_topic}' partition {_partition}?",
             yesText: "Delete",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
 
         if (confirmed != true)
             return;
 
-        var result = await AdminClient.DeleteOldSegmentsAsync(_topic, _partition);
+        var result = await AdminClient.DeleteOldSegmentsAsync(_topic, _partition).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to delete old segments";
@@ -73,7 +76,7 @@ public sealed partial class PartitionStorageViewer
         }
 
         Snackbar.Add($"Old segments deleted for '{_topic}' partition {_partition}.", Severity.Warning);
-        await LoadSegments();
+        await LoadSegments().ConfigureAwait(false);
     }
 
     private static string FormatBytes(long bytes) => bytes switch

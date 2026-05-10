@@ -1,5 +1,6 @@
 using Beep.StreamingEvents.Web.Web.Constants;
 using Beep.StreamingEvents.Web.Web.Services.Cluster;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -7,12 +8,18 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster;
 
 public sealed partial class ClusterTopology
 {
+    [SupplyParameterFromQuery(Name = "cluster")] public string? ClusterId { get; set; }
+
     [Inject] private IClusterTopologyDomainService TopologyService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
-    protected override async Task OnInitializedAsync()
+    private IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.ClusterTopology();
+    private string ClusterOverviewRoute => string.IsNullOrWhiteSpace(ClusterId) ? NavConstants.Cluster : NavConstants.ClusterDetail(ClusterId);
+
+    protected override async Task OnParametersSetAsync()
     {
+        _breadcrumbs = BreadcrumbFactory.ClusterTopology(ClusterId);
         await TopologyService.LoadAsync();
     }
 
@@ -28,7 +35,7 @@ public sealed partial class ClusterTopology
     }
 
     private void NavigateToNode(string nodeId) =>
-        Nav.NavigateTo(NavConstants.NodeDetail(nodeId));
+        Nav.NavigateTo(NavConstants.NodeDetail(nodeId, ClusterId));
 
     private static string FormatPercent(double? percent) =>
         percent.HasValue ? $"{percent.Value:F0}%" : "—";

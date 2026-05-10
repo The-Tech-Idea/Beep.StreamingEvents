@@ -43,7 +43,7 @@ public static class BeepRepl
         ReadLine.HistoryEnabled = true;
 
         // Render the welcome banner (shows version, topic count, tip-of-day)
-        await WelcomeBanner.RenderAsync();
+        await WelcomeBanner.RenderAsync().ConfigureAwait(false);
 
         // Prime tab completions with live topic names (best-effort, non-blocking)
         _ = TabCompleter.RefreshTopicsAsync();
@@ -72,7 +72,7 @@ public static class BeepRepl
 
             // ── Meta-command handling ─────────────────────────────────────────
             var metaResult = await MetaCommands.HandleAsync(
-                input, context, history, vars, aliases, scripts);
+                input, context, history, vars, aliases, scripts).ConfigureAwait(false);
 
             if (metaResult == MetaResult.Exit)
                 break;
@@ -95,7 +95,7 @@ public static class BeepRepl
             {
                 try
                 {
-                    await CommandDispatch.RunAsync(parts);
+                    await CommandDispatch.RunAsync(parts).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -108,7 +108,7 @@ public static class BeepRepl
         }
 
         // Persist session history for next run
-        await history.SaveAsync();
+        await history.SaveAsync().ConfigureAwait(false);
         return 0;
     }
 }

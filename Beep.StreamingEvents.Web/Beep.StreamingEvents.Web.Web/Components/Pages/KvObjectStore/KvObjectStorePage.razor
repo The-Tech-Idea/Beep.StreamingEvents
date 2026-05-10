@@ -5,39 +5,31 @@
 
 <PageTitle>KV / Object Store</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform &amp; Extensions</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">KV / Object Store</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">KV / Object Store</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Use this page for lightweight key-value buckets and object storage used by the runtime. The tabs keep storage types separate, while this shell summarizes capacity and links back to the rest of the platform toolset.
+                    Use this page for lightweight key-value buckets and object storage used by the runtime. The tabs keep storage types separate while this shell summarizes current capacity.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Platform"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Platform overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Refresh"
                                OnClick="ReloadActiveTabAsync">
                         Refresh current view
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Query"
-                               StartIcon="@Icons.Material.Filled.Terminal">
-                        BeepQL
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Connectors"
-                               StartIcon="@Icons.Material.Filled.Cable">
-                        Connectors
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Functions"
-                               StartIcon="@Icons.Material.Filled.Functions">
-                        Functions
                     </MudButton>
                 </MudStack>
             </MudStack>
@@ -106,7 +98,7 @@ else
                            OnClick="OpenCreateKvDialog">Create KV Bucket</MudButton>
             </MudToolBar>
             <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2 d-block">
-                Showing @FilteredKvBuckets.Count of @_kvBuckets.Count KV bucket(s).
+                @KvSummaryText
             </MudText>
 
             <MudTable Items="FilteredKvBuckets" Loading="_isLoading" Hover="true" Dense="true"
@@ -154,7 +146,7 @@ else
                            OnClick="OpenCreateObjDialog">Create Object Bucket</MudButton>
             </MudToolBar>
             <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2 d-block">
-                Showing @FilteredObjectBuckets.Count of @_objBuckets.Count object bucket(s).
+                @ObjectSummaryText
             </MudText>
 
             <MudTable Items="FilteredObjectBuckets" Loading="_isLoading" Hover="true" Dense="true"

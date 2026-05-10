@@ -1,10 +1,6 @@
 @layout SetupLayout
 @page "/admin/setup/step2"
-@using Beep.StreamingEvents.Web.Contracts.Admin
 @using Beep.StreamingEvents.Web.Web.Services.Setup
-@inject AdminSetupHttpClient SetupClient
-@inject NavigationManager Nav
-@inject AdminSetupDraftState SetupDraft
 
 <MudGrid Spacing="3">
     <MudItem xs="12" md="8">
@@ -76,7 +72,7 @@
                 <MudStack Row="true" Class="mt-2" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
                     <MudButton Variant="Variant.Text"
                                StartIcon="@Icons.Material.Filled.ArrowBack"
-                               OnClick="@(() => Nav.NavigateTo("/admin/setup/step1"))"
+                               Href="/admin/setup/step1"
                                Disabled="_busy">
                         Back
                     </MudButton>
@@ -93,7 +89,7 @@
                         }
                         else
                         {
-                            <span>Continue to authentication</span>
+                            <span>@AccountSummary.ContinueText</span>
                         }
                     </MudButton>
                 </MudStack>
@@ -105,9 +101,9 @@
         <MudStack Spacing="2">
             <MudPaper Elevation="0" Class="beep-beginner-callout">
                 <MudStack Spacing="1">
-                    <MudText Typo="Typo.subtitle1">What this account does</MudText>
+                    <MudText Typo="Typo.subtitle1">@AccountSummary.Title</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        This user signs in immediately after setup and becomes the first administrator for the workspace.
+                        @AccountSummary.Description
                     </MudText>
                 </MudStack>
             </MudPaper>
@@ -135,52 +131,3 @@
         </MudStack>
     </MudItem>
 </MudGrid>
-
-@code {
-    private string _email       = "";
-    private string _displayName = "";
-    private string _password    = "";
-    private string[] _errors    = [];
-    private bool _busy;
-    private bool _showPassword;
-    private MudForm? _form;
-
-    protected override void OnInitialized()
-    {
-        if (!SetupDraft.HasStep2)
-        {
-            return;
-        }
-
-        _email = SetupDraft.AdminEmail;
-        _displayName = SetupDraft.AdminDisplayName;
-    }
-
-    private async Task NextAsync()
-    {
-        if (_form is not null)
-        {
-            await _form.Validate();
-            if (!_form.IsValid)
-            {
-                return;
-            }
-        }
-
-        SetupDraft.SaveStep2(_email, _displayName);
-
-        _busy = true;
-        _errors = [];
-        var errs = await SetupClient.PostStep2Async(new Step2Request(_email, _displayName, _password));
-        if (errs is null)
-            Nav.NavigateTo("/admin/setup/step3");
-        else
-            _errors = errs;
-        _busy = false;
-    }
-
-    private void TogglePasswordVisibility()
-    {
-        _showPassword = !_showPassword;
-    }
-}

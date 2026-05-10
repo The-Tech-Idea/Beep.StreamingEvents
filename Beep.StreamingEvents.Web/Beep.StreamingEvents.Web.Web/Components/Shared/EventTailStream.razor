@@ -14,11 +14,11 @@
             <MudIconButton Icon="@PauseIcon"
                            Size="Size.Small"
                            OnClick="@TogglePause"
-                           Title="@(IsPaused ? "Resume" : "Pause")" />
+                           title="@(IsPaused ? "Resume" : "Pause")" />
             <MudIconButton Icon="@Icons.Material.Filled.ClearAll"
                            Size="Size.Small"
                            OnClick="@Clear"
-                           Title="Clear"
+                           title="Clear"
                            Disabled="@(!EventTailState.Value.Entries.Any())" />
         </MudStack>
     </MudStack>

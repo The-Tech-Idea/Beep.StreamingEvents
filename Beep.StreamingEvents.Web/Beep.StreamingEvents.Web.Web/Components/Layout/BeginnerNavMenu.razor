@@ -1,56 +1,39 @@
 @using Beep.StreamingEvents.Web.Web.Constants
 <MudNavMenu>
 
-    @* ── GET STARTED — always visible ────────────────────────────────────── *@
-    <div class="beep-nav-section-header">GET STARTED</div>
+    @for (var index = 0; index < Sections.Count; index++)
+    {
+        var navSection = Sections[index];
 
-    <MudNavLink Href="@NavConstants.BeginnerHome"
-                Match="NavLinkMatch.All"
-                Icon="@Icons.Material.Filled.Home">
-        Home
-    </MudNavLink>
+        <div class="beep-nav-section-header">@navSection.Title</div>
 
-    <MudNavLink Href="@NavConstants.BeginnerGettingStarted"
-                Icon="@Icons.Material.Filled.School">
-        Getting Started
-    </MudNavLink>
+        @foreach (var link in navSection.Links)
+        {
+            <MudNavLink Href="@link.Href"
+                        Match="@link.Match"
+                        Icon="@link.Icon"
+                        Class="@link.Class">
+                @link.Title
+            </MudNavLink>
+        }
 
-    <MudDivider Class="my-1" />
-
-    @* ── MY TOPICS ───────────────────────────────────────────────────────── *@
-    <div class="beep-nav-section-header">MY TOPICS</div>
-
-    <MudNavLink Href="@NavConstants.BeginnerMyTopics"
-                Icon="@Icons.Material.Filled.Topic">
-        View My Topics
-    </MudNavLink>
-
-    <MudNavLink Href="@NavConstants.BeginnerSendMessage"
-                Icon="@Icons.Material.Filled.Send">
-        Send a Message
-    </MudNavLink>
-
-    <MudDivider Class="my-1" />
-
-    @* ── MY CONSUMERS ────────────────────────────────────────────────────── *@
-    <div class="beep-nav-section-header">MY CONSUMERS</div>
-
-    <MudNavLink Href="@NavConstants.BeginnerMyConsumers"
-                Icon="@Icons.Material.Filled.Group">
-        View My Consumers
-    </MudNavLink>
+        @if (index < Sections.Count - 1)
+        {
+            <MudDivider Class="my-1" />
+        }
+    }
 
     <MudDivider Class="my-2" />
 
-    @* ── Upgrade CTA ─────────────────────────────────────────────────────── *@
     <div class="beep-nav-upgrade-cta">
         <MudText Typo="Typo.caption" Color="Color.Secondary" Class="px-3 pt-1 d-block">
             Ready to explore more?
         </MudText>
-        <MudNavLink Href="@NavConstants.BeginnerSettings"
-                    Icon="@Icons.Material.Filled.RocketLaunch"
-                    Style="font-weight:600">
-            Switch to Advanced View
+        <MudNavLink Href="@AdvancedModeLink.Href"
+                    Match="@AdvancedModeLink.Match"
+                    Icon="@AdvancedModeLink.Icon"
+                    Class="@AdvancedModeLink.Class">
+            @AdvancedModeLink.Title
         </MudNavLink>
     </div>
 

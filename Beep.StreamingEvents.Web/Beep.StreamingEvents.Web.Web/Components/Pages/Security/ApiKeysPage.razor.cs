@@ -4,6 +4,7 @@ using Microsoft.JSInterop;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using TheTechIdea.Beep.StreamandEvents.Admin.Security;
 using MudBlazor;
 
@@ -13,6 +14,7 @@ public sealed partial class ApiKeysPage
 {
     private static readonly IReadOnlyList<TableExportColumn<ApiKeyDto>> _apiKeyExportColumns =
         ApiKeyColumnRegistry.Columns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.SecurityApiKeys();
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
@@ -43,7 +45,7 @@ public sealed partial class ApiKeysPage
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadApiKeysAsync();
+        await LoadApiKeysAsync().ConfigureAwait(false);
     }
 
     private async Task LoadApiKeysAsync()
@@ -53,7 +55,7 @@ public sealed partial class ApiKeysPage
 
         try
         {
-            var result = await AdminClient.GetApiKeysAsync();
+            var result = await AdminClient.GetApiKeysAsync().ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _apiKeys = [];
@@ -77,13 +79,13 @@ public sealed partial class ApiKeysPage
         if (saved)
         {
             Snackbar.Add("API key generated.", Severity.Success);
-            await LoadApiKeysAsync();
+            await LoadApiKeysAsync().ConfigureAwait(false);
         }
     }
 
     private async Task Revoke(string keyId)
     {
-        var result = await AdminClient.RevokeApiKeyAsync(keyId);
+        var result = await AdminClient.RevokeApiKeyAsync(keyId).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to revoke API key";
@@ -91,7 +93,7 @@ public sealed partial class ApiKeysPage
         }
 
         Snackbar.Add("API key revoked.", Severity.Info);
-        await LoadApiKeysAsync();
+        await LoadApiKeysAsync().ConfigureAwait(false);
     }
 
     private Task ExportApiKeysCsvAsync()

@@ -31,7 +31,7 @@ public sealed partial class AssignUserDialog
 
     private async Task Submit()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_isValid) return;
 
         _isSaving = true;
@@ -42,14 +42,14 @@ public sealed partial class AssignUserDialog
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToList();
 
-            var result = await AdminClient.AssignUserRoleAsync(_model);
+            var result = await AdminClient.AssignUserRoleAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to assign user role";
                 return;
             }
 
-            await OnClose.InvokeAsync(true);
+            await OnClose.InvokeAsync(true).ConfigureAwait(false);
         }
         finally
         {

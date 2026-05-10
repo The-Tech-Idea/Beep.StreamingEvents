@@ -20,6 +20,17 @@
 @code {
     [Parameter] public EventCallback OnDemoExited { get; set; }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        await DemoService.LoadStateAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
     private async Task OnExit()
     {
         await DemoService.DisableDemoAsync();

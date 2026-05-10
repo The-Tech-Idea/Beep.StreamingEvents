@@ -8,6 +8,8 @@
 
 ## Summary by Phase
 
+> Web admin workflow-centered page revision is tracked separately in `phase-11-web-workflow-centered-pages.md` because it spans `Components/Pages`, page-specific domain services, and navigation/copy cleanup rather than the core runtime phases below.
+
 | Phase | Feature Area | Total Tasks | Done | TODO | Critical | High | Medium | Low |
 |---|---|---|---|---|---|---|---|---|
 | 01 | Core Streaming | 12 | 1 | 11 | 0 | 3 | 5 | 4 |

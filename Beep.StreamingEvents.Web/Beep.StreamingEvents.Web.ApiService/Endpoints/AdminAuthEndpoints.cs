@@ -25,8 +25,7 @@ public static class AdminAuthEndpoints
     public static IEndpointRouteBuilder MapAdminAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/admin/auth")
-            .WithTags("Admin Auth")
-            .WithOpenApi();
+            .WithTags("Admin Auth");
 
         // POST /api/admin/auth/login
         group.MapPost("/login", async (
@@ -35,7 +34,7 @@ public static class AdminAuthEndpoints
             HttpContext http,
             CancellationToken ct) =>
         {
-            var result = await loginSvc.LoginAsync(request, ct);
+            var result = await loginSvc.LoginAsync(request, ct).ConfigureAwait(false);
             if (!result.Success)
                 return Results.Unauthorized();
 
@@ -58,7 +57,7 @@ public static class AdminAuthEndpoints
             if (string.IsNullOrWhiteSpace(rawToken))
                 return Results.Unauthorized();
 
-            var result = await loginSvc.RefreshAsync(rawToken, ct);
+            var result = await loginSvc.RefreshAsync(rawToken, ct).ConfigureAwait(false);
             if (!result.Success)
             {
                 http.Response.Cookies.Delete(RefreshCookieName);
@@ -81,7 +80,7 @@ public static class AdminAuthEndpoints
         {
             var rawToken = http.Request.Cookies[RefreshCookieName];
             var userId   = http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
-            await loginSvc.LogoutAsync(rawToken, userId, ct);
+            await loginSvc.LogoutAsync(rawToken, userId, ct).ConfigureAwait(false);
             http.Response.Cookies.Delete(RefreshCookieName);
             return Results.NoContent();
         }).RequireAuthorization("AdminPolicy");

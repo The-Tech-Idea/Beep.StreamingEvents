@@ -32,7 +32,7 @@ public sealed class EventTailBroadcaster : BackgroundService
         {
             try
             {
-                await Task.Delay(_statusInterval, stoppingToken);
+                await Task.Delay(_statusInterval, stoppingToken).ConfigureAwait(false);
 
                 var active = _tracker.ActiveSubscriptions;
                 if (active.Count > 0)

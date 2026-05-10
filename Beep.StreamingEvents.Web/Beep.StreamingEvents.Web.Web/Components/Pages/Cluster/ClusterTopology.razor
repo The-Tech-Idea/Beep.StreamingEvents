@@ -7,13 +7,15 @@
 
 <PageTitle>Cluster Topology — Beep Streaming Admin</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Dashboard</MudChip>
-                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Cluster Topology</MudChip>
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster &amp; Nodes</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Topology</MudChip>
                     @if (TopologyService.Summary is not null)
                     {
                         <MudChip T="string"
@@ -26,26 +28,14 @@
                 </MudStack>
                 <MudText Typo="Typo.h4">Cluster Topology</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Inspect node placement, replica health, and partition distribution across the cluster before drilling into node detail or changing cluster settings.
+                    Inspect node placement, replica health, and partition distribution across the cluster. This page owns topology inspection.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                     <MudButton Variant="Variant.Outlined"
                                Color="Color.Default"
                                StartIcon="@Icons.Material.Filled.Dashboard"
-                               Href="@NavConstants.Dashboard">
-                        Overview
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.Settings"
-                               Href="@NavConstants.ClusterConfig">
-                        Cluster settings
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.Dns"
-                               Href="@NavConstants.Nodes">
-                        Nodes
+                               Href="@ClusterOverviewRoute">
+                        Cluster overview
                     </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"

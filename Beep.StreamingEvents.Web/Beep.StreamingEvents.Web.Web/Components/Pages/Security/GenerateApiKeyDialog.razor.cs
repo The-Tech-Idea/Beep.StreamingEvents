@@ -34,7 +34,7 @@ public sealed partial class GenerateApiKeyDialog
 
     private async Task Submit()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_isValid) return;
 
         _isSaving = true;
@@ -42,7 +42,7 @@ public sealed partial class GenerateApiKeyDialog
         try
         {
             _error = null;
-            var result = await AdminClient.GenerateApiKeyAsync(_model);
+            var result = await AdminClient.GenerateApiKeyAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _error = result.ErrorMessage ?? "Failed to generate API key";
@@ -60,7 +60,7 @@ public sealed partial class GenerateApiKeyDialog
     private async Task CopyKey()
     {
         if (_generatedKey is null) return;
-        await JS.InvokeVoidAsync("navigator.clipboard.writeText", _generatedKey);
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", _generatedKey).ConfigureAwait(false);
         Snackbar.Add("Key copied to clipboard.", Severity.Info);
     }
 

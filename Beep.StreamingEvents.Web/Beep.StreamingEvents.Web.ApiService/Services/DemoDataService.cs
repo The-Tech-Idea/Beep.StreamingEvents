@@ -65,7 +65,7 @@ public sealed class DemoDataService : BackgroundService
             ConsumeAsync<SensorPayload>("sensors", "admin-sensors-group", stoppingToken),
             ConsumeAsync<PageViewPayload>("analytics", "admin-analytics-group", stoppingToken),
             ConsumeAsync<HeartbeatPayload>("heartbeat", "admin-heartbeat-group", stoppingToken)
-        );
+        ).ConfigureAwait(false);
     }
 
     private async Task<bool> WaitForCoordinatorStartAsync(CancellationToken cancellationToken)
@@ -110,12 +110,14 @@ public sealed class DemoDataService : BackgroundService
                         Amount:     (decimal)Math.Round(rng.NextDouble() * 500 + 10, 2),
                         Status:     statuses[rng.Next(statuses.Length)],
                         OrderedAt:  DateTime.UtcNow)
-                }, ct);
+                }, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { _logger.LogDebug(ex, "Demo order publish failed"); }
 
-            await Task.Delay(TimeSpan.FromSeconds(4), ct).ContinueWith(_ => { }, CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(4), ct)
+                .ContinueWith(_ => { }, CancellationToken.None)
+                .ConfigureAwait(false);
         }
     }
 
@@ -140,12 +142,14 @@ public sealed class DemoDataService : BackgroundService
                         Temperature: Math.Round(18 + rng.NextDouble() * 15, 1),
                         Humidity:   Math.Round(40 + rng.NextDouble() * 30, 1),
                         ReadingAt:  DateTime.UtcNow)
-                }, ct);
+                }, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { _logger.LogDebug(ex, "Demo sensor publish failed"); }
 
-            await Task.Delay(TimeSpan.FromSeconds(2), ct).ContinueWith(_ => { }, CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(2), ct)
+                .ContinueWith(_ => { }, CancellationToken.None)
+                .ConfigureAwait(false);
         }
     }
 
@@ -171,12 +175,14 @@ public sealed class DemoDataService : BackgroundService
                         Browser:    browsers[rng.Next(browsers.Length)],
                         DurationMs: rng.Next(200, 8000),
                         ViewedAt:   DateTime.UtcNow)
-                }, ct);
+                }, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { _logger.LogDebug(ex, "Demo analytics publish failed"); }
 
-            await Task.Delay(TimeSpan.FromSeconds(3), ct).ContinueWith(_ => { }, CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(3), ct)
+                .ContinueWith(_ => { }, CancellationToken.None)
+                .ConfigureAwait(false);
         }
     }
 
@@ -198,12 +204,14 @@ public sealed class DemoDataService : BackgroundService
                         Role:      "ControllerBroker",
                         Sequence:  ++seq,
                         Timestamp: DateTime.UtcNow)
-                }, ct);
+                }, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { _logger.LogDebug(ex, "Demo heartbeat publish failed"); }
 
-            await Task.Delay(TimeSpan.FromSeconds(3), ct).ContinueWith(_ => { }, CancellationToken.None);
+            await Task.Delay(TimeSpan.FromSeconds(3), ct)
+                .ContinueWith(_ => { }, CancellationToken.None)
+                .ConfigureAwait(false);
         }
     }
 
@@ -229,7 +237,7 @@ public sealed class DemoDataService : BackgroundService
                         return Task.FromResult(EventProcessingResult.Success(
                             received.Envelope.EventId, topic, TimeSpan.Zero));
                     },
-                    cancellationToken: ct);
+                    cancellationToken: ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) { _logger.LogDebug(ex, "Demo consumer {Group} error", group); }

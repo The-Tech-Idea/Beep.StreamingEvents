@@ -185,6 +185,8 @@ builder.Services.AddSingleton<IStreamingAdminService>(sp =>
 builder.Services.AddSingleton<IEventTailTracker, EventTailTracker>();
 // ── Demo data — pumps live traffic through the coordinator so the UI has data ─
 builder.Services.AddHostedService<DemoDataService>();
+if (builder.Environment.IsDevelopment())
+    builder.Services.AddHostedService<DevelopmentVisualSeedService>();
 
 // ── SignalR broadcasters ──────────────────────────────────────────────────────
 builder.Services.AddHostedService<MetricsBroadcaster>();
@@ -280,10 +282,15 @@ app.Lifetime.ApplicationStopped.Register(() =>
     streamRuntime.Node.DisposeAsync().AsTask().GetAwaiter().GetResult());
 
 // ── Bootstrap admin DB schema on startup ─────────────────────────────────────
-await using (var scope = app.Services.CreateAsyncScope())
+var scope = app.Services.CreateAsyncScope();
+try
 {
     var db = scope.ServiceProvider.GetRequiredService<IAdminDbContext>();
-    await db.EnsureCreatedAsync();
+    await db.EnsureCreatedAsync().ConfigureAwait(false);
+}
+finally
+{
+    await scope.DisposeAsync().ConfigureAwait(false);
 }
 
 app.UseExceptionHandler();

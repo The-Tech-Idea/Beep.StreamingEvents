@@ -7,23 +7,23 @@ namespace TheTechIdea.Beep.StreamandEvents.Admin;
 
 public sealed partial class StreamingAdminService
 {
-    public async Task<OperationResult<PagedResult<SchemaDto>>> GetSchemasAsync(
+    public Task<OperationResult<PagedResult<SchemaDto>>> GetSchemasAsync(
         PaginationRequest pagination, CancellationToken ct = default)
-        => await _schemaService.GetSchemasAsync(pagination, ct).ConfigureAwait(false);
+        => _schemaService.GetSchemasAsync(pagination, ct);
 
-    public async Task<OperationResult<SchemaDto>> GetSchemaDetailAsync(
+    public Task<OperationResult<SchemaDto>> GetSchemaDetailAsync(
         string subject, CancellationToken ct = default)
-        => await _schemaService.GetSchemaDetailAsync(subject, ct).ConfigureAwait(false);
+        => _schemaService.GetSchemaDetailAsync(subject, ct);
 
-    public async Task<OperationResult<SchemaDto>> RegisterSchemaAsync(
+    public Task<OperationResult<SchemaDto>> RegisterSchemaAsync(
         SchemaRegisterViewModel vm, CancellationToken ct = default)
-        => await _schemaService.RegisterSchemaAsync(vm, ct).ConfigureAwait(false);
+        => _schemaService.RegisterSchemaAsync(vm, ct);
 
-    public async Task<OperationResult<bool>> DeleteSchemaAsync(
+    public Task<OperationResult<bool>> DeleteSchemaAsync(
         string subject, CancellationToken ct = default)
-        => await _schemaService.DeleteSchemaAsync(subject, ct).ConfigureAwait(false);
+        => _schemaService.DeleteSchemaAsync(subject, ct);
 
-    public async Task<OperationResult<SchemaValidationResultDto>> ValidateSchemaAsync(
+    public Task<OperationResult<SchemaValidationResultDto>> ValidateSchemaAsync(
         SchemaRegisterViewModel vm, CancellationToken ct = default)
-        => await _schemaService.ValidateSchemaAsync(vm, ct).ConfigureAwait(false);
+        => _schemaService.ValidateSchemaAsync(vm, ct);
 }

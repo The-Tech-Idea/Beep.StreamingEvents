@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using TheTechIdea.Beep.StreamandEvents.Services.Facades;
 
@@ -21,14 +20,14 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<IReadOnlyList<AlertRuleDto>>> GetAlertRulesAsync(
         CancellationToken ct = default)
     {
-        if (_alertAdministrationFacade != null)
+        if (_alertAdministrationFacade is not null)
         {
             var result = await _alertAdministrationFacade.GetRulesAsync(ct).ConfigureAwait(false);
             return MapAlertResult(result);
         }
 
-        if (_alertManager == null)
-            return OperationResult<IReadOnlyList<AlertRuleDto>>.Fail("AlertManager not configured", 501);
+        if (_alertManager is null)
+            return OperationResult<IReadOnlyList<AlertRuleDto>>.Fail("Alert manager not configured.", 501);
 
         var rules = await _alertManager.GetRulesAsync(ct).ConfigureAwait(false);
         return OperationResult<IReadOnlyList<AlertRuleDto>>.Ok(rules);
@@ -37,7 +36,7 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<AlertRuleDto>> CreateAlertRuleAsync(
         AlertRuleCreateViewModel vm, CancellationToken ct = default)
     {
-        if (_alertAdministrationFacade != null)
+        if (_alertAdministrationFacade is not null)
         {
             var result = await _alertAdministrationFacade.CreateRuleAsync(
                 new CreateAlertRuleRequest(
@@ -52,8 +51,8 @@ public sealed partial class StreamingAdminService
             return MapAlertResult(result);
         }
 
-        if (_alertManager == null)
-            return OperationResult<AlertRuleDto>.Fail("AlertManager not configured", 501);
+        if (_alertManager is null)
+            return OperationResult<AlertRuleDto>.Fail("Alert manager not configured.", 501);
 
         var rule = new AlertRuleDto
         {
@@ -75,18 +74,18 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<AlertRuleDto>> ToggleAlertMuteAsync(
         string ruleId, CancellationToken ct = default)
     {
-        if (_alertAdministrationFacade != null)
+        if (_alertAdministrationFacade is not null)
         {
             var result = await _alertAdministrationFacade.ToggleMuteAsync(ruleId, ct).ConfigureAwait(false);
             return MapAlertResult(result);
         }
 
-        if (_alertManager == null)
-            return OperationResult<AlertRuleDto>.Fail("AlertManager not configured", 501);
+        if (_alertManager is null)
+            return OperationResult<AlertRuleDto>.Fail("Alert manager not configured.", 501);
 
         var toggled = await _alertManager.ToggleMuteAsync(ruleId, ct).ConfigureAwait(false);
-        if (toggled == null)
-            return OperationResult<AlertRuleDto>.NotFound($"Alert rule '{ruleId}' not found");
+        if (toggled is null)
+            return OperationResult<AlertRuleDto>.NotFound($"Alert rule '{ruleId}' not found.");
 
         return OperationResult<AlertRuleDto>.Ok(toggled);
     }
@@ -96,13 +95,15 @@ public sealed partial class StreamingAdminService
         if (result.IsSuccess)
             return OperationResult<T>.Ok(result.Value!);
 
+        if (result.ErrorCategory == OperatorErrorCategory.NotFound)
+            return OperationResult<T>.NotFound(BuildAlertErrorMessage(result));
+
         var statusCode = result.ErrorCategory switch
         {
             OperatorErrorCategory.Validation => 400,
-            OperatorErrorCategory.NotFound => 404,
-            OperatorErrorCategory.Conflict => 409,
+            OperatorErrorCategory.Conflict   => 409,
             OperatorErrorCategory.Unsupported => 501,
-            OperatorErrorCategory.Cancelled => 400,
+            OperatorErrorCategory.Cancelled  => 400,
             _ => 500,
         };
 

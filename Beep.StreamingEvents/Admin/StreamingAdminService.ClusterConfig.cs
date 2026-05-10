@@ -22,7 +22,7 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<ClusterConfigDto>> UpdateClusterConfigAsync(ClusterConfigUpdateDto config, CancellationToken ct = default)
     {
         if (_nodeAdminManager is null)
-            return OperationResult<ClusterConfigDto>.Fail("NodeAdminManager not configured.", 503);
+            return OperationResult<ClusterConfigDto>.Fail("Node admin manager not configured.", 501);
 
         var validationError = ValidateClusterConfigUpdate(config);
         if (validationError is not null)
@@ -52,7 +52,7 @@ public sealed partial class StreamingAdminService
         {
             var nodeConfig = await _nodeAdminManager.LoadNodeConfigAsync(node.NodeId, ct).ConfigureAwait(false);
             if (nodeConfig is null)
-                return OperationResult<ClusterConfigDto>.Fail($"Persisted config for node '{node.NodeId}' was not found.", 404);
+                return OperationResult<ClusterConfigDto>.NotFound($"Persisted config for node '{node.NodeId}' not found.");
 
             existingConfigs[node.NodeId] = nodeConfig;
         }
@@ -81,7 +81,7 @@ public sealed partial class StreamingAdminService
     private async Task<OperationResult<ClusterConfigSelection>> ResolveClusterConfigSelectionAsync(string? preferredSourceNodeId, CancellationToken ct)
     {
         if (_nodeAdminManager is null)
-            return OperationResult<ClusterConfigSelection>.Fail("NodeAdminManager not configured.", 503);
+            return OperationResult<ClusterConfigSelection>.Fail("Node admin manager not configured.", 501);
 
         IReadOnlyList<NodeSummaryDto> nodes;
         try
@@ -90,21 +90,31 @@ public sealed partial class StreamingAdminService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to enumerate registered nodes for cluster configuration");
-            return OperationResult<ClusterConfigSelection>.Fail("Failed to retrieve registered nodes.", 500);
+            _logger.LogError(ex, "Failed to enumerate registered nodes");
+            return OperationResult<ClusterConfigSelection>.Fail($"Failed to enumerate registered nodes: {ex.Message}", 500);
         }
 
         if (nodes.Count == 0)
-            return OperationResult<ClusterConfigSelection>.Fail("No registered cluster nodes were found.", 404);
+            return OperationResult<ClusterConfigSelection>.NotFound("No registered cluster nodes were found.");
 
-        ClusterSummaryDto? summary = null;
-        var summaryResult = await GetClusterSummaryAsync(ct).ConfigureAwait(false);
-        if (summaryResult.IsSuccess)
-            summary = summaryResult.Value;
+        // Fetch the broker controller ID directly — far cheaper than GetClusterSummaryAsync(),
+        // which would trigger a second GetNodeSummariesAsync() call via EnrichWithRegistryAsync().
+        string? controllerNodeId = null;
+        string? brokerClusterId  = null;
+        try
+        {
+            var info    = await _brokerAdminClient.DescribeClusterAsync(ct).ConfigureAwait(false);
+            controllerNodeId = info.ControllerId.ToString();
+            brokerClusterId  = info.ClusterId;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Broker unavailable while resolving cluster-config source; controller preference skipped");
+        }
 
-        var sourceNode = SelectClusterConfigSourceNode(nodes, preferredSourceNodeId, summary?.LeaderNodeId);
+        var sourceNode = SelectClusterConfigSourceNode(nodes, preferredSourceNodeId, controllerNodeId);
         if (sourceNode is null)
-            return OperationResult<ClusterConfigSelection>.Fail("No controller or broker node is available to provide cluster configuration.", 404);
+            return OperationResult<ClusterConfigSelection>.NotFound("No controller or broker node is available to provide cluster configuration.");
 
         BeepStreamConfigFile? sourceConfig;
         try
@@ -113,17 +123,17 @@ public sealed partial class StreamingAdminService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to load cluster configuration source node {NodeId}", sourceNode.NodeId);
-            return OperationResult<ClusterConfigSelection>.Fail($"Failed to load the persisted config for node '{sourceNode.NodeId}'.", 500);
+            _logger.LogError(ex, "Failed to load persisted config for node {NodeId}", sourceNode.NodeId);
+            return OperationResult<ClusterConfigSelection>.Fail($"Failed to load persisted config: {ex.Message}", 500);
         }
 
         if (sourceConfig is null)
-            return OperationResult<ClusterConfigSelection>.Fail($"Persisted config for node '{sourceNode.NodeId}' was not found.", 404);
+            return OperationResult<ClusterConfigSelection>.NotFound($"Persisted config for node '{sourceNode.NodeId}' not found.");
 
-        var effectiveClusterId = FirstNonEmpty(sourceConfig.GetString("cluster.id"), sourceNode.ClusterId, summary?.ClusterId);
+        var effectiveClusterId = FirstNonEmpty(sourceConfig.GetString("cluster.id"), sourceNode.ClusterId, brokerClusterId);
         var targetNodes = GetTargetNodes(nodes, sourceNode.NodeId, effectiveClusterId);
 
-        return OperationResult<ClusterConfigSelection>.Ok(new ClusterConfigSelection(summary, nodes, targetNodes, sourceNode, sourceConfig, effectiveClusterId));
+        return OperationResult<ClusterConfigSelection>.Ok(new ClusterConfigSelection(null, nodes, targetNodes, sourceNode, sourceConfig, effectiveClusterId));
     }
 
     private static ClusterConfigDto MapClusterConfig(ClusterConfigSelection selection)

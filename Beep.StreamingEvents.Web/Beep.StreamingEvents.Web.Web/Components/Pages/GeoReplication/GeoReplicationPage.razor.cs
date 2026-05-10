@@ -4,6 +4,7 @@ using MudBlazor;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.GeoReplication;
@@ -12,6 +13,7 @@ public partial class GeoReplicationPage
 {
     private static readonly IReadOnlyList<TableExportColumn<RemoteClusterDto>> _clusterExportColumns =
         GeoReplicationColumnRegistry.ClusterColumns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.GeoReplication();
 
     private static readonly IReadOnlyList<TableExportColumn<ReplicationPolicyDto>> _policyExportColumns =
         GeoReplicationColumnRegistry.PolicyColumns;
@@ -67,7 +69,7 @@ public partial class GeoReplicationPage
 
     protected override async Task OnInitializedAsync()
     {
-        await ReloadAsync();
+        await ReloadAsync().ConfigureAwait(false);
     }
 
     private async Task ReloadAsync()
@@ -80,9 +82,9 @@ public partial class GeoReplicationPage
             var clustersTask = AdminClient.ListRemoteClustersAsync();
             var policiesTask = AdminClient.ListReplicationPoliciesAsync();
 
-            await Task.WhenAll(clustersTask, policiesTask);
+            await Task.WhenAll(clustersTask, policiesTask).ConfigureAwait(false);
 
-            var clustersResult = await clustersTask;
+            var clustersResult = await clustersTask.ConfigureAwait(false);
             if (!clustersResult.IsSuccess || clustersResult.Value is null)
             {
                 _clusters = [];
@@ -93,7 +95,7 @@ public partial class GeoReplicationPage
                 _clusters = clustersResult.Value;
             }
 
-            var policiesResult = await policiesTask;
+            var policiesResult = await policiesTask.ConfigureAwait(false);
             if (!policiesResult.IsSuccess || policiesResult.Value is null)
             {
                 _policies = [];
@@ -113,24 +115,24 @@ public partial class GeoReplicationPage
     private async Task OpenRegisterClusterDialog()
     {
         var dialog = await DialogService.ShowAsync<RegisterClusterDialog>("Register Remote Cluster",
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
-        var result = await dialog.Result;
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true }).ConfigureAwait(false);
+        var result = await dialog.Result.ConfigureAwait(false);
         if (result is not null && !result.Canceled)
         {
             Snackbar.Add("Remote cluster registered.", Severity.Success);
-            await ReloadAsync();
+            await ReloadAsync().ConfigureAwait(false);
         }
     }
 
     private async Task OpenCreatePolicyDialog()
     {
         var dialog = await DialogService.ShowAsync<CreatePolicyDialog>("Create Replication Policy",
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
-        var result = await dialog.Result;
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true }).ConfigureAwait(false);
+        var result = await dialog.Result.ConfigureAwait(false);
         if (result is not null && !result.Canceled)
         {
             Snackbar.Add("Replication policy created.", Severity.Success);
-            await ReloadAsync();
+            await ReloadAsync().ConfigureAwait(false);
         }
     }
 
@@ -140,12 +142,12 @@ public partial class GeoReplicationPage
             "Remove Remote Cluster",
             $"Remove remote cluster '{clusterId}'? Replication policies that depend on it may stop working.",
             yesText: "Remove",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
 
         if (confirmed != true)
             return;
 
-        var result = await AdminClient.RemoveClusterAsync(clusterId);
+        var result = await AdminClient.RemoveClusterAsync(clusterId).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to remove remote cluster";
@@ -153,12 +155,12 @@ public partial class GeoReplicationPage
         }
 
         Snackbar.Add("Remote cluster removed.", Severity.Warning);
-        await ReloadAsync();
+        await ReloadAsync().ConfigureAwait(false);
     }
 
     private async Task ViewStatus(string policyName)
     {
-        var result = await AdminClient.GetReplicationStatusAsync(policyName);
+        var result = await AdminClient.GetReplicationStatusAsync(policyName).ConfigureAwait(false);
         if (!result.IsSuccess || result.Value is null)
         {
             _selectedPolicyStatus = null;
@@ -171,7 +173,7 @@ public partial class GeoReplicationPage
 
     private async Task PausePolicy(string policyName)
     {
-        var result = await AdminClient.PauseReplicationAsync(policyName);
+        var result = await AdminClient.PauseReplicationAsync(policyName).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to pause replication policy";
@@ -179,12 +181,12 @@ public partial class GeoReplicationPage
         }
 
         Snackbar.Add("Replication policy paused.", Severity.Info);
-        await ReloadAsync();
+        await ReloadAsync().ConfigureAwait(false);
     }
 
     private async Task ResumePolicy(string policyName)
     {
-        var result = await AdminClient.ResumeReplicationAsync(policyName);
+        var result = await AdminClient.ResumeReplicationAsync(policyName).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to resume replication policy";
@@ -192,7 +194,7 @@ public partial class GeoReplicationPage
         }
 
         Snackbar.Add("Replication policy resumed.", Severity.Success);
-        await ReloadAsync();
+        await ReloadAsync().ConfigureAwait(false);
     }
 
     private async Task DeletePolicy(string policyName)
@@ -201,12 +203,12 @@ public partial class GeoReplicationPage
             "Delete Replication Policy",
             $"Delete replication policy '{policyName}'? This cannot be undone.",
             yesText: "Delete",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
 
         if (confirmed != true)
             return;
 
-        var result = await AdminClient.DeleteReplicationPolicyAsync(policyName);
+        var result = await AdminClient.DeleteReplicationPolicyAsync(policyName).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to delete replication policy";
@@ -217,7 +219,7 @@ public partial class GeoReplicationPage
             _selectedPolicyStatus = null;
 
         Snackbar.Add("Replication policy deleted.", Severity.Warning);
-        await ReloadAsync();
+        await ReloadAsync().ConfigureAwait(false);
     }
 
     private Task ExportClustersCsvAsync()

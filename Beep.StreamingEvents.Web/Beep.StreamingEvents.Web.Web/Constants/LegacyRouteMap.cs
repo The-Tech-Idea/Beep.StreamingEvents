@@ -5,11 +5,17 @@ public static class LegacyRouteMap
 {
     private static readonly (string LegacyPrefix, string CanonicalPrefix)[] PrefixMappings =
     [
+        ("streams/records", NavConstants.TopicRecords),
+        ("streams/topics", NavConstants.TopicInventory),
+        ("streams/messages", NavConstants.Messages),
+        ("streams/consumers", NavConstants.Consumers),
+        ("streams/schemas", NavConstants.Schemas),
+        ("streams", NavConstants.TopicsWorkspace),
         ("cluster/local-runtime", NavConstants.LocalRuntime),
         ("cluster/nodes", NavConstants.Nodes),
         ("cluster/config", NavConstants.ClusterConfig),
         ("cluster/topology", NavConstants.Topology),
-        ("topics", NavConstants.Topics),
+        ("topics", NavConstants.TopicInventory),
         ("messages", NavConstants.Messages),
         ("consumers", NavConstants.Consumers),
         ("schemas", NavConstants.Schemas),

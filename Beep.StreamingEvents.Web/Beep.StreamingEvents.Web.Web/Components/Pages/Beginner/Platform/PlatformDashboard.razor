@@ -1,11 +1,6 @@
 @page "/beginner/platform"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
-@using Beep.StreamingEvents.Web.Web.Services.UX
-@inject IStreamingAdminClient AdminClient
-@inject IUIModeService ModeService
-@inject NavigationManager Nav
 
 <MudText Typo="Typo.h4" Class="mb-2">Platform</MudText>
 <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Connectors, functions, queries, and geo-replication.</MudText>
@@ -16,7 +11,7 @@
         @for (int i = 0; i < 4; i++)
         {
             <MudItem xs="12" sm="6" md="3">
-                <MudSkeleton Width="100%" Height="80px" AnimationType="AnimationType.Wave" />
+                <MudSkeleton Width="100%" Height="80px" Animation="Animation.Wave" />
             </MudItem>
         }
     </MudGrid>
@@ -69,11 +64,11 @@ else
     </MudItem>
     <MudItem xs="12" sm="6" md="4">
         <TaskCard Icon="@Icons.Material.Filled.Public"
-                  Title="Connect to another cluster"
-                  Description="Set up geo-replication for disaster recovery"
-                  ActionText="Open Advanced Setup"
+                  Title="Need full platform control?"
+                  Description="Open the advanced platform workspace for connectors, functions, queries, and replication"
+                  ActionText="Open Advanced Platform"
                   Difficulty="CardDifficulty.Advanced"
-                  OnClick="()=>OpenAdvancedAsync(NavConstants.GeoReplication)" />
+                  OnClick="()=>OpenAdvancedAsync(NavConstants.Platform)" />
     </MudItem>
 </MudGrid>
 
@@ -103,51 +98,3 @@ else
         </MudPaper>
     </MudItem>
 </MudGrid>
-
-@code {
-    private int _connectorCount;
-    private int _functionCount;
-    private int _replicationCount;
-    private bool _loading = true;
-
-    protected override async Task OnInitializedAsync()
-    {
-        try
-        {
-            var tasks = new[]
-            {
-                LoadConnectorCount(),
-                LoadFunctionCount()
-            };
-            await Task.WhenAll(tasks);
-        }
-        catch { }
-        finally { _loading = false; }
-    }
-
-    private async Task LoadConnectorCount()
-    {
-        try
-        {
-            var result = await AdminClient.ListConnectorsAsync();
-            if (result.IsSuccess) _connectorCount = result.Value.Count;
-        }
-        catch { }
-    }
-
-    private async Task LoadFunctionCount()
-    {
-        try
-        {
-            var result = await AdminClient.ListFunctionsAsync();
-            if (result.IsSuccess) _functionCount = result.Value.Count;
-        }
-        catch { }
-    }
-
-    private async Task OpenAdvancedAsync(string route)
-    {
-        await ModeService.SetModeAsync(UIMode.Advanced);
-        Nav.NavigateTo(route);
-    }
-}

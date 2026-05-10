@@ -1,5 +1,4 @@
 ﻿@page "/Error"
-@using System.Diagnostics
 
 <PageTitle>Error</PageTitle>
 
@@ -24,15 +23,3 @@
     and restarting the app.
 </p>
 
-@code{
-    [CascadingParameter]
-    public HttpContext? HttpContext { get; set; }
-
-    private string? requestId;
-    private bool ShowRequestId => !string.IsNullOrEmpty(requestId);
-
-    protected override void OnInitialized()
-    {
-        requestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
-    }
-}

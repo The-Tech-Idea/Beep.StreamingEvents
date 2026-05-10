@@ -1,4 +1,5 @@
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Messages
+@using Beep.StreamingEvents.Web.Web.Services.Messages
 
 <MudGrid>
     <MudItem xs="12" sm="4">
@@ -38,7 +39,7 @@
                       Label="@PayloadLabel"
                       HelperText="@_template.HelperText"
                       Lines="7"
-                      AutoGrow="true"
+                      Sizing="InputSizing.Auto"
                       Variant="Variant.Outlined" />
     </MudItem>
 
@@ -58,12 +59,12 @@
                 <MudItem xs="5">
                     <MudTextField @bind-Value="_headerRows[idx].Key"
                                   Label="Name"
-                                  Dense="true" />
+                                  Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="5">
                     <MudTextField @bind-Value="_headerRows[idx].Value"
                                   Label="Value"
-                                  Dense="true" />
+                                  Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="2" Class="d-flex align-center">
                     <MudIconButton Icon="@Icons.Material.Filled.Delete"
@@ -79,7 +80,7 @@
         <MudButton Variant="Variant.Filled"
                    Color="Color.Primary"
                    StartIcon="@Icons.Material.Filled.Send"
-                   Loading="@_isSending"
-                   OnClick="SendAsync">Send</MudButton>
+                   Disabled="@_isSending"
+                   OnClick="SendAsync">@(_isSending ? "Sending..." : "Send")</MudButton>
     </MudItem>
 </MudGrid>

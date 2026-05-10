@@ -26,13 +26,13 @@ public static class McpEndpoints
     public static IEndpointRouteBuilder MapMcpEndpoints(this IEndpointRouteBuilder app)
     {
         var mcp = app.MapGroup(ApiRouteConstants.Mcp)
-            .WithTags("MCP – AI Integration").WithOpenApi();
+            .WithTags("MCP – AI Integration");
 
         // ── Server info ─────────────────────────────────────────────────────
 
         mcp.MapGet("/info", async ([FromServices] IMcpAdminService mcpService, CancellationToken ct) =>
         {
-            var result = await mcpService.GetMcpServerInfoAsync(ct);
+            var result = await mcpService.GetMcpServerInfoAsync(ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Ok(result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -44,7 +44,7 @@ public static class McpEndpoints
 
         mcp.MapGet("/tools", async ([FromServices] IMcpAdminService mcpService, CancellationToken ct) =>
         {
-            var result = await mcpService.ListMcpToolsAsync(ct);
+            var result = await mcpService.ListMcpToolsAsync(ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Ok(result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -57,7 +57,7 @@ public static class McpEndpoints
         mcp.MapPost("/tools/call", async (McpToolCallRequest request, [FromServices] IStreamingAdminService service, CancellationToken ct) =>
         {
             var registry = new McpToolRegistry(service);
-            var callResult = await registry.InvokeAsync(request.Name, request.Arguments, ct);
+            var callResult = await registry.InvokeAsync(request.Name, request.Arguments, ct).ConfigureAwait(false);
             return Results.Ok(callResult);
         })
         .WithName("CallMcpTool")
@@ -79,7 +79,7 @@ public static class McpEndpoints
         mcp.MapPost("/resources/read", async (McpResourceReadRequest request, [FromServices] IStreamingAdminService service, CancellationToken ct) =>
         {
             var provider = new McpResourceProvider(service);
-            var readResult = await provider.ReadAsync(request.Uri, ct);
+            var readResult = await provider.ReadAsync(request.Uri, ct).ConfigureAwait(false);
             return Results.Ok(readResult);
         })
         .WithName("ReadMcpResource")
@@ -101,7 +101,7 @@ public static class McpEndpoints
         mcp.MapPost("/prompts/get", async (McpPromptGetRequest request, [FromServices] IStreamingAdminService service, CancellationToken ct) =>
         {
             var provider = new McpPromptProvider(service);
-            var promptResult = await provider.GetPromptAsync(request.Name, request.Arguments, ct);
+            var promptResult = await provider.GetPromptAsync(request.Name, request.Arguments, ct).ConfigureAwait(false);
             return Results.Ok(promptResult);
         })
         .WithName("GetMcpPrompt")
@@ -111,7 +111,7 @@ public static class McpEndpoints
 
         mcp.MapPost("/nl-query", async (NlQueryViewModel vm, [FromServices] IMcpAdminService mcpService, CancellationToken ct) =>
         {
-            var result = await mcpService.NaturalLanguageQueryAsync(vm.Question, vm.Context, ct);
+            var result = await mcpService.NaturalLanguageQueryAsync(vm.Question, vm.Context, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Ok(result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -124,7 +124,7 @@ public static class McpEndpoints
         mcp.MapPost("/message", async (HttpContext context, [FromServices] IStreamingAdminService service, CancellationToken ct) =>
         {
             using var reader = new StreamReader(context.Request.Body);
-            var raw = await reader.ReadToEndAsync(ct);
+            var raw = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
 
             if (string.IsNullOrWhiteSpace(raw))
                 return Results.BadRequest("Empty JSON-RPC message.");
@@ -133,7 +133,7 @@ public static class McpEndpoints
                 new McpToolRegistry(service),
                 new McpResourceProvider(service),
                 new McpPromptProvider(service));
-            var response = await server.HandleMessageAsync(raw, ct);
+            var response = await server.HandleMessageAsync(raw, ct).ConfigureAwait(false);
 
             return response is not null
                 ? Results.Json(response, statusCode: 200)

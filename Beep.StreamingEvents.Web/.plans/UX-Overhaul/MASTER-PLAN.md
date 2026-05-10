@@ -100,6 +100,25 @@ Parallel tracks after Phase A:
 
 ---
 
+## 4.1 Information Architecture Deliverables
+
+The UX overhaul now has a dedicated information-architecture layer that should be treated as the canonical reference before more menu or page rewrites land.
+
+| Document | Purpose | Status |
+|----------|---------|--------|
+| [IA-Page-Hierarchy.md](IA-Page-Hierarchy.md) | Canonical parent-child page tree for beginner and advanced modes | Drafted |
+| [IA-User-Journeys.md](IA-User-Journeys.md) | Beginner, operator, admin, and first-run user flows | Drafted |
+| [IA-Navigation-Map.md](IA-Navigation-Map.md) | Target side-menu model, breadcrumbs, landing-page ownership, and implementation order | Drafted |
+
+These deliverables formalize the workflow-centered structure that was only implied in the earlier plan. They are especially important for clarifying:
+
+- Cluster and Nodes as an explicit parent-child family
+- Monitoring and Alerts as one operational hub
+- Governance / Admin Workspace as the shared parent for tenants, quotas, storage, security, and encryption
+- Beginner-to-advanced handoff paths
+
+---
+
 ## 5. Architecture Changes
 
 ### New Components to Create
@@ -170,18 +189,27 @@ Parallel tracks after Phase A:
     Overview (simplified — health, key metrics, quick actions)
     Getting Started (guided tour, tutorials)
 
-📋  My Streams
+📋  Create & Send
     Create a Topic (wizard)
     View My Topics (simplified list)
     Send a Message (wizard)
+    Schemas (simplified registry view)
 
-👥  My Consumers
+👥  Consume
     Create a Consumer (wizard)
     View My Consumers (simplified list)
 
-🛡️  Reliability
+🛡️  Fix Problems
+    Reliability Home
     Dead Letter Queue (simplified browser + one-click retry)
     Saga Status (visual timeline)
+    Outbox (delivery backlog)
+
+🧩  Build Workflows
+    Platform Home
+    Create Connector
+    Deploy Function
+    BeepQL Console
 
 ⚙️  Settings
     My Profile
@@ -193,7 +221,7 @@ Parallel tracks after Phase A:
 ```
 🏠  DASHBOARD
     Overview (full dashboard)
-    Topology (visual node/partition map)
+    Topology (quick operational link)
 
 📋  STREAMS
     Topics (list, create, detail, bulk actions)
@@ -201,36 +229,46 @@ Parallel tracks after Phase A:
     Consumer Groups (list, detail, reset offsets, lag charts)
     Schema Registry (list, register, diff, compatibility)
 
+🖧  CLUSTER & NODES
+    Cluster Overview / Topology
+    Nodes (list, add, inspect, lifecycle)
+    Cluster Config
+    Local Runtime
+    Services
+
 🛡️  RELIABILITY
     Dead Letter Queue (browser, replay, purge, bulk)
     Sagas (tracker, compensate, timeout config)
     Outbox (monitor, retry, config)
 
-📊  MONITORING
+📊  MONITORING & ALERTS
     Metrics (time-series, trends, export)
     Observability (real-time, traces, capabilities)
     Alert Rules (create, manage, mute, history)
 
-🔧  PLATFORM
+🔧  PLATFORM & EXTENSIONS
     Connectors (source/sink, configure, health)
     Functions (deploy, manage, logs)
     BeepQL Console (query, explain, continuous)
     Geo-Replication (clusters, policies, failover)
     KV / Object Store (buckets, objects, search)
 
-🔧  TOOLS
-    Migration Assistant (analyze, plan, execute)
-    Diagnostics (system health, performance)
-    Import / Export (config, data)
-
-⚙️  ADMIN
+⚙️  GOVERNANCE / ADMIN WORKSPACE
     Tenants (CRUD, quotas, migration)
     Rate Limits & Quotas (configure, monitor)
     Storage (providers, migration, backup/restore)
     Security & ACL (users, roles, keys, audit)
     Encryption Keys (generate, rotate)
-    Cluster Config (settings, nodes)
+
+🧰  TOOLS & MIGRATION
+    Migration Assistant (analyze, plan, execute)
+    Diagnostics (system health, performance)
+    Import / Export (config, data)
 ```
+
+Note:
+- Dashboard may still expose topology as a quick link, but the canonical ownership for topology, nodes, cluster config, runtime, and services is Cluster and Nodes.
+- The navigation rewrite should follow [IA-Page-Hierarchy.md](IA-Page-Hierarchy.md), [IA-User-Journeys.md](IA-User-Journeys.md), and [IA-Navigation-Map.md](IA-Navigation-Map.md).
 
 ---
 

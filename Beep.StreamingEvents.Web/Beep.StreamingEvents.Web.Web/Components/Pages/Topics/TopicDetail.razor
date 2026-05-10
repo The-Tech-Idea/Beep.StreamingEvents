@@ -1,4 +1,4 @@
-@page "/streams/topics/{TopicName}"
+@page "/topics/inventory/{TopicName}"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics
 
@@ -21,7 +21,7 @@ else if (_topic is { } topic)
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
                     <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
                         <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Topic Detail</MudChip>
                         @if (topic.IsInternal)
                         {
@@ -30,18 +30,13 @@ else if (_topic is { } topic)
                     </MudStack>
                     <MudText Typo="Typo.h4">@TopicName</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        Review partition distribution, edit topic configuration, and branch into message browsing when the issue is payload-level instead of topic-level.
+                        Review partition distribution and edit topic configuration here. This page owns topic-level investigation and settings.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                         <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Topics"
+                                   Href="@TopicServicesRoute"
                                    StartIcon="@Icons.Material.Filled.ArrowBack">
-                            All topics
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.MessagesForTopic(TopicName)"
-                                   StartIcon="@Icons.Material.Filled.Message">
-                            Browse messages
+                            Topic services
                         </MudButton>
                         <MudButton Variant="Variant.Outlined"
                                    Color="Color.Error"
@@ -183,8 +178,7 @@ else if (_topic is { } topic)
                         <MudTextField Value="@context.Value"
                                       ValueChanged="@((string v) => UpdateConfigValue(context.Key, v))"
                                       Variant="Variant.Text"
-                                      Margin="Margin.Dense"
-                                      DisableUnderLine="false" />
+                                      Margin="Margin.Dense" />
                     </MudTd>
                     <MudTd></MudTd>
                 </RowTemplate>
@@ -196,20 +190,6 @@ else if (_topic is { } topic)
                            OnClick="SaveConfig"
                            Disabled="@_isSavingConfig">
                     Save Configuration
-                </MudButton>
-            </div>
-        </MudTabPanel>
-
-        @* ── Messages Tab (link-out) ─────────────────────────────────── *@
-        <MudTabPanel Text="Messages" Icon="@Icons.Material.Filled.Message">
-            <div class="d-flex flex-column align-center pa-8 gap-3">
-                <MudText Typo="Typo.body1" Color="Color.Secondary">
-                    Message browsing is available in the Messages view.
-                </MudText>
-                <MudButton Variant="Variant.Outlined"
-                           Color="Color.Primary"
-                           Href="@NavConstants.MessagesForTopic(TopicName)">
-                    Browse Messages
                 </MudButton>
             </div>
         </MudTabPanel>

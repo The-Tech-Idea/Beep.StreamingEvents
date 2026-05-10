@@ -7,7 +7,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
-namespace TheTechIdea.Beep.StreamandEvents.BeepQL;
+namespace TheTechIdea.Beep.StreamandEvents.QuerySyntax;
 
 // ─── Token types ────────────────────────────────────────────────────────
 

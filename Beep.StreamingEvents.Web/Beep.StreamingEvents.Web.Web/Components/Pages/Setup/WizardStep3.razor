@@ -1,10 +1,6 @@
 @layout SetupLayout
 @page "/admin/setup/step3"
-@using Beep.StreamingEvents.Web.Contracts.Admin
 @using Beep.StreamingEvents.Web.Web.Services.Setup
-@inject AdminSetupHttpClient SetupClient
-@inject NavigationManager Nav
-@inject AdminSetupDraftState SetupDraft
 
 <MudGrid Spacing="3">
     <MudItem xs="12" md="8">
@@ -19,7 +15,7 @@
 
                 <MudRadioGroup T="string" @bind-Value="_authMode">
                     <MudStack Spacing="2">
-                        <MudPaper Elevation="0" Class="@GetAuthOptionClass("local")">
+                        <MudPaper Elevation="0" Class="@DomainService.GetAuthOptionClass(_authMode, "local")">
                             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
                                 <MudRadio T="string" Value="@("local")" Color="Color.Primary" />
                                 <MudStack Spacing="1">
@@ -29,7 +25,7 @@
                             </MudStack>
                         </MudPaper>
 
-                        <MudPaper Elevation="0" Class="@GetAuthOptionClass("oidc")">
+                        <MudPaper Elevation="0" Class="@DomainService.GetAuthOptionClass(_authMode, "oidc")">
                             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
                                 <MudRadio T="string" Value="@("oidc")" Color="Color.Secondary" />
                                 <MudStack Spacing="1">
@@ -39,7 +35,7 @@
                             </MudStack>
                         </MudPaper>
 
-                        <MudPaper Elevation="0" Class="@GetAuthOptionClass("apikey")">
+                        <MudPaper Elevation="0" Class="@DomainService.GetAuthOptionClass(_authMode, "apikey")">
                             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
                                 <MudRadio T="string" Value="@("apikey")" Color="Color.Default" />
                                 <MudStack Spacing="1">
@@ -110,7 +106,7 @@
                 <MudStack Row="true" Class="mt-2" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
                     <MudButton Variant="Variant.Text"
                                StartIcon="@Icons.Material.Filled.ArrowBack"
-                               OnClick="@(() => Nav.NavigateTo("/admin/setup/step2"))"
+                               Href="/admin/setup/step2"
                                Disabled="_busy">
                         Back
                     </MudButton>
@@ -127,7 +123,7 @@
                         }
                         else
                         {
-                            <span>Continue to review</span>
+                            <span>@ChoiceSummary.ContinueText</span>
                         }
                     </MudButton>
                 </MudStack>
@@ -139,9 +135,9 @@
         <MudStack Spacing="2">
             <MudPaper Elevation="0" Class="beep-beginner-callout">
                 <MudStack Spacing="1">
-                    <MudText Typo="Typo.subtitle1">Recommended starting point</MudText>
+                    <MudText Typo="Typo.subtitle1">@ChoiceSummary.Title</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        Local login is the fastest beginner-friendly default unless you already know this environment must integrate with an external identity provider.
+                        @ChoiceSummary.Description
                     </MudText>
                 </MudStack>
             </MudPaper>
@@ -169,91 +165,3 @@
         </MudStack>
     </MudItem>
 </MudGrid>
-
-@code {
-    private string _authMode      = "local";
-    private string _jwtSecret     = "";
-    private string _oidcAuthority = "";
-    private string _oidcClientId  = "";
-    private string[] _errors      = [];
-    private bool _busy;
-    private bool _showJwtSecret;
-
-    protected override void OnInitialized()
-    {
-        if (!SetupDraft.HasStep3)
-        {
-            return;
-        }
-
-        _authMode = SetupDraft.AuthMode;
-        _jwtSecret = SetupDraft.JwtSecret;
-        _oidcAuthority = SetupDraft.OidcAuthority;
-        _oidcClientId = SetupDraft.OidcClientId;
-    }
-
-    private async Task NextAsync()
-    {
-        _errors = ValidateSelection();
-        if (_errors.Length > 0)
-        {
-            return;
-        }
-
-        var jwtSecret = string.IsNullOrWhiteSpace(_jwtSecret) ? null : _jwtSecret;
-        var oidcAuthority = string.IsNullOrWhiteSpace(_oidcAuthority) ? null : _oidcAuthority;
-        var oidcClientId = string.IsNullOrWhiteSpace(_oidcClientId) ? null : _oidcClientId;
-
-        SetupDraft.SaveStep3(_authMode, jwtSecret, oidcAuthority, oidcClientId);
-
-        _busy = true;
-        var errs = await SetupClient.PostStep3Async(new Step3Request(
-            _authMode,
-            jwtSecret,
-            oidcAuthority,
-            oidcClientId));
-        if (errs is null)
-            Nav.NavigateTo("/admin/setup/step4");
-        else
-            _errors = errs;
-        _busy = false;
-    }
-
-    private string GetAuthOptionClass(string authMode)
-    {
-        var suffix = authMode == _authMode ? " is-active" : string.Empty;
-        return $"beep-beginner-mode-option{suffix}";
-    }
-
-    private string[] ValidateSelection()
-    {
-        if (_authMode == "local" && string.IsNullOrWhiteSpace(_jwtSecret))
-        {
-            return ["JWT signing secret is required when local authentication is selected."];
-        }
-
-        if (_authMode == "oidc")
-        {
-            var issues = new List<string>();
-
-            if (string.IsNullOrWhiteSpace(_oidcAuthority))
-            {
-                issues.Add("OIDC authority URL is required when OpenID Connect is selected.");
-            }
-
-            if (string.IsNullOrWhiteSpace(_oidcClientId))
-            {
-                issues.Add("OIDC client id is required when OpenID Connect is selected.");
-            }
-
-            return issues.ToArray();
-        }
-
-        return [];
-    }
-
-    private void ToggleJwtSecretVisibility()
-    {
-        _showJwtSecret = !_showJwtSecret;
-    }
-}

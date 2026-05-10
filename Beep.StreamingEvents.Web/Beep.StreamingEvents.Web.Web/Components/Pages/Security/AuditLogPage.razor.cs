@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using TheTechIdea.Beep.StreamandEvents.Admin.Security;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using MudBlazor;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Security;
@@ -8,6 +9,8 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Security;
 public sealed partial class AuditLogPage
 {
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.SecurityAudit();
 
     private const int PageSize = 50;
 
@@ -23,7 +26,7 @@ public sealed partial class AuditLogPage
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadPage(1);
+        await LoadPage(1).ConfigureAwait(false);
     }
 
     private async Task LoadPage(int page)
@@ -36,9 +39,9 @@ public sealed partial class AuditLogPage
             var logsTask = AdminClient.GetAuditLogsAsync(_filter, page, PageSize);
             var countTask = AdminClient.GetAuditLogTotalCountAsync(_filter);
 
-            await Task.WhenAll(logsTask, countTask);
+            await Task.WhenAll(logsTask, countTask).ConfigureAwait(false);
 
-            var logsResult = await logsTask;
+            var logsResult = await logsTask.ConfigureAwait(false);
             if (!logsResult.IsSuccess || logsResult.Value is null)
             {
                 _auditLog = [];
@@ -46,7 +49,7 @@ public sealed partial class AuditLogPage
                 return;
             }
 
-            var countResult = await countTask;
+            var countResult = await countTask.ConfigureAwait(false);
             if (countResult.IsSuccess)
                 _auditLogTotalCount = countResult.Value;
 
@@ -59,7 +62,7 @@ public sealed partial class AuditLogPage
         }
     }
 
-    private async Task ApplyFilter() => await LoadPage(1);
+    private async Task ApplyFilter() => await LoadPage(1).ConfigureAwait(false);
 
     private Task ReloadCurrentPageAsync() => LoadPage(_auditPage);
 
@@ -70,19 +73,19 @@ public sealed partial class AuditLogPage
         _filter.Result = null;
         _filter.From = null;
         _filter.To = null;
-        await LoadPage(1);
+        await LoadPage(1).ConfigureAwait(false);
     }
 
     private async Task PrevPage()
     {
         if (_auditPage > 1)
-            await LoadPage(_auditPage - 1);
+            await LoadPage(_auditPage - 1).ConfigureAwait(false);
     }
 
     private async Task NextPage()
     {
         if (_auditPage < TotalPages)
-            await LoadPage(_auditPage + 1);
+            await LoadPage(_auditPage + 1).ConfigureAwait(false);
     }
 
     private static MudBlazor.Color ResultColor(string result) => result switch

@@ -419,7 +419,7 @@ public sealed class JsonAdminDbContext : IAdminDbContext
             return;
         }
 
-        await using var stream = File.OpenRead(_filePath);
+        using var stream = File.OpenRead(_filePath);
         _document = await JsonSerializer.DeserializeAsync<JsonAdminDocument>(stream, JsonOptions, ct).ConfigureAwait(false)
             ?? CreateDefaultDocument();
         NormalizeDocument(_document);
@@ -430,7 +430,7 @@ public sealed class JsonAdminDbContext : IAdminDbContext
         Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
 
         var tempPath = _filePath + ".tmp";
-        await using (var stream = File.Create(tempPath))
+        using (var stream = File.Create(tempPath))
         {
             await JsonSerializer.SerializeAsync(stream, _document, JsonOptions, ct).ConfigureAwait(false);
             await stream.FlushAsync(ct).ConfigureAwait(false);

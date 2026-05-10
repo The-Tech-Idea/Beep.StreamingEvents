@@ -34,7 +34,7 @@ public sealed partial class ValidateSchemaDialog : ComponentBase
 
         try
         {
-            var result = await AdminClient.ValidateSchemaAsync(vm);
+            var result = await AdminClient.ValidateSchemaAsync(vm).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _error = result.ErrorMessage ?? "Validation failed.";

@@ -18,7 +18,7 @@ public sealed class ObservabilityEffects(IStreamingAdminClient client)
             var capabilitiesTask = client.GetCapabilitiesAsync();
             var clusterTask = client.GetClusterSummaryAsync();
 
-            await Task.WhenAll(metricsTask, seriesTask, capabilitiesTask, clusterTask);
+            await Task.WhenAll(metricsTask, seriesTask, capabilitiesTask, clusterTask).ConfigureAwait(false);
 
             var metrics = metricsTask.Result.Value ?? [];
             var series = seriesTask.Result.Value ?? [];
@@ -36,7 +36,7 @@ public sealed class ObservabilityEffects(IStreamingAdminClient client)
     [EffectMethod(typeof(LoadAlertRulesAction))]
     public async Task HandleLoadAlerts(IDispatcher dispatcher)
     {
-        var result = await client.GetAlertRulesAsync();
+        var result = await client.GetAlertRulesAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadAlertRulesSuccessAction(result.Value));
         else
@@ -46,7 +46,7 @@ public sealed class ObservabilityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleCreateAlertRule(CreateAlertRuleAction action, IDispatcher dispatcher)
     {
-        var result = await client.CreateAlertRuleAsync(action.Vm);
+        var result = await client.CreateAlertRuleAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new CreateAlertRuleSuccessAction(result.Value));
         else
@@ -56,7 +56,7 @@ public sealed class ObservabilityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleToggleMute(ToggleAlertMuteAction action, IDispatcher dispatcher)
     {
-        var result = await client.ToggleAlertMuteAsync(action.RuleId);
+        var result = await client.ToggleAlertMuteAsync(action.RuleId).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new ToggleAlertMuteSuccessAction(result.Value));
         else

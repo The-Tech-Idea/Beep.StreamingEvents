@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Beep.StreamingEvents.Web.Web.Store.Reliability;
 using Fluxor;
 using Fluxor.Blazor.Web.Components;
@@ -14,6 +15,7 @@ public sealed partial class OutboxMonitor : FluxorComponent
 {
     private static readonly IReadOnlyList<TableExportColumn<OutboxEntryDto>> _outboxExportColumns =
         OutboxColumnRegistry.Columns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Outbox();
 
     [Inject] private IState<ReliabilityState> _state { get; set; } = default!;
     [Inject] private IDispatcher Dispatcher { get; set; } = default!;

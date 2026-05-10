@@ -17,7 +17,7 @@ public sealed partial class StreamingAdminService
         CancellationToken ct = default)
     {
         if (_encryptionProvider is null)
-            return OperationResult<IReadOnlyList<string>>.Fail("Encryption provider not configured.", 503);
+            return OperationResult<IReadOnlyList<string>>.Fail("Encryption provider not configured.", 501);
 
         try
         {
@@ -35,10 +35,10 @@ public sealed partial class StreamingAdminService
         string keyId, CancellationToken ct = default)
     {
         if (_encryptionProvider is null)
-            return OperationResult<bool>.Fail("Encryption provider not configured.", 503);
+            return OperationResult<bool>.Fail("Encryption provider not configured.", 501);
 
         if (string.IsNullOrWhiteSpace(keyId))
-            return OperationResult<bool>.Fail("Key ID is required.", 400);
+            return OperationResult<bool>.Fail("KeyId is required.", 400);
 
         try
         {
@@ -49,7 +49,7 @@ public sealed partial class StreamingAdminService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to generate encryption key {KeyId}", keyId);
-            return OperationResult<bool>.Fail($"Failed to generate key: {ex.Message}", 500);
+            return OperationResult<bool>.Fail($"Failed to generate encryption key: {ex.Message}", 500);
         }
     }
 
@@ -57,10 +57,10 @@ public sealed partial class StreamingAdminService
         string keyId, CancellationToken ct = default)
     {
         if (_encryptionProvider is null)
-            return OperationResult<bool>.Fail("Encryption provider not configured.", 503);
+            return OperationResult<bool>.Fail("Encryption provider not configured.", 501);
 
         if (string.IsNullOrWhiteSpace(keyId))
-            return OperationResult<bool>.Fail("Key ID is required.", 400);
+            return OperationResult<bool>.Fail("KeyId is required.", 400);
 
         try
         {
@@ -71,7 +71,7 @@ public sealed partial class StreamingAdminService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to rotate encryption key {KeyId}", keyId);
-            return OperationResult<bool>.Fail($"Failed to rotate key: {ex.Message}", 500);
+            return OperationResult<bool>.Fail($"Failed to rotate encryption key: {ex.Message}", 500);
         }
     }
 
@@ -79,10 +79,10 @@ public sealed partial class StreamingAdminService
         string keyId, CancellationToken ct = default)
     {
         if (_encryptionProvider is null)
-            return Task.FromResult(OperationResult<bool>.Fail("Encryption provider not configured.", 503));
+            return Task.FromResult(OperationResult<bool>.Fail("Encryption provider not configured.", 501));
 
         if (string.IsNullOrWhiteSpace(keyId))
-            return Task.FromResult(OperationResult<bool>.Fail("Key ID is required.", 400));
+            return Task.FromResult(OperationResult<bool>.Fail("KeyId is required.", 400));
 
         // Key deletion is a destructive operation — log it clearly.
         _logger.LogWarning("Encryption key deletion requested for {KeyId}", keyId);
@@ -97,7 +97,7 @@ public sealed partial class StreamingAdminService
         string topic, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(topic))
-            return Task.FromResult(OperationResult<TopicEncryptionConfig>.Fail("Topic name is required.", 400));
+            return Task.FromResult(OperationResult<TopicEncryptionConfig>.Fail("Topic is required.", 400));
 
         var config = _topicEncryptionConfigs.GetValueOrDefault(topic)
                      ?? new TopicEncryptionConfig { Enabled = false };
@@ -109,12 +109,13 @@ public sealed partial class StreamingAdminService
         string topic, TopicEncryptionConfig config, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(topic))
-            return Task.FromResult(OperationResult<bool>.Fail("Topic name is required.", 400));
+            return Task.FromResult(OperationResult<bool>.Fail("Topic is required.", 400));
 
-        ArgumentNullException.ThrowIfNull(config);
+        if (config is null)
+            return Task.FromResult(OperationResult<bool>.Fail("Config is required.", 400));
 
         _topicEncryptionConfigs[topic] = config;
-        _logger.LogInformation("Updated encryption config for topic {Topic}: Enabled={Enabled}, KeyId={KeyId}",
+        _logger.LogInformation("Encryption config updated for topic {Topic} (enabled={Enabled}, keyId={KeyId})",
             topic, config.Enabled, config.KeyId);
 
         return Task.FromResult(OperationResult<bool>.Ok(true));

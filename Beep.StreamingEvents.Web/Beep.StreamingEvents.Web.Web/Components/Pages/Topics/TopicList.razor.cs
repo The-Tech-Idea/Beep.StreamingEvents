@@ -3,6 +3,7 @@ using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Constants;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Beep.StreamingEvents.Web.Web.Services.PageServices;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -20,6 +21,10 @@ public sealed partial class TopicList
     [Inject] private ISnackbar             Snackbar      { get; set; } = default!;
     [Inject] private IExportPageService    ExportService { get; set; } = default!;
 
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "cluster")]
+    public string? ClusterId { get; set; }
+
     private MudTable<TopicSummaryDto>? _table;
     private readonly HashSet<string> _selectedTopicNames = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<TopicSummaryDto> _visibleTopics = [];
@@ -27,6 +32,9 @@ public sealed partial class TopicList
     private bool _isDeletingSelected;
     private bool _isLoading;
     private string? _loadError;
+    private IReadOnlyList<BreadcrumbItem> Breadcrumbs => BreadcrumbFactory.Topics(ClusterId);
+    private string TopicsWorkspaceRoute => NavConstants.TopicsWorkspaceForCluster(ClusterId);
+    private string TopicsWorkspaceLabel => string.IsNullOrWhiteSpace(ClusterId) ? "Topics overview" : "Cluster topics";
 
     private bool HasSelectedTopics => _selectedTopicNames.Count > 0;
     private bool HasDeletableVisibleTopics => GetDeletableVisibleTopics().Count > 0;
@@ -40,7 +48,7 @@ public sealed partial class TopicList
     {
         _isLoading = true;
         _loadError = null;
-        await InvokeAsync(StateHasChanged);
+        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
 
         try
         {
@@ -48,7 +56,7 @@ public sealed partial class TopicList
                 page: state.Page + 1,
                 pageSize: state.PageSize,
                 search: _searchText,
-                ct: ct);
+                ct: ct).ConfigureAwait(false);
 
             if (!result.IsSuccess || result.Value is null)
             {
@@ -80,11 +88,18 @@ public sealed partial class TopicList
     private async Task OnSearchChanged(string value)
     {
         _searchText = value;
-        await ReloadTopicsAsync();
+        await ReloadTopicsAsync().ConfigureAwait(false);
     }
 
-    private void NavigateToDetail(TopicSummaryDto topic) =>
-        Nav.NavigateTo(NavConstants.TopicDetail(topic.Name));
+    private void NavigateToDetail(TopicSummaryDto? topic)
+    {
+        if (topic is null)
+        {
+            return;
+        }
+
+        Nav.NavigateTo(NavConstants.TopicDetail(topic.Name, ClusterId));
+    }
 
     private void OnRowClicked(TableRowClickEventArgs<TopicSummaryDto> args)
     {
@@ -96,13 +111,13 @@ public sealed partial class TopicList
     {
         var dialog = await DialogService.ShowAsync<CreateTopicDialog>(
             "Create Topic",
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true }).ConfigureAwait(false);
 
-        var result = await dialog.Result;
+        var result = await dialog.Result.ConfigureAwait(false);
         if (result is null || result.Canceled)
             return;
 
-        await ReloadTopicsAsync();
+        await ReloadTopicsAsync().ConfigureAwait(false);
 
         var createdTopicName = result.Data as string;
         if (string.IsNullOrWhiteSpace(createdTopicName))
@@ -117,10 +132,10 @@ public sealed partial class TopicList
             config.ActionColor = Color.Primary;
             config.ShowCloseIcon = true;
             config.VisibleStateDuration = 6000;
-            config.OnClick = async _ =>
+            config.OnClick = _ =>
             {
-                Nav.NavigateTo(NavConstants.TopicDetail(createdTopicName));
-                await Task.CompletedTask;
+                Nav.NavigateTo(NavConstants.TopicDetail(createdTopicName, ClusterId));
+                return Task.CompletedTask;
             };
         });
     }
@@ -128,7 +143,7 @@ public sealed partial class TopicList
     private async Task ReloadTopicsAsync()
     {
         if (_table is not null)
-            await _table.ReloadServerData();
+            await _table.ReloadServerData().ConfigureAwait(false);
     }
 
     private bool IsSelected(string topicName) => _selectedTopicNames.Contains(topicName);
@@ -173,10 +188,10 @@ public sealed partial class TopicList
             "Delete Topics",
             message,
             yesText: "Delete",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
 
         if (confirmed == true)
-            await DeleteSelectedTopicsAsync(selectedNames);
+            await DeleteSelectedTopicsAsync(selectedNames).ConfigureAwait(false);
     }
 
     private async Task DeleteSelectedTopicsAsync(IReadOnlyList<string> selectedNames)
@@ -190,7 +205,7 @@ public sealed partial class TopicList
         {
             foreach (var topicName in selectedNames)
             {
-                var result = await AdminClient.DeleteTopicAsync(topicName);
+                var result = await AdminClient.DeleteTopicAsync(topicName).ConfigureAwait(false);
                 if (!result.IsSuccess)
                     failedNames.Add(topicName);
             }
@@ -212,7 +227,7 @@ public sealed partial class TopicList
                 Snackbar.Add(_loadError, Severity.Error);
             }
 
-            await ReloadTopicsAsync();
+            await ReloadTopicsAsync().ConfigureAwait(false);
         }
         finally
         {

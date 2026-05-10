@@ -1,4 +1,4 @@
-@page "/streams/schemas/{Subject}"
+@page "/topics/schemas/{Subject}"
 @layout AdminLayout
 @using Beep.StreamingEvents.Web.Web.Constants
 
@@ -19,7 +19,7 @@
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Schema Detail</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4" Style="word-break:break-all">@Subject</MudText>
@@ -39,9 +39,9 @@
                         }
                     </MudSelect>
                     <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Schemas"
+                               Href="@SchemasRoute"
                                StartIcon="@Icons.Material.Filled.ArrowBack">
-                        All schemas
+                        @SchemasRouteLabel
                     </MudButton>
                     <MudButton Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Add"

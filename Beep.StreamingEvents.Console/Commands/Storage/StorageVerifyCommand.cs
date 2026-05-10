@@ -27,20 +27,20 @@ internal sealed class StorageVerifyCommand : AsyncCommand<StorageVerifyCommand.S
         failed += await RunStep("List topics", async () =>
         {
             var sw = Stopwatch.StartNew();
-            var topics = await storage.ListTopicsAsync(ct);
+            var topics = await storage.ListTopicsAsync(ct).ConfigureAwait(false);
             sw.Stop();
             return $"{topics.Count} topics ({sw.ElapsedMilliseconds} ms)";
-        });
+        }).ConfigureAwait(false);
 
         // Step 2: Round-trip write / read / delete
         const string TestTopic = "__beep_verify_tmp__";
 
         failed += await RunStep("Create test topic", async () =>
         {
-            if (!await storage.TopicExistsAsync(TestTopic, ct))
-                await storage.CreateTopicAsync(TestTopic, 1, new TopicStorageConfig(), ct);
+            if (!await storage.TopicExistsAsync(TestTopic, ct).ConfigureAwait(false))
+                await storage.CreateTopicAsync(TestTopic, 1, new TopicStorageConfig(), ct).ConfigureAwait(false);
             return "created";
-        });
+        }).ConfigureAwait(false);
 
         failed += await RunStep("Append test message", async () =>
         {
@@ -52,23 +52,23 @@ internal sealed class StorageVerifyCommand : AsyncCommand<StorageVerifyCommand.S
                 EventType = "verify",
                 EventId   = Guid.NewGuid().ToString()
             };
-            var offset = await storage.AppendAsync(TestTopic, 0, msg, ct);
+            var offset = await storage.AppendAsync(TestTopic, 0, msg, ct).ConfigureAwait(false);
             return $"offset = {offset}";
-        });
+        }).ConfigureAwait(false);
 
         failed += await RunStep("Read test message", async () =>
         {
-            var msgs = await storage.ReadAsync(TestTopic, 0, 0, 10, ct);
+            var msgs = await storage.ReadAsync(TestTopic, 0, 0, 10, ct).ConfigureAwait(false);
             return msgs.Count > 0
                 ? $"read {msgs.Count} message(s)"
                 : throw new Exception("No messages returned");
-        });
+        }).ConfigureAwait(false);
 
         failed += await RunStep("Delete test topic", async () =>
         {
-            await storage.DeleteTopicAsync(TestTopic, ct);
+            await storage.DeleteTopicAsync(TestTopic, ct).ConfigureAwait(false);
             return "deleted";
-        });
+        }).ConfigureAwait(false);
 
         AnsiConsole.WriteLine();
         if (failed == 0)
@@ -84,7 +84,7 @@ internal sealed class StorageVerifyCommand : AsyncCommand<StorageVerifyCommand.S
         AnsiConsole.Markup($"  [dim]●[/] {name,-35} ");
         try
         {
-            var detail = await action();
+            var detail = await action().ConfigureAwait(false);
             AnsiConsole.MarkupLine($"[green]✓[/] [dim]{Markup.Escape(detail)}[/]");
             return 0;
         }

@@ -11,71 +11,71 @@ public sealed partial class StreamingAdminService
     // All storage-lifecycle admin methods delegate to the IStreamingAdminStorageService
     // seam so this partial file stays thin.
 
-    public async Task<OperationResult<IReadOnlyList<StorageProviderDto>>> GetStorageProvidersAsync(
+    public Task<OperationResult<IReadOnlyList<StorageProviderDto>>> GetStorageProvidersAsync(
         CancellationToken ct = default)
-        => await _storageService.GetStorageProvidersAsync(ct).ConfigureAwait(false);
+        => _storageService.GetStorageProvidersAsync(ct);
 
-    public async Task<OperationResult<bool>> TriggerCompactionAsync(
+    public Task<OperationResult<bool>> TriggerCompactionAsync(
         CancellationToken ct = default)
-        => await _storageService.TriggerCompactionAsync(ct).ConfigureAwait(false);
+        => _storageService.TriggerCompactionAsync(ct);
 
-    public async Task<OperationResult<IReadOnlyList<SegmentInfoDto>>> GetPartitionSegmentsAsync(
+    public Task<OperationResult<IReadOnlyList<SegmentInfoDto>>> GetPartitionSegmentsAsync(
         string topic, int partition, CancellationToken ct = default)
-        => await _storageService.GetPartitionSegmentsAsync(topic, partition, ct).ConfigureAwait(false);
+        => _storageService.GetPartitionSegmentsAsync(topic, partition, ct);
 
-    public async Task<OperationResult<bool>> DeleteOldSegmentsAsync(
+    public Task<OperationResult<bool>> DeleteOldSegmentsAsync(
         string topic, int partition, CancellationToken ct = default)
-        => await _storageService.DeleteOldSegmentsAsync(topic, partition, ct).ConfigureAwait(false);
+        => _storageService.DeleteOldSegmentsAsync(topic, partition, ct);
 
-    public async Task<OperationResult<bool>> SwitchStorageProviderAsync(
+    public Task<OperationResult<bool>> SwitchStorageProviderAsync(
         SwitchStorageProviderViewModel vm, CancellationToken ct = default)
-        => await _storageService.SwitchStorageProviderAsync(vm, ct).ConfigureAwait(false);
+        => _storageService.SwitchStorageProviderAsync(vm, ct);
 
-    public async Task<OperationResult<MigrationProgressDto>> StartStorageMigrationAsync(
+    public Task<OperationResult<MigrationProgressDto>> StartStorageMigrationAsync(
         StorageMigrationViewModel vm, CancellationToken ct = default)
-        => await _storageService.StartStorageMigrationAsync(vm, ct).ConfigureAwait(false);
+        => _storageService.StartStorageMigrationAsync(vm, ct);
 
-    public async Task<OperationResult<bool>> AbortStorageMigrationAsync(
+    public Task<OperationResult<bool>> AbortStorageMigrationAsync(
         string migrationId, CancellationToken ct = default)
-        => await _storageService.AbortStorageMigrationAsync(migrationId, ct).ConfigureAwait(false);
+        => _storageService.AbortStorageMigrationAsync(migrationId, ct);
 
-    public async Task<OperationResult<MigrationVerificationDto>> VerifyMigrationAsync(
+    public Task<OperationResult<MigrationVerificationDto>> VerifyMigrationAsync(
         string migrationId, CancellationToken ct = default)
-        => await _storageService.VerifyMigrationAsync(migrationId, ct).ConfigureAwait(false);
+        => _storageService.VerifyMigrationAsync(migrationId, ct);
 
-    public async Task<OperationResult<IReadOnlyList<BackupInfoDto>>> GetBackupHistoryAsync(
+    public Task<OperationResult<IReadOnlyList<BackupInfoDto>>> GetBackupHistoryAsync(
         CancellationToken ct = default)
-        => await _storageService.GetBackupHistoryAsync(ct).ConfigureAwait(false);
+        => _storageService.GetBackupHistoryAsync(ct);
 
-    public async Task<OperationResult<BackupInfoDto>> StartBackupAsync(
+    public Task<OperationResult<BackupInfoDto>> StartBackupAsync(
         BackupRequestViewModel vm, CancellationToken ct = default)
-        => await _storageService.StartBackupAsync(vm, ct).ConfigureAwait(false);
+        => _storageService.StartBackupAsync(vm, ct);
 
-    public async Task<OperationResult<bool>> RestoreBackupAsync(
+    public Task<OperationResult<bool>> RestoreBackupAsync(
         RestoreRequestViewModel vm, CancellationToken ct = default)
-        => await _storageService.RestoreBackupAsync(vm, ct).ConfigureAwait(false);
+        => _storageService.RestoreBackupAsync(vm, ct);
 
-    public async Task<OperationResult<bool>> DeleteBackupAsync(
+    public Task<OperationResult<bool>> DeleteBackupAsync(
         string backupId, CancellationToken ct = default)
-        => await _storageService.DeleteBackupAsync(backupId, ct).ConfigureAwait(false);
+        => _storageService.DeleteBackupAsync(backupId, ct);
 
-    public async Task<OperationResult<TierDistributionDto>> GetTierDistributionAsync(
+    public Task<OperationResult<TierDistributionDto>> GetTierDistributionAsync(
         string topicName, CancellationToken ct = default)
-        => await _storageService.GetTierDistributionAsync(topicName, ct).ConfigureAwait(false);
+        => _storageService.GetTierDistributionAsync(topicName, ct);
 
-    public async Task<OperationResult<TierMigrationStatusDto>> GetTierMigrationStatusAsync(
+    public Task<OperationResult<TierMigrationStatusDto>> GetTierMigrationStatusAsync(
         CancellationToken ct = default)
-        => await _storageService.GetTierMigrationStatusAsync(ct).ConfigureAwait(false);
+        => _storageService.GetTierMigrationStatusAsync(ct);
 
-    public async Task<OperationResult<bool>> TriggerTierMigrationAsync(
+    public Task<OperationResult<bool>> TriggerTierMigrationAsync(
         CancellationToken ct = default)
-        => await _storageService.TriggerTierMigrationAsync(ct).ConfigureAwait(false);
+        => _storageService.TriggerTierMigrationAsync(ct);
 
-    public async Task<OperationResult<RetentionMetricsDto>> GetRetentionMetricsAsync(
+    public Task<OperationResult<RetentionMetricsDto>> GetRetentionMetricsAsync(
         CancellationToken ct = default)
-        => await _storageService.GetRetentionMetricsAsync(ct).ConfigureAwait(false);
+        => _storageService.GetRetentionMetricsAsync(ct);
 
-    public async Task<OperationResult<TierOverviewDto>> GetTierOverviewAsync(
+    public Task<OperationResult<TierOverviewDto>> GetTierOverviewAsync(
         CancellationToken ct = default)
-        => await _storageService.GetTierOverviewAsync(ct).ConfigureAwait(false);
+        => _storageService.GetTierOverviewAsync(ct);
 }

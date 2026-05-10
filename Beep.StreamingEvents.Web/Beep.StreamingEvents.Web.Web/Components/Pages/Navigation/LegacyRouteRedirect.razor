@@ -4,8 +4,8 @@
 @page "/cluster/nodes"
 @page "/cluster/nodes/{*rest}"
 @page "/cluster/local-runtime"
-@page "/topics"
-@page "/topics/{*rest}"
+@page "/streams"
+@page "/streams/{*rest}"
 @page "/messages"
 @page "/messages/{*rest}"
 @page "/consumers"
@@ -42,15 +42,3 @@
 @page "/functions/{*rest}"
 @page "/encryption"
 @page "/encryption/{*rest}"
-@inject NavigationManager Nav
-
-@code {
-    [Parameter]
-    public string? rest { get; set; }
-
-    protected override void OnInitialized()
-    {
-        var target = LegacyRouteMap.TryMap(Nav.ToBaseRelativePath(Nav.Uri)) ?? NavConstants.Dashboard;
-        Nav.NavigateTo(target, replace: true);
-    }
-}

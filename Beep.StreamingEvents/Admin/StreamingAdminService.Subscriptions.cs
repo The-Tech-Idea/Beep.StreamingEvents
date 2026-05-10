@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -23,7 +21,7 @@ public sealed partial class StreamingAdminService
         string topic, string subscriptionName, CancellationToken ct = default)
     {
         var detail = _subscriptionManagementService.GetSubscriptionDetail(topic, subscriptionName);
-        return detail != null
+        return detail is not null
             ? Task.FromResult(OperationResult<SubscriptionDetailDto>.Ok(detail))
             : Task.FromResult(OperationResult<SubscriptionDetailDto>.NotFound(
                 $"Subscription '{subscriptionName}' not found on topic '{topic}'."));
@@ -34,12 +32,12 @@ public sealed partial class StreamingAdminService
     {
         bool registered = _subscriptionManagementService.CreateSubscription(vm.Topic, vm.SubscriptionName, vm.Type, vm.KeySharedBuckets);
 
-        _logger.LogInformation("Subscription created: {Topic}/{Name} type={Type} registered={Registered}",
-            vm.Topic, vm.SubscriptionName, vm.Type, registered);
-
         if (!registered)
             return Task.FromResult(OperationResult<SubscriptionSummaryDto>.Fail(
-                $"Failed to register subscription '{vm.SubscriptionName}' — manager for {vm.Type} is not configured.", 501));
+                $"Subscription manager for type '{vm.Type}' not configured.", 501));
+
+        _logger.LogInformation("Subscription created: {Topic}/{Name} ({Type})",
+            vm.Topic, vm.SubscriptionName, vm.Type);
 
         var summary = new SubscriptionSummaryDto
         {
@@ -58,13 +56,14 @@ public sealed partial class StreamingAdminService
     {
         bool deleted = _subscriptionManagementService.DeleteSubscription(topic, subscriptionName);
 
-        _logger.LogInformation("Subscription deleted: {Topic}/{Name} (found={Found})",
-            topic, subscriptionName, deleted);
-
-        return Task.FromResult(deleted
-            ? OperationResult<bool>.Ok(true)
-            : OperationResult<bool>.NotFound(
+        if (!deleted)
+            return Task.FromResult(OperationResult<bool>.NotFound(
                 $"Subscription '{subscriptionName}' not found on topic '{topic}'."));
+
+        _logger.LogInformation("Subscription deleted: {Topic}/{Name}",
+            topic, subscriptionName);
+
+        return Task.FromResult(OperationResult<bool>.Ok(true));
     }
 
     public Task<OperationResult<bool>> DisconnectConsumerAsync(
@@ -72,9 +71,13 @@ public sealed partial class StreamingAdminService
     {
         bool disconnected = _subscriptionManagementService.DisconnectConsumer(topic, subscriptionName, consumerId);
 
+        if (!disconnected)
+            return Task.FromResult(OperationResult<bool>.NotFound(
+                $"Consumer '{consumerId}' not found on subscription '{subscriptionName}'."));
+
         _logger.LogInformation("Consumer disconnected: {Consumer} from {Topic}/{Name}",
             consumerId, topic, subscriptionName);
 
-        return Task.FromResult(OperationResult<bool>.Ok(disconnected));
+        return Task.FromResult(OperationResult<bool>.Ok(true));
     }
 }

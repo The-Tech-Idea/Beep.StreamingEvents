@@ -27,14 +27,14 @@ public sealed partial class BackupDialog
 
         try
         {
-            var result = await AdminClient.StartBackupAsync(_model);
+            var result = await AdminClient.StartBackupAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to start backup";
                 return;
             }
 
-            await OnClose.InvokeAsync(true);
+            await OnClose.InvokeAsync(true).ConfigureAwait(false);
         }
         finally
         {

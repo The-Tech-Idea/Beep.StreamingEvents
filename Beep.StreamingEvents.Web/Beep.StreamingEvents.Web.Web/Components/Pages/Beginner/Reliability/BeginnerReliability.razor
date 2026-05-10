@@ -1,21 +1,32 @@
 @page "/beginner/reliability/overview"
+@page "/beginner/clusters/{ClusterId}/reliability/overview"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
-@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
-@inject IStreamingAdminClient AdminClient
-@inject NavigationManager Nav
+@using Beep.StreamingEvents.Web.Web.Services.Beginner
+@inherits Beep.StreamingEvents.Web.Web.Components.Shared.Beginner.BeginnerClusterScopedComponentBase
 
 <MudText Typo="Typo.h4" Class="mb-2">Reliability</MudText>
 <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Monitor failed messages and processing workflows.</MudText>
 
+<MudPaper Elevation="0" Class="beep-beginner-callout mb-4">
+    <MudStack Spacing="1">
+        <MudText Typo="Typo.subtitle2">Need the full reliability workspace?</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">
+            Switch to the advanced Reliability page when you need the full incident view across DLQ, sagas, and outbox workflows.
+        </MudText>
+        <MudButton Variant="Variant.Text" Color="Color.Primary" Class="align-self-start" OnClick="OpenAdvancedReliabilityAsync">
+            Open advanced reliability
+        </MudButton>
+    </MudStack>
+</MudPaper>
+
 @if (_loading)
 {
-    <MudSkeleton Width="100%" Height="120px" AnimationType="AnimationType.Wave" />
+    <MudSkeleton Width="100%" Height="120px" Animation="Animation.Wave" />
 }
 else if (_error is not null)
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadData">Retry</MudLink></MudAlert>
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="RetryAsync">Retry</MudLink></MudAlert>
 }
 else
 {
@@ -23,23 +34,23 @@ else
         <MudItem xs="12" sm="6">
             <MudPaper Elevation="2" Class="pa-4">
                 <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center">
-                    <MudIcon Icon="@(_dlqCount > 0 ? Icons.Material.Filled.Error : Icons.Material.Filled.CheckCircle)"
-                             Size="Size.Large" Color="@(_dlqCount > 0 ? Color.Error : Color.Success)" />
+                    <MudIcon Icon="@(ShowDlqAction ? Icons.Material.Filled.Error : Icons.Material.Filled.CheckCircle)"
+                             Size="Size.Large" Color="@(ShowDlqAction ? Color.Error : Color.Success)" />
                     <MudStack Spacing="0">
-                        <MudText Typo="Typo.h4">@_dlqCount</MudText>
+                        <MudText Typo="Typo.h4">@_snapshot.DlqCount</MudText>
                         <MudText Typo="Typo.body1">Failed Messages</MudText>
                     </MudStack>
                 </MudStack>
-                @if (_dlqCount > 0)
+                @if (ShowDlqAction)
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Warning" Class="mt-2">Some messages failed processing and need attention.</MudText>
-                    <MudButton Variant="Variant.Filled" Color="Color.Warning" Class="mt-2" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerDlq)">
+                    <MudText Typo="Typo.body2" Color="Color.Warning" Class="mt-2">@DlqCardDescription</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning" Class="mt-2" OnClick="OpenDlq">
                         Review Failed Messages
                     </MudButton>
                 }
                 else
                 {
-                    <MudText Typo="Typo.body2" Color="Color.Success" Class="mt-2">All messages processed successfully!</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Success" Class="mt-2">@DlqCardDescription</MudText>
                 }
             </MudPaper>
         </MudItem>
@@ -48,34 +59,28 @@ else
                 <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center">
                     <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Large" Color="Color.Info" />
                     <MudStack Spacing="0">
-                        <MudText Typo="Typo.h4">0</MudText>
+                        <MudText Typo="Typo.h4">@_snapshot.SagaCount</MudText>
                         <MudText Typo="Typo.body1">Active Sagas</MudText>
                     </MudStack>
                 </MudStack>
-                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">No active saga workflows.</MudText>
-                <MudButton Variant="Variant.Text" Color="Color.Info" Class="mt-2" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSagas)">View Workflows</MudButton>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">@SagaCardDescription</MudText>
+                <MudButton Variant="Variant.Text" Color="Color.Info" Class="mt-2" OnClick="OpenSagas">View Workflows</MudButton>
             </MudPaper>
         </MudItem>
     </MudGrid>
-}
 
-@code {
-    private int _dlqCount;
-    private bool _loading;
-    private string? _error;
-
-    protected override async Task OnInitializedAsync() => await LoadData();
-
-    private async Task LoadData()
-    {
-        _loading = true;
-        _error = null;
-        try
-        {
-            var result = await AdminClient.GetDlqEntriesAsync(page: 1, pageSize: 1);
-            if (result.IsSuccess) _dlqCount = (int)result.Value.TotalCount;
-        }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _loading = false; }
-    }
+    <MudPaper Elevation="0" Class="beep-beginner-callout mt-4">
+        <MudStack Spacing="1">
+            <MudText Typo="Typo.overline" Color="@NextStep.Color">@NextStep.Label</MudText>
+            <MudText Typo="Typo.h6">@NextStep.Title</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@NextStep.Description</MudText>
+            <MudStack Row="true" Class="mt-1">
+                <MudButton Variant="@NextStep.ActionVariant"
+                           Color="@NextStep.Color"
+                           OnClick="OpenNextStep">
+                    @NextStep.ActionText
+                </MudButton>
+            </MudStack>
+        </MudStack>
+    </MudPaper>
 }

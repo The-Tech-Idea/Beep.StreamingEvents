@@ -8,7 +8,7 @@ public static class MessageEndpoints
 {
     public static IEndpointRouteBuilder MapMessageEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Messages).WithTags("Messages").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Messages).WithTags("Messages");
 
         group.MapGet("/{topic}", async (
             string topic,
@@ -34,16 +34,16 @@ public static class MessageEndpoints
                 ValueFilter = valueFilter,
                 HeaderFilter = headerFilter,
             };
-            var result = await service.GetMessagesAsync(topic, filter, ct);
+            var result = await service.GetMessagesAsync(topic, filter, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetMessages")
         .WithSummary("Browse messages in a topic");
 
-        group.MapPost("/", async (
+        group.MapPost("", async (
             ProduceMessageViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ProduceMessageAsync(vm, ct);
+            var result = await service.ProduceMessageAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Accepted() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ProduceMessage")

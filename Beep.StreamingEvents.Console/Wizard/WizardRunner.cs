@@ -73,7 +73,7 @@ public static class WizardRunner
                     { "inmemory",  "no persistence, testing only" },
                 });
 
-            state.StorageConnectionString = await AskConnectionStringAsync(state.StorageProvider, state.StorageConnectionString, ct);
+            state.StorageConnectionString = await AskConnectionStringAsync(state.StorageProvider, state.StorageConnectionString, ct).ConfigureAwait(false);
         }
         else
         {
@@ -279,7 +279,7 @@ public static class WizardRunner
                         var user  = AnsiConsole.Ask<string>("  Username", "beep");
                         var pwd   = AnsiConsole.Prompt(new TextPrompt<string>("  Password:").Secret());
                         return $"Host={host};Port={port};Database={db};Username={user};Password={pwd}";
-                    }, ct);
+                    }, ct).ConfigureAwait(false);
 
             case "sqlserver":
                 return await AskAndTestConnectionAsync(provider, current,
@@ -292,12 +292,12 @@ public static class WizardRunner
                             return $"Server={server};Database={db};Integrated Security=true;TrustServerCertificate=true";
                         var pwd = AnsiConsole.Prompt(new TextPrompt<string>("  Password:").Secret());
                         return $"Server={server};Database={db};User Id=sa;Password={pwd};TrustServerCertificate=true";
-                    }, ct);
+                    }, ct).ConfigureAwait(false);
 
             case "redis":
                 return await AskAndTestConnectionAsync(provider, current,
                     () => AnsiConsole.Ask<string>("  Connection string", "localhost:6379"),
-                    ct);
+                    ct).ConfigureAwait(false);
 
             default:
                 return AnsiConsole.Ask("  Connection string", current);
@@ -313,7 +313,7 @@ public static class WizardRunner
         while (true)
         {
             var connStr = promptFn();
-            if (await ConnectionTester.TestWithOutputAsync(provider, connStr, msg => AnsiConsole.MarkupLine(msg), ct))
+            if (await ConnectionTester.TestWithOutputAsync(provider, connStr, msg => AnsiConsole.MarkupLine(msg), ct).ConfigureAwait(false))
                 return connStr;
 
             bool retry = AnsiConsole.Confirm("  Retry?", defaultValue: true);

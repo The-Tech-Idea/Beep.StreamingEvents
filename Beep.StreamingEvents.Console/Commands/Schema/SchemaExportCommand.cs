@@ -98,12 +98,12 @@ internal sealed class SchemaExportCommand : AsyncCommand<SchemaExportCommand.Set
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    var versions = await registry.ListVersionsAsync(subject, cancellationToken);
+                    var versions = await registry.ListVersionsAsync(subject, cancellationToken).ConfigureAwait(false);
                     var ext      = FormatExtension(catalog.GetFormat(subject));
 
                     foreach (var v in versions)
                     {
-                        var entry = await registry.GetSchemaByVersionAsync(subject, v, cancellationToken);
+                        var entry = await registry.GetSchemaByVersionAsync(subject, v, cancellationToken).ConfigureAwait(false);
                         if (entry is null) continue;
 
                         // Safe sub-path: replace : / \ with _
@@ -111,9 +111,9 @@ internal sealed class SchemaExportCommand : AsyncCommand<SchemaExportCommand.Set
                         var entryPath = $"{safeName}/v{v}{ext}";
 
                         var ze = archive.CreateEntry(entryPath, CompressionLevel.Optimal);
-                        await using var zs = ze.Open();
-                        await using var sw = new StreamWriter(zs, System.Text.Encoding.UTF8);
-                        await sw.WriteAsync(entry.SchemaDefinition);
+                        using var zs = ze.Open();
+                        using var sw = new StreamWriter(zs, System.Text.Encoding.UTF8);
+                        await sw.WriteAsync(entry.SchemaDefinition).ConfigureAwait(false);
                         totalVersions++;
 
                         manifestEntries.Add(new
@@ -140,10 +140,10 @@ internal sealed class SchemaExportCommand : AsyncCommand<SchemaExportCommand.Set
                 }, _jsonOpts);
 
                 var manifestEntry = archive.CreateEntry("manifest.json", CompressionLevel.Optimal);
-                await using var ms = manifestEntry.Open();
-                await using var mw = new StreamWriter(ms, System.Text.Encoding.UTF8);
-                await mw.WriteAsync(manifestJson);
-            });
+                using var ms = manifestEntry.Open();
+                using var mw = new StreamWriter(ms, System.Text.Encoding.UTF8);
+                await mw.WriteAsync(manifestJson).ConfigureAwait(false);
+            }).ConfigureAwait(false);
 
         AnsiConsole.MarkupLine(
             $"[bold green]✔ Exported[/] {subjects.Count} subject(s), {totalVersions} version(s) → [white]{Markup.Escape(outputPath)}[/]");

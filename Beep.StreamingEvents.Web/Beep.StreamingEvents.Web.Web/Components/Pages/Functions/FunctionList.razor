@@ -4,20 +4,26 @@
 
 <PageTitle>Functions</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform &amp; Extensions</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Functions</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Functions</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Functions transform or react to stream data inside the platform. Review deployment health and throughput here,
-                    then move to connectors or BeepQL when you need integration and query surfaces around those functions.
+                    Functions transform or react to stream data inside the platform. Review deployment health and throughput here.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Platform"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Platform overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Add"
@@ -29,16 +35,6 @@
                                Disabled="@_isLoading"
                                OnClick="LoadFunctionsAsync">
                         Refresh
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Connectors"
-                               StartIcon="@Icons.Material.Filled.Cable">
-                        Connectors
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Query"
-                               StartIcon="@Icons.Material.Filled.Terminal">
-                        BeepQL
                     </MudButton>
                 </MudStack>
             </MudStack>
@@ -102,7 +98,7 @@
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3 flex-wrap gap-2">
     <MudText Typo="Typo.caption" Color="Color.Secondary">
-        Showing @FilteredItems.Count of @_items.Count function(s). Exports use the filtered result set.
+        @SummaryText
     </MudText>
     <TableExportActions OnExportCsv="ExportFunctionsCsvAsync"
                         OnExportJson="ExportFunctionsJsonAsync"

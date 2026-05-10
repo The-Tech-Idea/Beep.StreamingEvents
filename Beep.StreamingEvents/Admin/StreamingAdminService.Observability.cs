@@ -17,13 +17,13 @@ namespace TheTechIdea.Beep.StreamandEvents.Admin;
 public sealed partial class StreamingAdminService
 {
     // ── Optional Phase-12 dependencies (set after construction) ───────────
-    private MetricHistoryStore     _metricHistory;
-    private StreamLineageTracker   _lineageTracker;
-    private Services.AlertManager  _alertManager;
-    private IAlertAdministrationFacade _alertAdministrationFacade;
-    private PlaygroundMode         _playground;
-    private ConfigValidator        _configValidator;
-    private IMigrationAssistant    _migrationAssistant;
+    private MetricHistoryStore?         _metricHistory;
+    private StreamLineageTracker?       _lineageTracker;
+    private Services.AlertManager?      _alertManager;
+    private IAlertAdministrationFacade? _alertAdministrationFacade;
+    private PlaygroundMode?             _playground;
+    private ConfigValidator?            _configValidator;
+    private IMigrationAssistant?        _migrationAssistant;
 
     public void SetMetricHistoryStore(MetricHistoryStore store) => _metricHistory = store;
     public void SetLineageTracker(StreamLineageTracker tracker) => _lineageTracker = tracker;
@@ -46,11 +46,11 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<MetricHistoryDto>> GetMetricHistoryAsync(
         MetricHistoryQueryDto query, CancellationToken ct = default)
     {
+        if (_metricHistory is null)
+            return OperationResult<MetricHistoryDto>.Fail("Metric history store not configured.", 501);
+
         try
         {
-            if (_metricHistory == null)
-                return OperationResult<MetricHistoryDto>.Fail("MetricHistoryStore not configured", 501);
-
             if (!Enum.TryParse<MetricResolution>(query.Resolution, true, out var resolution))
                 resolution = MetricResolution.Raw;
 
@@ -73,14 +73,14 @@ public sealed partial class StreamingAdminService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to query metric history");
-            return OperationResult<MetricHistoryDto>.Fail(ex.Message, 500);
+            return OperationResult<MetricHistoryDto>.Fail($"Failed to query metric history: {ex.Message}", 500);
         }
     }
 
     public Task<OperationResult<IReadOnlyList<string>>> GetAvailableMetricsAsync(CancellationToken ct = default)
     {
-        if (_metricHistory == null)
-            return Task.FromResult(OperationResult<IReadOnlyList<string>>.Fail("MetricHistoryStore not configured", 501));
+        if (_metricHistory is null)
+            return Task.FromResult(OperationResult<IReadOnlyList<string>>.Fail("Metric history store not configured.", 501));
 
         var names = _metricHistory.GetMetricNames();
         return Task.FromResult(OperationResult<IReadOnlyList<string>>.Ok(names));
@@ -92,52 +92,52 @@ public sealed partial class StreamingAdminService
 
     public async Task<OperationResult<LineageGraphDto>> GetLineageGraphAsync(CancellationToken ct = default)
     {
+        if (_lineageTracker is null)
+            return OperationResult<LineageGraphDto>.Fail("Lineage tracker not configured.", 501);
+
         try
         {
-            if (_lineageTracker == null)
-                return OperationResult<LineageGraphDto>.Fail("LineageTracker not configured", 501);
-
             var graph = await _lineageTracker.GetLineageGraphAsync(ct).ConfigureAwait(false);
             return OperationResult<LineageGraphDto>.Ok(MapGraph(graph));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to get lineage graph");
-            return OperationResult<LineageGraphDto>.Fail(ex.Message, 500);
+            return OperationResult<LineageGraphDto>.Fail($"Failed to get lineage graph: {ex.Message}", 500);
         }
     }
 
     public async Task<OperationResult<LineageGraphDto>> GetTopicLineageAsync(string topicId, CancellationToken ct = default)
     {
+        if (_lineageTracker is null)
+            return OperationResult<LineageGraphDto>.Fail("Lineage tracker not configured.", 501);
+
         try
         {
-            if (_lineageTracker == null)
-                return OperationResult<LineageGraphDto>.Fail("LineageTracker not configured", 501);
-
             var graph = await _lineageTracker.GetTopicLineageAsync(topicId, ct).ConfigureAwait(false);
             return OperationResult<LineageGraphDto>.Ok(MapGraph(graph));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to get topic lineage");
-            return OperationResult<LineageGraphDto>.Fail(ex.Message, 500);
+            return OperationResult<LineageGraphDto>.Fail($"Failed to get topic lineage: {ex.Message}", 500);
         }
     }
 
     public async Task<OperationResult<LineageMermaidDto>> GetLineageMermaidAsync(CancellationToken ct = default)
     {
+        if (_lineageTracker is null)
+            return OperationResult<LineageMermaidDto>.Fail("Lineage tracker not configured.", 501);
+
         try
         {
-            if (_lineageTracker == null)
-                return OperationResult<LineageMermaidDto>.Fail("LineageTracker not configured", 501);
-
             var mermaid = await _lineageTracker.ExportMermaidAsync(ct).ConfigureAwait(false);
             return OperationResult<LineageMermaidDto>.Ok(new LineageMermaidDto { Mermaid = mermaid });
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to export Mermaid lineage");
-            return OperationResult<LineageMermaidDto>.Fail(ex.Message, 500);
+            return OperationResult<LineageMermaidDto>.Fail($"Failed to export Mermaid lineage: {ex.Message}", 500);
         }
     }
 
@@ -147,8 +147,8 @@ public sealed partial class StreamingAdminService
 
     public Task<OperationResult<IReadOnlyList<AlertHistoryEntryDto>>> GetAlertHistoryAsync(CancellationToken ct = default)
     {
-        if (_alertManager == null)
-            return Task.FromResult(OperationResult<IReadOnlyList<AlertHistoryEntryDto>>.Fail("AlertManager not configured", 501));
+        if (_alertManager is null)
+            return Task.FromResult(OperationResult<IReadOnlyList<AlertHistoryEntryDto>>.Fail("Alert manager not configured.", 501));
 
         var history = _alertManager.GetHistory()
             .Select(h => new AlertHistoryEntryDto
@@ -162,8 +162,7 @@ public sealed partial class StreamingAdminService
                 Detail      = h.Detail ?? string.Empty
             }).ToList();
 
-        return Task.FromResult(OperationResult<IReadOnlyList<AlertHistoryEntryDto>>.Ok(
-            (IReadOnlyList<AlertHistoryEntryDto>)history));
+        return Task.FromResult(OperationResult<IReadOnlyList<AlertHistoryEntryDto>>.Ok(history));
     }
 
     // ═════════════════════════════════════════════════════════════════════
@@ -196,7 +195,7 @@ public sealed partial class StreamingAdminService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to start playground");
-            return OperationResult<PlaygroundStatusDto>.Fail(ex.Message, 500);
+            return OperationResult<PlaygroundStatusDto>.Fail($"Failed to start playground: {ex.Message}", 500);
         }
     }
 
@@ -204,8 +203,8 @@ public sealed partial class StreamingAdminService
     {
         try
         {
-            if (_playground == null)
-                return OperationResult<bool>.Fail("Playground not running", 404);
+            if (_playground is null)
+                return OperationResult<bool>.NotFound("Playground not found.");
 
             await _playground.DisposeAsync().ConfigureAwait(false);
             _playground = null;
@@ -214,7 +213,7 @@ public sealed partial class StreamingAdminService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to stop playground");
-            return OperationResult<bool>.Fail(ex.Message, 500);
+            return OperationResult<bool>.Fail($"Failed to stop playground: {ex.Message}", 500);
         }
     }
 
@@ -260,7 +259,7 @@ public sealed partial class StreamingAdminService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to validate config");
-            return Task.FromResult(OperationResult<ConfigValidationResultDto>.Fail(ex.Message, 500));
+            return Task.FromResult(OperationResult<ConfigValidationResultDto>.Fail($"Failed to validate config: {ex.Message}", 500));
         }
     }
 
@@ -271,10 +270,11 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<MigrationAnalysisDto>> AnalyseMigrationSourceAsync(
         MigrationAnalyseViewModel vm, CancellationToken ct = default)
     {
+        if (_migrationAssistant is null)
+            return OperationResult<MigrationAnalysisDto>.Fail("Migration assistant not configured.", 501);
+
         try
         {
-            if (_migrationAssistant is null)
-                return OperationResult<MigrationAnalysisDto>.Fail("Migration assistant not configured. Call SetMigrationAssistant() first.", 501);
             var config = new MigrationSourceConfig
             {
                 BootstrapServers = vm.BootstrapServers,
@@ -294,7 +294,7 @@ public sealed partial class StreamingAdminService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to analyse migration source");
-            return OperationResult<MigrationAnalysisDto>.Fail(ex.Message, 500);
+            return OperationResult<MigrationAnalysisDto>.Fail($"Failed to analyse migration source: {ex.Message}", 500);
         }
     }
 

@@ -108,6 +108,41 @@ public sealed class FileLeaderElectionReliabilityRegressionTest
         }
     }
 
+    [Fact]
+    public async Task TryBecomeLeaderAsync_WaitsForPerResourceLock_BeforeWritingLease()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var election = new FileLeaderElection(root);
+            var leaderDir = Path.Combine(root, "__leader");
+            Directory.CreateDirectory(leaderDir);
+
+            var lockPath = Path.Combine(leaderDir, "resource-4.lck");
+            var heldLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            try
+            {
+                var becomeLeaderTask = election.TryBecomeLeaderAsync("resource-4", "node-a", TimeSpan.FromMinutes(5));
+
+                await Task.Delay(100);
+                Assert.False(becomeLeaderTask.IsCompleted);
+
+                heldLock.Dispose();
+
+                Assert.True(await becomeLeaderTask);
+                Assert.Equal("node-a", await election.GetCurrentLeaderAsync("resource-4"));
+            }
+            finally
+            {
+                heldLock.Dispose();
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static async Task OverwriteSingleLeaseFileAsync(string root, string content)
     {
         var dir = Path.Combine(root, "__leader");

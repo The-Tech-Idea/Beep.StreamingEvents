@@ -8,13 +8,13 @@ public static class FunctionEndpoints
 {
     public static IEndpointRouteBuilder MapFunctionEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Functions).WithTags("Functions").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Functions).WithTags("Functions");
 
         // ── List all deployed functions ─────────────────────────────────────
 
-        group.MapGet("/", async (IStreamingAdminService service, CancellationToken ct) =>
+        group.MapGet("", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ListFunctionsAsync(ct);
+            var result = await service.ListFunctionsAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ListFunctions")
@@ -24,7 +24,7 @@ public static class FunctionEndpoints
 
         group.MapGet("/{name}", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetFunctionStatusAsync(name, ct);
+            var result = await service.GetFunctionStatusAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetFunctionStatus")
@@ -32,9 +32,9 @@ public static class FunctionEndpoints
 
         // ── Deploy a new function ───────────────────────────────────────────
 
-        group.MapPost("/", async (DeployFunctionViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        group.MapPost("", async (DeployFunctionViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DeployFunctionAsync(vm, ct);
+            var result = await service.DeployFunctionAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Created($"{ApiRouteConstants.Functions}/{vm.Name}", result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -46,7 +46,7 @@ public static class FunctionEndpoints
 
         group.MapPost("/{name}/start", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.StartFunctionAsync(name, ct);
+            var result = await service.StartFunctionAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("StartFunction")
@@ -56,7 +56,7 @@ public static class FunctionEndpoints
 
         group.MapPost("/{name}/stop", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.StopFunctionAsync(name, ct);
+            var result = await service.StopFunctionAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("StopFunction")
@@ -66,7 +66,7 @@ public static class FunctionEndpoints
 
         group.MapPost("/{name}/pause", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.PauseFunctionAsync(name, ct);
+            var result = await service.PauseFunctionAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("PauseFunction")
@@ -76,7 +76,7 @@ public static class FunctionEndpoints
 
         group.MapPost("/{name}/resume", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ResumeFunctionAsync(name, ct);
+            var result = await service.ResumeFunctionAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ResumeFunction")
@@ -86,7 +86,7 @@ public static class FunctionEndpoints
 
         group.MapDelete("/{name}", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DeleteFunctionAsync(name, ct);
+            var result = await service.DeleteFunctionAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.NoContent() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("DeleteFunction")

@@ -33,19 +33,22 @@ public sealed partial class StreamingAdminService
         if (!_kvBuckets.TryGetValue(bucketName, out var config))
             return OperationResult<KvEntryDto>.NotFound($"KV bucket '{bucketName}' not found.");
 
-        await using var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, config);
-        var entry = await store.GetAsync(key, ct).ConfigureAwait(false);
-
-        if (entry is null)
-            return OperationResult<KvEntryDto>.NotFound($"Key '{key}' not found in bucket '{bucketName}'.");
-
-        return OperationResult<KvEntryDto>.Ok(new KvEntryDto
+        var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, config);
+        await using (store.ConfigureAwait(false))
         {
-            Bucket   = bucketName,
-            Key      = key,
-            Value    = entry.Value is not null ? JsonSerializer.Serialize(entry.Value) : null,
-            Revision = entry.Revision
-        });
+            var entry = await store.GetAsync(key, ct).ConfigureAwait(false);
+
+            if (entry is null)
+                return OperationResult<KvEntryDto>.NotFound($"Key '{key}' not found in bucket '{bucketName}'.");
+
+            return OperationResult<KvEntryDto>.Ok(new KvEntryDto
+            {
+                Bucket   = bucketName,
+                Key      = key,
+                Value    = entry.Value is not null ? JsonSerializer.Serialize(entry.Value) : null,
+                Revision = entry.Revision
+            });
+        }
     }
 
     public async Task<OperationResult<KvEntryDto>> KvPutAsync(
@@ -67,16 +70,19 @@ public sealed partial class StreamingAdminService
             parsedValue = value; // treat as plain string
         }
 
-        await using var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, config);
-        var entry = await store.PutAsync(key, parsedValue!, ct).ConfigureAwait(false);
-
-        return OperationResult<KvEntryDto>.Ok(new KvEntryDto
+        var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, config);
+        await using (store.ConfigureAwait(false))
         {
-            Bucket   = bucketName,
-            Key      = key,
-            Value    = value,
-            Revision = entry.Revision
-        });
+            var entry = await store.PutAsync(key, parsedValue!, ct).ConfigureAwait(false);
+
+            return OperationResult<KvEntryDto>.Ok(new KvEntryDto
+            {
+                Bucket   = bucketName,
+                Key      = key,
+                Value    = value,
+                Revision = entry.Revision
+            });
+        }
     }
 
     public async Task<OperationResult<IReadOnlyList<string>>> KvListKeysAsync(
@@ -88,9 +94,11 @@ public sealed partial class StreamingAdminService
         if (!_kvBuckets.TryGetValue(bucketName, out var config))
             return OperationResult<IReadOnlyList<string>>.NotFound($"KV bucket '{bucketName}' not found.");
 
-        await using var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, config);
-        var keys = await store.KeysAsync(ct).ConfigureAwait(false);
-
-        return OperationResult<IReadOnlyList<string>>.Ok(keys);
+        var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, config);
+        await using (store.ConfigureAwait(false))
+        {
+            var keys = await store.KeysAsync(ct).ConfigureAwait(false);
+            return OperationResult<IReadOnlyList<string>>.Ok(keys);
+        }
     }
 }

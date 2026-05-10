@@ -1,5 +1,6 @@
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Constants;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
@@ -19,9 +20,11 @@ public partial class FunctionDetail
     private bool _isWorking;
     private string? _error;
 
+    private IReadOnlyList<BreadcrumbItem> Breadcrumbs => BreadcrumbFactory.FunctionDetail(Name);
+
     protected override async Task OnParametersSetAsync()
     {
-        await LoadFunctionAsync();
+        await LoadFunctionAsync().ConfigureAwait(false);
     }
 
     private async Task LoadFunctionAsync()
@@ -31,7 +34,7 @@ public partial class FunctionDetail
 
         try
         {
-            var result = await AdminClient.GetFunctionStatusAsync(Name);
+            var result = await AdminClient.GetFunctionStatusAsync(Name).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _function = null;
@@ -47,10 +50,10 @@ public partial class FunctionDetail
         }
     }
 
-    private async Task Start(string name) => await RunFunctionActionAsync(() => AdminClient.StartFunctionAsync(name), $"Failed to start function '{name}'", false, $"Function '{name}' started.");
-    private async Task Stop(string name) => await RunFunctionActionAsync(() => AdminClient.StopFunctionAsync(name), $"Failed to stop function '{name}'", false, $"Function '{name}' stopped.", Severity.Info);
-    private async Task Pause(string name) => await RunFunctionActionAsync(() => AdminClient.PauseFunctionAsync(name), $"Failed to pause function '{name}'", false, $"Function '{name}' paused.", Severity.Info);
-    private async Task Resume(string name) => await RunFunctionActionAsync(() => AdminClient.ResumeFunctionAsync(name), $"Failed to resume function '{name}'", false, $"Function '{name}' resumed.");
+    private async Task Start(string name) => await RunFunctionActionAsync(() => AdminClient.StartFunctionAsync(name), $"Failed to start function '{name}'", false, $"Function '{name}' started.").ConfigureAwait(false);
+    private async Task Stop(string name) => await RunFunctionActionAsync(() => AdminClient.StopFunctionAsync(name), $"Failed to stop function '{name}'", false, $"Function '{name}' stopped.", Severity.Info).ConfigureAwait(false);
+    private async Task Pause(string name) => await RunFunctionActionAsync(() => AdminClient.PauseFunctionAsync(name), $"Failed to pause function '{name}'", false, $"Function '{name}' paused.", Severity.Info).ConfigureAwait(false);
+    private async Task Resume(string name) => await RunFunctionActionAsync(() => AdminClient.ResumeFunctionAsync(name), $"Failed to resume function '{name}'", false, $"Function '{name}' resumed.").ConfigureAwait(false);
 
     private async Task Delete(string name)
     {
@@ -58,12 +61,12 @@ public partial class FunctionDetail
             "Delete Function",
             $"Delete function '{name}'? This cannot be undone.",
             yesText: "Delete",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
 
         if (confirmed != true)
             return;
 
-        var deleted = await RunFunctionActionAsync(() => AdminClient.DeleteFunctionAsync(name), $"Failed to delete function '{name}'", true, $"Function '{name}' deleted.", Severity.Warning);
+        var deleted = await RunFunctionActionAsync(() => AdminClient.DeleteFunctionAsync(name), $"Failed to delete function '{name}'", true, $"Function '{name}' deleted.", Severity.Warning).ConfigureAwait(false);
         if (deleted)
             Nav.NavigateTo(NavConstants.Functions);
     }
@@ -80,7 +83,7 @@ public partial class FunctionDetail
 
         try
         {
-            var result = await action();
+            var result = await action().ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? failureMessage;
@@ -88,7 +91,7 @@ public partial class FunctionDetail
             }
 
             if (!skipReload)
-                await LoadFunctionAsync();
+                await LoadFunctionAsync().ConfigureAwait(false);
 
             Snackbar.Add(successMessage, successSeverity);
 

@@ -38,7 +38,7 @@ public sealed partial class StorageMigrationDialog
 
         try
         {
-            var result = await AdminClient.StartStorageMigrationAsync(_model);
+            var result = await AdminClient.StartStorageMigrationAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _error = result.ErrorMessage ?? "Failed to start migration";
@@ -65,7 +65,7 @@ public sealed partial class StorageMigrationDialog
 
         try
         {
-            var result = await AdminClient.AbortStorageMigrationAsync(_activeMigrationId);
+            var result = await AdminClient.AbortStorageMigrationAsync(_activeMigrationId).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to abort migration";

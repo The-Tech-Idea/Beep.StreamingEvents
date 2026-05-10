@@ -1,10 +1,6 @@
 @layout SetupLayout
 @page "/admin/setup/step4"
-@using Beep.StreamingEvents.Web.Contracts.Admin
 @using Beep.StreamingEvents.Web.Web.Services.Setup
-@inject AdminSetupHttpClient SetupClient
-@inject NavigationManager Nav
-@inject AdminSetupDraftState SetupDraft
 
 <MudGrid Spacing="3">
     <MudItem xs="12" md="8">
@@ -25,7 +21,7 @@
                                 <MudStack Spacing="1">
                                     <MudText Typo="Typo.overline" Class="text-uppercase">Storage</MudText>
                                     <MudText Typo="Typo.subtitle2">@_summary.DbProvider</MudText>
-                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@GetDbPathLabel()</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@DbPathLabel</MudText>
                                 </MudStack>
                             </MudPaper>
                         </MudItem>
@@ -34,7 +30,7 @@
                             <MudPaper Elevation="0" Class="beep-beginner-callout h-100">
                                 <MudStack Spacing="1">
                                     <MudText Typo="Typo.overline" Class="text-uppercase">Admin owner</MudText>
-                                    <MudText Typo="Typo.subtitle2">@GetAdminEmailLabel()</MudText>
+                                    <MudText Typo="Typo.subtitle2">@AdminEmailLabel</MudText>
                                     <MudText Typo="Typo.body2" Color="Color.Secondary">This account becomes the first operator-facing entry point into the workspace.</MudText>
                                 </MudStack>
                             </MudPaper>
@@ -44,8 +40,8 @@
                             <MudPaper Elevation="0" Class="beep-beginner-callout">
                                 <MudStack Spacing="1">
                                     <MudText Typo="Typo.overline" Class="text-uppercase">Authentication</MudText>
-                                    <MudText Typo="Typo.subtitle2">@GetAuthModeLabel()</MudText>
-                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@GetAuthModeDescription()</MudText>
+                                    <MudText Typo="Typo.subtitle2">@AuthModeLabel</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@AuthModeDescription</MudText>
                                 </MudStack>
                             </MudPaper>
                         </MudItem>
@@ -82,7 +78,7 @@
                 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
                     <MudButton Variant="Variant.Text"
                                StartIcon="@Icons.Material.Filled.ArrowBack"
-                               OnClick="@(() => Nav.NavigateTo("/admin/setup/step3"))"
+                               Href="/admin/setup/step3"
                                Disabled="_busy">
                         Back
                     </MudButton>
@@ -140,88 +136,3 @@
         </MudStack>
     </MudItem>
 </MudGrid>
-
-@code {
-    private SetupSummaryResponse? _summary;
-    private string[] _errors = [];
-    private bool _busy;
-
-    protected override async Task OnInitializedAsync()
-    {
-        try
-        {
-            var resp = await Http.GetFromJsonAsync<SetupSummaryResponse>("/api/admin/setup/summary");
-            _summary = resp;
-        }
-        catch { /* non-critical */ }
-
-        _summary ??= BuildDraftSummary();
-    }
-
-    [Inject] private System.Net.Http.HttpClient Http { get; set; } = default!;
-
-    private async Task FinalizeAsync()
-    {
-        _busy = true;
-        _errors = [];
-        var errs = await SetupClient.FinalizeAsync();
-        if (errs is null)
-            Nav.NavigateTo("/admin/login");
-        else
-            _errors = errs;
-        _busy = false;
-    }
-
-
-    private SetupSummaryResponse? BuildDraftSummary()
-    {
-        if (!SetupDraft.HasAnyDraft)
-        {
-            return null;
-        }
-
-        return new SetupSummaryResponse(
-            IsComplete: false,
-            DbProvider: SetupDraft.Provider,
-            DbPath: string.IsNullOrWhiteSpace(SetupDraft.DbPath) ? null : SetupDraft.DbPath,
-            AuthMode: SetupDraft.AuthMode,
-            AdminEmail: SetupDraft.AdminEmail);
-    }
-
-    private string GetDbPathLabel()
-    {
-        return string.IsNullOrWhiteSpace(_summary?.DbPath)
-            ? "Using the default database path for this deployment"
-            : _summary.DbPath;
-    }
-
-    private string GetAdminEmailLabel()
-    {
-        return string.IsNullOrWhiteSpace(_summary?.AdminEmail)
-            ? "Admin email will be created from the previous step"
-            : _summary.AdminEmail;
-    }
-
-    private string GetAuthModeLabel()
-    {
-        return _summary?.AuthMode?.ToLowerInvariant() switch
-        {
-            "local" => "Local login",
-            "oidc" => "OpenID Connect",
-            "apikey" => "API key only",
-            _ => _summary?.AuthMode ?? "Authentication not selected"
-        };
-    }
-
-    private string GetAuthModeDescription()
-    {
-        return _summary?.AuthMode?.ToLowerInvariant() switch
-        {
-            "local" => "Admins will sign in directly through Beep Streaming using the configured local credentials and JWT tokens.",
-            "oidc" => "Admins will authenticate through your external OpenID Connect provider before entering the workspace.",
-            "apikey" => "Administrative access is configured for automation-oriented flows without interactive login as the primary path.",
-            _ => "Authentication settings will be applied from the previous step."
-        };
-    }
-    private sealed record SetupSummaryResponse(bool IsComplete, string DbProvider, string? DbPath, string AuthMode, string AdminEmail);
-}

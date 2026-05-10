@@ -34,13 +34,13 @@ public sealed partial class StreamingHub
 
     public async Task JoinEventTailAsync(string topic, int partition, CancellationToken ct = default)
     {
-        await Groups.AddToGroupAsync(Context.ConnectionId, HubGroupNames.EventTail(topic, partition), ct);
+        await Groups.AddToGroupAsync(Context.ConnectionId, HubGroupNames.EventTail(topic, partition), ct).ConfigureAwait(false);
         _eventTailTracker.Subscribe(topic, partition);
     }
 
     public async Task LeaveEventTailAsync(string topic, int partition, CancellationToken ct = default)
     {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, HubGroupNames.EventTail(topic, partition), ct);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, HubGroupNames.EventTail(topic, partition), ct).ConfigureAwait(false);
         _eventTailTracker.Unsubscribe(topic, partition);
     }
 

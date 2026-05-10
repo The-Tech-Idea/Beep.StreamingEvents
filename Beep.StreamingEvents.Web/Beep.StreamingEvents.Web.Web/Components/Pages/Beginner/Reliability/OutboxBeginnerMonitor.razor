@@ -1,60 +1,86 @@
 @page "/beginner/outbox"
+@page "/beginner/clusters/{ClusterId}/outbox"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
-@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
-@inject IStreamingAdminClient AdminClient
-@inject NavigationManager Nav
+@using Beep.StreamingEvents.Web.Web.Services.Beginner
+@inherits Beep.StreamingEvents.Web.Web.Components.Shared.Beginner.BeginnerClusterScopedComponentBase
 
 <MudText Typo="Typo.h4" Class="mb-2">Outbox Monitor</MudText>
 <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
     The outbox ensures messages are reliably sent when you save data.
 </MudText>
 
+<MudPaper Elevation="0" Class="beep-beginner-callout mb-4">
+    <MudStack Spacing="1">
+        <MudText Typo="Typo.overline" Color="Color.Info">Advanced delivery</MudText>
+        <MudText Typo="Typo.h6">Need the full outbox workspace?</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">
+            Switch to advanced outbox when you need broader delivery-state context, deeper backlog inspection, or full recovery tooling.
+        </MudText>
+        <MudStack Row="true" Spacing="2" Class="mt-1">
+            <MudButton Variant="Variant.Outlined" Color="Color.Info" OnClick="OpenAdvancedOutboxAsync">
+                Open advanced outbox
+            </MudButton>
+        </MudStack>
+    </MudStack>
+</MudPaper>
+
 @if (_loading)
 {
     @for (int i = 0; i < 3; i++)
     {
-        <MudSkeleton Width="100%" Height="100px" Class="mb-2" AnimationType="AnimationType.Wave" />
+        <MudSkeleton Width="100%" Height="100px" Class="mb-2" Animation="Animation.Wave" />
     }
 }
 else if (_error is not null)
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadOutbox">Retry</MudLink></MudAlert>
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="ReloadAsync">Retry</MudLink></MudAlert>
 }
 else if (_entries.Count == 0)
 {
     <MudPaper Elevation="0" Class="pa-8 text-center">
         <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Large" Color="Color.Success" />
-        <MudText Typo="Typo.h5" Class="mt-4">Outbox is clear</MudText>
-        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">All messages have been sent successfully.</MudText>
+        <MudText Typo="Typo.h5" Class="mt-4">@ViewState.EmptyState.Title</MudText>
+        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">@ViewState.EmptyState.Description</MudText>
     </MudPaper>
 }
 else
 {
-    @* ── Summary Cards ───────────────────────────────────── *@
+    <MudPaper Elevation="0" Class="beep-beginner-callout mb-4">
+        <MudStack Spacing="1">
+            <MudText Typo="Typo.overline" Color="@ViewState.Summary.Color">@ViewState.Summary.Kicker</MudText>
+            <MudText Typo="Typo.h6">@ViewState.Summary.Title</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@ViewState.Summary.Description</MudText>
+            <MudStack Row="true" Spacing="2" Class="mt-1">
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@ViewState.Summary.AffectedTopicCount topic(s)</MudChip>
+                <MudButton Variant="Variant.Text" Color="@ViewState.Summary.Color" OnClick="OpenReliabilityOverview">
+                    @ViewState.Summary.ActionText
+                </MudButton>
+            </MudStack>
+        </MudStack>
+    </MudPaper>
+
     <MudGrid Spacing="4" Class="mb-6">
         <MudItem xs="12" sm="4">
             <MudPaper Elevation="1" Class="pa-4 text-center">
-                <MudText Typo="Typo.h4" Color="Color.Warning">@_pendingCount</MudText>
+                <MudText Typo="Typo.h4" Color="Color.Warning">@ViewState.Summary.PendingCount</MudText>
                 <MudText Typo="Typo.body2">Pending</MudText>
             </MudPaper>
         </MudItem>
         <MudItem xs="12" sm="4">
             <MudPaper Elevation="1" Class="pa-4 text-center">
-                <MudText Typo="Typo.h4" Color="Color.Success">@_sentCount</MudText>
-                <MudText Typo="Typo.body2">Sent Today</MudText>
+                <MudText Typo="Typo.h4" Color="Color.Success">@ViewState.Summary.DeliveredCount</MudText>
+                <MudText Typo="Typo.body2">Delivered</MudText>
             </MudPaper>
         </MudItem>
         <MudItem xs="12" sm="4">
             <MudPaper Elevation="1" Class="pa-4 text-center">
-                <MudText Typo="Typo.h4" Color="Color.Error">@_failedCount</MudText>
+                <MudText Typo="Typo.h4" Color="Color.Error">@ViewState.Summary.FailedCount</MudText>
                 <MudText Typo="Typo.body2">Failed</MudText>
             </MudPaper>
         </MudItem>
     </MudGrid>
 
-    @* ── Recent Entries ──────────────────────────────────── *@
     <MudText Typo="Typo.h6" Class="mb-3">Recent Entries</MudText>
     <MudGrid Spacing="3">
         @foreach (var entry in _entries)
@@ -70,45 +96,4 @@ else
             </MudItem>
         }
     </MudGrid>
-}
-
-@code {
-    private List<OutboxEntryDto> _entries = [];
-    private bool _loading;
-    private string? _error;
-    private int _pendingCount;
-    private int _sentCount;
-    private int _failedCount;
-
-    protected override async Task OnInitializedAsync() => await LoadOutbox();
-
-    private async Task LoadOutbox()
-    {
-        _loading = true;
-        _error = null;
-        try
-        {
-            var result = await AdminClient.GetOutboxEntriesAsync(page: 1, pageSize: 50);
-            if (result.IsSuccess)
-            {
-                _entries = result.Value.Items.ToList();
-                _pendingCount = _entries.Count(e => e.Status == "Pending");
-                _sentCount = _entries.Count(e => e.Status == "Sent");
-                _failedCount = _entries.Count(e => e.Status == "Failed");
-            }
-        }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _loading = false; }
-    }
-
-    private static MudBlazor.Color GetStatusColor(string? status) => status?.ToLower() switch
-    {
-        "sent" => MudBlazor.Color.Success,
-        "pending" => MudBlazor.Color.Warning,
-        "failed" => MudBlazor.Color.Error,
-        _ => MudBlazor.Color.Default
-    };
-
-    private static string FormatTime(DateTimeOffset time) =>
-        $"{(DateTimeOffset.UtcNow - time).TotalHours:F0}h ago";
 }

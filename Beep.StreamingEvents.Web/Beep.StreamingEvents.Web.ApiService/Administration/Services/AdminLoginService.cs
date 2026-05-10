@@ -72,11 +72,11 @@ public sealed class AdminLoginService : IAdminLoginService
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
             return Fail("Email and password are required.");
 
-        var user = await _db.GetUserByEmailAsync(request.Email.Trim(), ct);
+        var user = await _db.GetUserByEmailAsync(request.Email.Trim(), ct).ConfigureAwait(false);
         if (user is null)
         {
             // Constant-time delay to prevent user enumeration
-            await Task.Delay(Random.Shared.Next(50, 120), ct);
+            await Task.Delay(Random.Shared.Next(50, 120), ct).ConfigureAwait(false);
             return Fail("Invalid credentials.");
         }
 
@@ -96,7 +96,7 @@ public sealed class AdminLoginService : IAdminLoginService
                 user.LockedUntil = DateTime.UtcNow.Add(LockoutDuration);
                 _log.LogWarning("Admin account locked: {Email}", user.Email);
             }
-            await _db.UpsertUserAsync(user, ct);
+            await _db.UpsertUserAsync(user, ct).ConfigureAwait(false);
             return Fail("Invalid credentials.");
         }
 
@@ -104,9 +104,9 @@ public sealed class AdminLoginService : IAdminLoginService
         user.FailedLoginAttempts = 0;
         user.LockedUntil        = null;
         user.LastLoginAt        = DateTime.UtcNow;
-        await _db.UpsertUserAsync(user, ct);
+        await _db.UpsertUserAsync(user, ct).ConfigureAwait(false);
 
-        var (access, refreshRaw, refreshHash) = await IssueTokensAsync(user, ct);
+        var (access, refreshRaw, refreshHash) = await IssueTokensAsync(user, ct).ConfigureAwait(false);
         _log.LogInformation("Admin login: {Email}", user.Email);
         return new LoginResult(true, access, refreshRaw, AccessTokenMinutes * 60, null);
     }
@@ -117,18 +117,18 @@ public sealed class AdminLoginService : IAdminLoginService
             return new RefreshResult(false, null, null, 0, "Token required.");
 
         var hash    = HashRefreshToken(refreshToken);
-        var stored  = await _db.GetRefreshTokenByHashAsync(hash, ct);
+        var stored  = await _db.GetRefreshTokenByHashAsync(hash, ct).ConfigureAwait(false);
 
         if (stored is null || stored.IsRevoked || stored.ExpiresAt < DateTime.UtcNow)
             return new RefreshResult(false, null, null, 0, "Invalid or expired refresh token.");
 
-        var user = await _db.GetUserByIdAsync(stored.UserId, ct);
+        var user = await _db.GetUserByIdAsync(stored.UserId, ct).ConfigureAwait(false);
         if (user is null || !user.IsActive)
             return new RefreshResult(false, null, null, 0, "Account not found or disabled.");
 
         // Rotate — revoke old, issue new pair
-        await _db.RevokeRefreshTokenAsync(hash, ct);
-        var (access, refreshRaw, _) = await IssueTokensAsync(user, ct);
+        await _db.RevokeRefreshTokenAsync(hash, ct).ConfigureAwait(false);
+        var (access, refreshRaw, _) = await IssueTokensAsync(user, ct).ConfigureAwait(false);
         _log.LogInformation("Token refreshed: user={UserId}", user.Id);
         return new RefreshResult(true, access, refreshRaw, AccessTokenMinutes * 60, null);
     }
@@ -136,9 +136,9 @@ public sealed class AdminLoginService : IAdminLoginService
     public async Task LogoutAsync(string? refreshToken, string userId, CancellationToken ct = default)
     {
         if (!string.IsNullOrWhiteSpace(refreshToken))
-            await _db.RevokeRefreshTokenAsync(HashRefreshToken(refreshToken), ct);
+            await _db.RevokeRefreshTokenAsync(HashRefreshToken(refreshToken), ct).ConfigureAwait(false);
         else
-            await _db.RevokeUserRefreshTokensAsync(userId, ct);
+            await _db.RevokeUserRefreshTokensAsync(userId, ct).ConfigureAwait(false);
 
         _log.LogInformation("Admin logout: user={UserId}", userId);
     }
@@ -148,7 +148,7 @@ public sealed class AdminLoginService : IAdminLoginService
     private async Task<(string AccessToken, string RefreshRaw, string RefreshHash)> IssueTokensAsync(
         AdminUser user, CancellationToken ct)
     {
-        var state  = await _setup.GetStateAsync(ct);
+        var state  = await _setup.GetStateAsync(ct).ConfigureAwait(false);
         var secret = state.JwtSecret
             ?? _config["AdminAuth:JwtSecret"]
             ?? throw new InvalidOperationException("JwtSecret not configured.");
@@ -164,8 +164,8 @@ public sealed class AdminLoginService : IAdminLoginService
             ExpiresAt = DateTime.UtcNow.AddDays(RefreshTokenDays),
             IsRevoked = false,
         };
-        await _db.SaveRefreshTokenAsync(token, ct);
-        await _db.PurgeExpiredRefreshTokensAsync(ct);
+        await _db.SaveRefreshTokenAsync(token, ct).ConfigureAwait(false);
+        await _db.PurgeExpiredRefreshTokensAsync(ct).ConfigureAwait(false);
 
         return (access, raw, hash);
     }

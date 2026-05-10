@@ -1,6 +1,8 @@
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Functions;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -12,8 +14,10 @@ public partial class FunctionList
 {
     private static readonly IReadOnlyList<TableExportColumn<FunctionSummaryDto>> _functionExportColumns =
         FunctionColumnRegistry.Columns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Functions();
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+    [Inject] private IFunctionCatalogDomainService DomainService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
@@ -25,28 +29,22 @@ public partial class FunctionList
     private string _searchText = string.Empty;
     private string _statusFilter = string.Empty;
 
-    private IReadOnlyList<FunctionSummaryDto> FilteredItems => _items
-        .Where(MatchesFilters)
-        .ToList();
+    private IReadOnlyList<FunctionSummaryDto> FilteredItems =>
+        DomainService.FilterFunctions(_items, _searchText, _statusFilter);
 
-    private IReadOnlyList<string> AvailableStatuses => _items
-        .Select(item => item.Status)
-        .Where(status => !string.IsNullOrWhiteSpace(status))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(status => status, StringComparer.OrdinalIgnoreCase)
-        .ToList();
+    private IReadOnlyList<string> AvailableStatuses =>
+        DomainService.GetAvailableStatuses(_items);
 
-    private int RunningFunctionCount => FilteredItems.Count(item => string.Equals(item.Status, "Running", StringComparison.OrdinalIgnoreCase));
-    private long FilteredProcessedCount => FilteredItems.Sum(item => item.MessagesProcessed);
-    private long FilteredErrorCount => FilteredItems.Sum(item => item.ErrorCount);
+    private int RunningFunctionCount => DomainService.GetRunningFunctionCount(FilteredItems);
+    private long FilteredProcessedCount => DomainService.GetProcessedCount(FilteredItems);
+    private long FilteredErrorCount => DomainService.GetErrorCount(FilteredItems);
 
-    private string EmptyStateMessage => _items.Count == 0
-        ? "No functions deployed."
-        : "No functions match the current filters.";
+    private string EmptyStateMessage => DomainService.GetEmptyStateMessage(_items.Count);
+    private string SummaryText => DomainService.GetShowingSummary(FilteredItems.Count, _items.Count);
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadFunctionsAsync();
+        await LoadFunctionsAsync().ConfigureAwait(false);
     }
 
     private async Task LoadFunctionsAsync()
@@ -56,7 +54,7 @@ public partial class FunctionList
 
         try
         {
-            var result = await AdminClient.ListFunctionsAsync();
+            var result = await AdminClient.ListFunctionsAsync().ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _items = [];
@@ -75,31 +73,38 @@ public partial class FunctionList
     private async Task OpenDeployDialog()
     {
         var dialog = await DialogService.ShowAsync<DeployFunctionDialog>("Deploy Function",
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
-        var result = await dialog.Result;
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true }).ConfigureAwait(false);
+        var result = await dialog.Result.ConfigureAwait(false);
         if (result is { Canceled: false })
         {
             Snackbar.Add("Function deployed.", Severity.Success);
-            await LoadFunctionsAsync();
+            await LoadFunctionsAsync().ConfigureAwait(false);
         }
     }
 
-    private async Task Start(string name) => await RunFunctionActionAsync(() => AdminClient.StartFunctionAsync(name), $"Failed to start function '{name}'", $"Function '{name}' started.");
-    private async Task Stop(string name) => await RunFunctionActionAsync(() => AdminClient.StopFunctionAsync(name), $"Failed to stop function '{name}'", $"Function '{name}' stopped.", Severity.Info);
-    private async Task Pause(string name) => await RunFunctionActionAsync(() => AdminClient.PauseFunctionAsync(name), $"Failed to pause function '{name}'", $"Function '{name}' paused.", Severity.Info);
-    private async Task Resume(string name) => await RunFunctionActionAsync(() => AdminClient.ResumeFunctionAsync(name), $"Failed to resume function '{name}'", $"Function '{name}' resumed.");
+    private Task Start(string name)
+        => RunFunctionActionAsync(() => AdminClient.StartFunctionAsync(name), $"Failed to start function '{name}'", $"Function '{name}' started.");
+
+    private Task Stop(string name)
+        => RunFunctionActionAsync(() => AdminClient.StopFunctionAsync(name), $"Failed to stop function '{name}'", $"Function '{name}' stopped.", Severity.Info);
+
+    private Task Pause(string name)
+        => RunFunctionActionAsync(() => AdminClient.PauseFunctionAsync(name), $"Failed to pause function '{name}'", $"Function '{name}' paused.", Severity.Info);
+
+    private Task Resume(string name)
+        => RunFunctionActionAsync(() => AdminClient.ResumeFunctionAsync(name), $"Failed to resume function '{name}'", $"Function '{name}' resumed.");
     private async Task Delete(string name)
     {
         var confirmed = await DialogService.ShowMessageBoxAsync(
             "Delete Function",
             $"Delete function '{name}'? This cannot be undone.",
             yesText: "Delete",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
 
         if (confirmed != true)
             return;
 
-        await RunFunctionActionAsync(() => AdminClient.DeleteFunctionAsync(name), $"Failed to delete function '{name}'", $"Function '{name}' deleted.", Severity.Warning);
+        await RunFunctionActionAsync(() => AdminClient.DeleteFunctionAsync(name), $"Failed to delete function '{name}'", $"Function '{name}' deleted.", Severity.Warning).ConfigureAwait(false);
     }
 
     private async Task RunFunctionActionAsync(
@@ -108,7 +113,7 @@ public partial class FunctionList
         string successMessage,
         Severity successSeverity = Severity.Success)
     {
-        var result = await action();
+        var result = await action().ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? failureMessage;
@@ -116,7 +121,7 @@ public partial class FunctionList
         }
 
         Snackbar.Add(successMessage, successSeverity);
-        await LoadFunctionsAsync();
+        await LoadFunctionsAsync().ConfigureAwait(false);
     }
 
     private Task ExportFunctionsCsvAsync()
@@ -171,25 +176,4 @@ public partial class FunctionList
         }
     }
 
-    private bool MatchesFilters(FunctionSummaryDto item)
-    {
-        if (!string.IsNullOrWhiteSpace(_statusFilter)
-            && !string.Equals(item.Status, _statusFilter, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(_searchText))
-            return true;
-
-        return Contains(item.Name, _searchText)
-            || Contains(item.Type, _searchText)
-            || Contains(item.InputTopic, _searchText)
-            || Contains(item.OutputTopic, _searchText)
-            || Contains(item.Status, _searchText);
-    }
-
-    private static bool Contains(string? value, string searchText)
-        => !string.IsNullOrWhiteSpace(value)
-            && value.Contains(searchText, StringComparison.OrdinalIgnoreCase);
 }

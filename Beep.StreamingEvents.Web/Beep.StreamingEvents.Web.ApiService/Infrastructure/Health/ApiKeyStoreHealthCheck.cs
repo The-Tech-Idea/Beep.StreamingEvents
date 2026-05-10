@@ -20,7 +20,7 @@ public sealed class ApiKeyStoreHealthCheck : IHealthCheck
     {
         try
         {
-            var keys = await _keyStore.ListAsync(cancellationToken);
+            var keys = await _keyStore.ListAsync(cancellationToken).ConfigureAwait(false);
             var data = new Dictionary<string, object>
             {
                 ["key_count"] = keys.Count

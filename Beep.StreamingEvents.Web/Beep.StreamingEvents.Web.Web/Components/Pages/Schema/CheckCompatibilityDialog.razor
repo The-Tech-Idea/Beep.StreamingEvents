@@ -1,5 +1,4 @@
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Schema
-@inject Beep.StreamingEvents.Web.Contracts.Services.IStreamingAdminClient AdminClient
 
 <MudOverlay Visible="true" DarkBackground="true" ZIndex="200" />
 
@@ -83,55 +82,3 @@
         </MudStack>
     </MudStack>
 </MudPaper>
-
-@code {
-    [Parameter] public SchemaDto Schema { get; set; } = default!;
-    [Parameter] public EventCallback OnClose { get; set; }
-
-    private string _candidateContent = string.Empty;
-    private SchemaValidationResultDto? _result;
-    private string? _error;
-    private bool _busy;
-    private bool _showDiff;
-
-    private async Task RunCheck()
-    {
-        if (string.IsNullOrWhiteSpace(_candidateContent)) return;
-
-        _result = null;
-        _error = null;
-        _busy = true;
-
-        var vm = new TheTechIdea.Beep.StreamandEvents.Admin.Dtos.SchemaRegisterViewModel
-        {
-            Subject       = Schema.Subject,
-            Format        = Schema.Format,
-            SchemaDefinition       = _candidateContent,
-            Compatibility = Schema.Compatibility
-        };
-
-        try
-        {
-            var result = await AdminClient.ValidateSchemaAsync(vm);
-            if (!result.IsSuccess || result.Value is null)
-            {
-                _error = result.ErrorMessage ?? "Compatibility check failed.";
-                return;
-            }
-
-            _result = result.Value;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private static MudBlazor.Color CompatColor(string compat) => compat.ToUpperInvariant() switch
-    {
-        "BACKWARD" => MudBlazor.Color.Info,
-        "FORWARD"  => MudBlazor.Color.Warning,
-        "FULL"     => MudBlazor.Color.Success,
-        _          => MudBlazor.Color.Default
-    };
-}

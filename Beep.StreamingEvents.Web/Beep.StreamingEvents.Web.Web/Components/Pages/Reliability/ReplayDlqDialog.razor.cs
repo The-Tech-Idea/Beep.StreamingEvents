@@ -34,7 +34,7 @@ public sealed partial class ReplayDlqDialog : ComponentBase
             return;
         }
 
-        var result = await AdminClient.ReplayDlqEntryAsync(entryGuid);
+        var result = await AdminClient.ReplayDlqEntryAsync(entryGuid).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _errorMsg = result.ErrorMessage ?? "Failed to replay DLQ entry";
@@ -44,6 +44,6 @@ public sealed partial class ReplayDlqDialog : ComponentBase
 
         _sending = false;
 
-        await OnClose.InvokeAsync(true);
+        await OnClose.InvokeAsync(true).ConfigureAwait(false);
     }
 }

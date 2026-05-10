@@ -5,7 +5,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace TheTechIdea.Beep.StreamandEvents.BeepQL;
+namespace TheTechIdea.Beep.StreamandEvents.QuerySyntax;
 
 // ─── Statements ─────────────────────────────────────────────────────────
 

@@ -40,7 +40,7 @@ public sealed class TemplateService : ITemplateService
         foreach (var (key, value) in overrides)
             result[key] = value;
 
-        return await Task.FromResult(result);
+        return await Task.FromResult(result).ConfigureAwait(false);
     }
 
     private void LoadDefaultTemplates()

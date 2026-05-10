@@ -6,7 +6,7 @@
         <MudSpacer />
         <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
                        Size="Size.Small"
-                       Title="Copy value"
+                       title="Copy value"
                        OnClick="CopyAsync" />
         @if (_isJson)
         {
@@ -14,8 +14,8 @@
                                  Icon="@Icons.Material.Filled.Code"
                                  ToggledIcon="@Icons.Material.Filled.TextFormat"
                                  Size="Size.Small"
-                                 Title="Show raw"
-                                 ToggledTitle="Show formatted" />
+                                 title='@(_rawMode ? "Show formatted" : "Show raw")'
+                                 aria-label='@(_rawMode ? "Show formatted" : "Show raw")' />
         }
     </MudStack>
 

@@ -9,20 +9,19 @@ public static class SetupEndpoints
     public static IEndpointRouteBuilder MapSetupEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/admin/setup")
-            .WithTags("Admin Setup")
-            .WithOpenApi();
+            .WithTags("Admin Setup");
 
         // GET /api/admin/setup/status
         group.MapGet("/status", async (IAdminSetupService svc, CancellationToken ct) =>
         {
-            var complete = await svc.IsSetupCompleteAsync(ct);
+            var complete = await svc.IsSetupCompleteAsync(ct).ConfigureAwait(false);
             return Results.Ok(new { IsComplete = complete });
         });
 
         // GET /api/admin/setup/summary
         group.MapGet("/summary", async (IAdminSetupService svc, CancellationToken ct) =>
         {
-            var summary = await svc.GetSummaryAsync(ct);
+            var summary = await svc.GetSummaryAsync(ct).ConfigureAwait(false);
             return Results.Ok(summary);
         });
 
@@ -32,7 +31,7 @@ public static class SetupEndpoints
             IAdminSetupService svc,
             CancellationToken ct) =>
         {
-            var errs = await svc.ApplyStep1Async(dto, ct);
+            var errs = await svc.ApplyStep1Async(dto, ct).ConfigureAwait(false);
             return errs.Length == 0 ? Results.NoContent() : Results.BadRequest(new { Errors = errs });
         });
 
@@ -42,7 +41,7 @@ public static class SetupEndpoints
             IAdminSetupService svc,
             CancellationToken ct) =>
         {
-            var errs = await svc.ApplyStep2Async(dto, ct);
+            var errs = await svc.ApplyStep2Async(dto, ct).ConfigureAwait(false);
             return errs.Length == 0 ? Results.NoContent() : Results.BadRequest(new { Errors = errs });
         });
 
@@ -52,14 +51,14 @@ public static class SetupEndpoints
             IAdminSetupService svc,
             CancellationToken ct) =>
         {
-            var errs = await svc.ApplyStep3Async(dto, ct);
+            var errs = await svc.ApplyStep3Async(dto, ct).ConfigureAwait(false);
             return errs.Length == 0 ? Results.NoContent() : Results.BadRequest(new { Errors = errs });
         });
 
         // POST /api/admin/setup/finalize
         group.MapPost("/finalize", async (IAdminSetupService svc, CancellationToken ct) =>
         {
-            var errs = await svc.FinalizeSetupAsync(ct);
+            var errs = await svc.FinalizeSetupAsync(ct).ConfigureAwait(false);
             return errs.Length == 0 ? Results.NoContent() : Results.BadRequest(new { Errors = errs });
         });
 

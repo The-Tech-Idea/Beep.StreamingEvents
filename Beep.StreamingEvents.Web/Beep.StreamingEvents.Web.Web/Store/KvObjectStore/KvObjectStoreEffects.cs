@@ -9,7 +9,7 @@ public sealed class KvObjectStoreEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadKv(LoadKvBucketsAction _, IDispatcher dispatcher)
     {
-        var result = await client.ListKvBucketsAsync();
+        var result = await client.ListKvBucketsAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadKvBucketsSuccessAction(result.Value));
         else
@@ -19,7 +19,7 @@ public sealed class KvObjectStoreEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleCreateKv(CreateKvBucketAction action, IDispatcher dispatcher)
     {
-        var result = await client.CreateKvBucketAsync(action.Vm);
+        var result = await client.CreateKvBucketAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
         {
             dispatcher.Dispatch(new CreateKvBucketSuccessAction(result.Value));
@@ -32,7 +32,7 @@ public sealed class KvObjectStoreEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadKvDetail(LoadKvBucketDetailAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetKvBucketStatusAsync(action.BucketName);
+        var result = await client.GetKvBucketStatusAsync(action.BucketName).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadKvBucketDetailSuccessAction(result.Value));
         else
@@ -42,7 +42,7 @@ public sealed class KvObjectStoreEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDeleteKv(DeleteKvBucketAction action, IDispatcher dispatcher)
     {
-        var result = await client.DeleteKvBucketAsync(action.BucketName);
+        var result = await client.DeleteKvBucketAsync(action.BucketName).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new DeleteKvBucketSuccessAction(action.BucketName));
         else
@@ -53,7 +53,7 @@ public sealed class KvObjectStoreEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadObj(LoadObjectBucketsAction _, IDispatcher dispatcher)
     {
-        var result = await client.ListObjectBucketsAsync();
+        var result = await client.ListObjectBucketsAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadObjectBucketsSuccessAction(result.Value));
         else
@@ -63,7 +63,7 @@ public sealed class KvObjectStoreEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleCreateObj(CreateObjectBucketAction action, IDispatcher dispatcher)
     {
-        var result = await client.CreateObjectBucketAsync(action.Vm);
+        var result = await client.CreateObjectBucketAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
         {
             dispatcher.Dispatch(new CreateObjectBucketSuccessAction(result.Value));
@@ -76,7 +76,7 @@ public sealed class KvObjectStoreEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadObjDetail(LoadObjectBucketDetailAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetObjectBucketStatusAsync(action.BucketName);
+        var result = await client.GetObjectBucketStatusAsync(action.BucketName).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadObjectBucketDetailSuccessAction(result.Value));
         else
@@ -86,7 +86,7 @@ public sealed class KvObjectStoreEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDeleteObj(DeleteObjectBucketAction action, IDispatcher dispatcher)
     {
-        var result = await client.DeleteObjectBucketAsync(action.BucketName);
+        var result = await client.DeleteObjectBucketAsync(action.BucketName).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new DeleteObjectBucketSuccessAction(action.BucketName));
         else

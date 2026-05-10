@@ -2,560 +2,174 @@
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Dashboard
 @inherits Fluxor.Blazor.Web.Components.FluxorComponent
+@using Beep.StreamingEvents.Web.Web.Constants
 @using Beep.StreamingEvents.Web.Web.Store.Cluster
-@using Beep.StreamingEvents.Web.Web.Store.Metrics
-@using Beep.StreamingEvents.Web.Web.Store.SignalRConnection
 @using Microsoft.AspNetCore.SignalR.Client
 
 <PageTitle>Overview — Beep Streaming Admin</PageTitle>
 
-<div id="beep-dashboard-export" class="beep-dashboard-export-root">
-@* ── Page header ──────────────────────────────────────────────────────────── *@
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
                     <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Dashboard</MudChip>
-                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Overview</MudChip>
-                    @if (ClusterState.Value.Summary is { } summary)
-                    {
-                        <MudChip T="string"
-                                 Color="@(summary.OfflinePartitions > 0 ? Color.Error : summary.UnderReplicatedPartitions > 0 ? Color.Warning : Color.Success)"
-                                 Size="Size.Small"
-                                 Variant="Variant.Outlined">
-                            @(summary.OfflinePartitions > 0 ? "Critical" : summary.UnderReplicatedPartitions > 0 ? "Degraded" : "Healthy")
-                        </MudChip>
-                    }
-                    <MudChip T="string" Color="@_signalRColor" Size="Size.Small" Variant="Variant.Outlined">
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Cluster snapshot</MudChip>
+                    <MudChip T="string" Color="@ClusterHealthColor" Variant="Variant.Outlined" Size="Size.Small">@ClusterHealthLabel</MudChip>
+                    <MudChip T="string" Color="@SignalRColor" Variant="Variant.Outlined" Size="Size.Small">
                         @(_signalRState == HubConnectionState.Connected ? "Live" : _signalRState == HubConnectionState.Reconnecting ? "Reconnecting" : "Disconnected")
                     </MudChip>
                 </MudStack>
-                <MudText Typo="Typo.h4">Cluster Overview</MudText>
+
+                <MudText Typo="Typo.h4">System Overview</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Watch cluster health, throughput, and alert posture from one landing page. Use the workspace map below to jump into the exact domain that needs attention.
+                    Start here with a simple cluster snapshot. In advanced mode, cluster-scoped work begins by choosing a cluster first; only app configuration and utilities stay as direct top-level entry points.
                 </MudText>
+
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
-                    <MudSelect T="string"
-                               Label="History range"
-                               Value="@_selectedTimeRangeKey"
-                               ValueChanged="HandleTimeRangeChangedAsync"
-                               Dense="true"
-                               Margin="Margin.Dense"
-                               Variant="Variant.Outlined"
-                               Disabled="@HistoryService.IsLoading"
-                               Class="beep-dashboard-range">
-                        @foreach (var range in OverviewPageHelpers.TimeRanges)
-                        {
-                            <MudSelectItem T="string" Value="@range.Key">@range.Label</MudSelectItem>
-                        }
-                    </MudSelect>
-                    <MudMenu Dense="true" AnchorOrigin="Origin.BottomCenter" TransformOrigin="Origin.TopCenter">
-                        <ActivatorContent>
-                            <MudButton Variant="Variant.Outlined"
-                                       Size="Size.Small"
-                                       StartIcon="@Icons.Material.Filled.DashboardCustomize">
-                                Widgets
-                            </MudButton>
-                        </ActivatorContent>
-                        <ChildContent>
-                            @foreach (var widget in DashPrefs.Preferences)
-                            {
-                                var definition = GetWidgetDefinition(widget.Id);
-                                <MudMenuItem Icon="@(widget.IsVisible ? Icons.Material.Filled.Visibility : Icons.Material.Filled.VisibilityOff)"
-                                             Disabled="@(!DashPrefs.CanToggleWidgetVisibility(widget.Id))"
-                                             OnClick="@(() => DashPrefs.ToggleWidgetVisibilityAsync(widget.Id))">
-                                    @((widget.IsVisible ? "Hide" : "Show")) @definition.Title
-                                </MudMenuItem>
-                            }
-                            <MudDivider />
-                            <MudMenuItem Icon="@Icons.Material.Filled.Restore" OnClick="@DashPrefs.ResetLayoutAsync">
-                                Reset layout
-                            </MudMenuItem>
-                        </ChildContent>
-                    </MudMenu>
                     <MudButton Variant="Variant.Outlined"
-                               Size="Size.Small"
-                               Href="@NavConstants.Topology"
-                               StartIcon="@Icons.Material.Filled.AccountTree">
-                        Topology
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.Image"
-                               OnClick="@ExportDashboardImageAsync"
-                               Disabled="@_exportingImage">
-                        @(_exportingImage ? "Preparing image..." : "Image")
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.PictureAsPdf"
-                               OnClick="@ExportDashboardPdfAsync"
-                               Disabled="@_exportingPdf">
-                        @(_exportingPdf ? "Preparing PDF..." : "PDF")
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Size="Size.Small"
                                StartIcon="@Icons.Material.Filled.Refresh"
-                               OnClick="@RefreshNowAsync"
+                               OnClick="RefreshNowAsync"
                                Disabled="@IsRefreshDisabled">
                         Refresh
                     </MudButton>
-                </MudStack>
-                <MudText Typo="Typo.caption" Color="Color.Secondary">
-                    Drag widget headers or use the arrow buttons to reorder. Last refresh: @Polling.LastRefresh.ToString("HH:mm:ss") (@Polling.SecondsSinceRefresh s ago).
-                </MudText>
-            </MudStack>
-        </MudItem>
-
-        <MudItem xs="12" md="5">
-            <MudGrid Spacing="2">
-                <MudItem xs="6">
-                    <div class="beep-admin-inline-stat">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Healthy nodes</MudText>
-                        <MudText Typo="Typo.h6">@HealthyNodeCount</MudText>
-                    </div>
-                </MudItem>
-                <MudItem xs="6">
-                    <div class="beep-admin-inline-stat">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Offline nodes</MudText>
-                        <MudText Typo="Typo.h6">@OfflineNodeCount</MudText>
-                    </div>
-                </MudItem>
-                <MudItem xs="6">
-                    <div class="beep-admin-inline-stat">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Under-replicated</MudText>
-                        <MudText Typo="Typo.h6">@UnderReplicatedCount</MudText>
-                    </div>
-                </MudItem>
-                <MudItem xs="6">
-                    <div class="beep-admin-inline-stat">
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">Offline partitions</MudText>
-                        <MudText Typo="Typo.h6">@OfflinePartitionCount</MudText>
-                    </div>
-                </MudItem>
-            </MudGrid>
-        </MudItem>
-    </MudGrid>
-</MudPaper>
-
-<MudPaper Elevation="0" Class="beep-dashboard-workspace-map mb-4">
-    <MudGrid Spacing="3">
-        <MudItem xs="12" md="4">
-            <MudStack Spacing="2">
-                <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Advanced View</MudChip>
-                <MudText Typo="Typo.h5">Workspace map</MudText>
-                <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Advanced mode exposes the full platform. This map mirrors the grouped sidebar so you can find the right area without scanning every page.
-                </MudText>
-                <MudStack Row="true" Spacing="2" Class="beep-dashboard-workspace-map__actions">
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@NavConstants.Topics">
-                        Open streams
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@NavConstants.Metrics">
-                        Open monitoring
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               Href="@NavConstants.Cluster"
+                               StartIcon="@Icons.Material.Filled.Dns">
+                        Clusters
                     </MudButton>
                 </MudStack>
+
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    Last refresh: @Polling.LastRefresh.ToString("HH:mm:ss") (@Polling.SecondsSinceRefresh s ago).
+                </MudText>
             </MudStack>
-        </MudItem>
-
-        <MudItem xs="12" md="8">
-            <MudGrid Spacing="3">
-                @foreach (var workspaceSection in WorkspaceSections)
-                {
-                    <MudItem xs="12" sm="6" xl="4">
-                        <MudPaper Elevation="0" Class="pa-4 beep-dashboard-workspace-map-card">
-                            <MudStack Spacing="2">
-                                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
-                                    <div class="beep-dashboard-workspace-map-card__icon">
-                                        <MudIcon Icon="@workspaceSection.Icon" Color="@workspaceSection.Color" Size="Size.Medium" />
-                                    </div>
-                                    <MudChip T="string" Color="@workspaceSection.Color" Variant="Variant.Outlined" Size="Size.Small">
-                                        @workspaceSection.Badge
-                                    </MudChip>
-                                </MudStack>
-                                <MudText Typo="Typo.subtitle1" Style="font-weight:600">@workspaceSection.Title</MudText>
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">@workspaceSection.Description</MudText>
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">@workspaceSection.Examples</MudText>
-                                <MudButton Variant="Variant.Text"
-                                           Color="@workspaceSection.Color"
-                                           Href="@workspaceSection.Route"
-                                           EndIcon="@Icons.Material.Filled.ArrowForward">
-                                    @workspaceSection.ActionText
-                                </MudButton>
-                            </MudStack>
-                        </MudPaper>
-                    </MudItem>
-                }
-            </MudGrid>
-        </MudItem>
-    </MudGrid>
-</MudPaper>
-
-@* ── Global progress indicator ────────────────────────────────────────────── *@
-@if (ClusterState.Value.IsLoading && ClusterState.Value.Summary is null)
-{
-    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
-}
-
-@* ── Health alert banner ──────────────────────────────────────────────────── *@
-@if (ClusterState.Value.Summary is { } summary)
-{
-    @if (summary.OfflinePartitions > 0)
-    {
-        <div class="beep-alert-banner mb-4">
-            <MudIcon Icon="@Icons.Material.Filled.Error" Color="Color.Error" />
-            <div>
-                <MudText Typo="Typo.subtitle2">@summary.OfflinePartitions offline partition(s) detected</MudText>
-                <MudText Typo="Typo.caption" Color="Color.Secondary">
-                    Partitions with no active leader — check node status and perform leader election.
-                </MudText>
-            </div>
-        </div>
-    }
-    else if (summary.UnderReplicatedPartitions > 0)
-    {
-        <div class="beep-alert-banner severity-warning mb-4">
-            <MudIcon Icon="@Icons.Material.Filled.Warning" Color="Color.Warning" />
-            <div>
-                <MudText Typo="Typo.subtitle2">@summary.UnderReplicatedPartitions under-replicated partition(s)</MudText>
-                <MudText Typo="Typo.caption" Color="Color.Secondary">
-                    ISR count has fallen below the replication factor — monitor for node issues.
-                </MudText>
-            </div>
-        </div>
-    }
-}
-
-<MudPaper Class="beep-dashboard-alerts mb-4" Elevation="1">
-    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
-        <div>
-            <MudText Typo="Typo.h6">Alert thresholds</MudText>
-            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                Quick-create the core dashboard alerts here. Use the full rules page for advanced edits.
-            </MudText>
-        </div>
-        <MudButton Variant="Variant.Outlined"
-                   Size="Size.Small"
-                   StartIcon="@Icons.Material.Filled.Tune"
-                   Href="/monitoring/observability/alerts">
-            All rules
-        </MudButton>
-    </MudStack>
-
-    @if (AlertService.IsLoading && AlertService.Rules.Count == 0)
-    {
-        <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-3" />
-    }
-
-    @if (AlertService.Error is not null)
-    {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3" Icon="@Icons.Material.Filled.WarningAmber">
-            @AlertService.Error
-        </MudAlert>
-    }
-
-    <MudGrid Spacing="3">
-        @foreach (var preset in AlertService.Presets)
-        {
-            var configuredRule = AlertService.FindRule(preset);
-
-            <MudItem xs="12" sm="6" md="4">
-                <MudPaper Outlined="true" Class="pa-4 beep-dashboard-alert-card">
-                    <MudStack Spacing="2">
-                        <MudStack Row="true" AlignItems="AlignItems.Start" Justify="Justify.SpaceBetween">
-                            <div>
-                                <MudText Typo="Typo.subtitle1" Style="font-weight:600">@preset.Title</MudText>
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">@preset.Description</MudText>
-                            </div>
-                            <MudChip T="string"
-                                     Size="Size.Small"
-                                     Color="@(configuredRule is null ? Color.Default : configuredRule.IsMuted ? Color.Warning : Color.Success)"
-                                     Variant="Variant.Outlined">
-                                @(configuredRule is null ? "Not configured" : configuredRule.IsMuted ? "Muted" : "Active")
-                            </MudChip>
-                        </MudStack>
-
-                        @if (configuredRule is null)
-                        {
-                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="beep-dashboard-alert-card__editor">
-                                <MudNumericField T="double"
-                                                 Label="Threshold"
-                                                 Value="@AlertService.GetThresholdDraft(preset.Key)"
-                                                 ValueChanged="@(value => AlertService.SetThresholdDraft(preset.Key, value))"
-                                                 Min="0"
-                                                 Immediate="true"
-                                                 Variant="Variant.Outlined" />
-                                <MudButton Variant="Variant.Filled"
-                                           Size="Size.Small"
-                                           Color="Color.Primary"
-                                           OnClick="@(() => CreateAlertThresholdAsync(preset.Key))"
-                                           Disabled="@AlertService.IsPending(preset.Key)">
-                                    @(AlertService.IsPending(preset.Key) ? "Saving…" : "Apply")
-                                </MudButton>
-                            </MudStack>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                Fires @preset.Severity after @OverviewPageHelpers.FormatAlertDuration(preset.Duration) when @preset.Title exceeds the configured value.
-                            </MudText>
-                        }
-                        else
-                        {
-                            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@OverviewPageHelpers.FormatAlertMetric(configuredRule.Metric)</MudChip>
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@OverviewPageHelpers.FormatAlertOperator(configuredRule.Operator) @OverviewPageHelpers.FormatAlertThreshold(configuredRule.Threshold)</MudChip>
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@OverviewPageHelpers.FormatAlertDuration(configuredRule.Duration)</MudChip>
-                                <MudChip T="string" Size="Size.Small" Color="@OverviewPageHelpers.GetAlertSeverityColor(configuredRule.Severity)" Variant="Variant.Outlined">@configuredRule.Severity</MudChip>
-                            </MudStack>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                @(configuredRule.LastFired.HasValue
-                                    ? $"Last fired {configuredRule.LastFired.Value.ToLocalTime():g}"
-                                    : "This rule has not fired yet.")
-                            </MudText>
-                            <MudStack Row="true" Spacing="1">
-                                <MudButton Variant="Variant.Text"
-                                           Size="Size.Small"
-                                           OnClick="@(() => ToggleAlertMuteAsync(configuredRule.RuleId))">
-                                    @(configuredRule.IsMuted ? "Unmute" : "Mute")
-                                </MudButton>
-                                <MudButton Variant="Variant.Text"
-                                           Size="Size.Small"
-                                           Href="/monitoring/observability/alerts">
-                                    Manage
-                                </MudButton>
-                            </MudStack>
-                        }
-                    </MudStack>
-                </MudPaper>
             </MudItem>
-        }
-    </MudGrid>
-</MudPaper>
 
-@* ── Error fallback ───────────────────────────────────────────────────────── *@
-@if (ClusterState.Value.Error is not null && ClusterState.Value.Summary is null)
-{
-    <MudAlert Severity="Severity.Error" Class="mb-4" Icon="@Icons.Material.Filled.CloudOff">
-        @ClusterState.Value.Error
-    </MudAlert>
-}
-else
-{
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Nodes</MudText>
+                            <MudText Typo="Typo.h6">@(Summary?.NodeCount.ToString("N0") ?? "—")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Healthy nodes</MudText>
+                            <MudText Typo="Typo.h6">@HealthyNodeCount</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Topics</MudText>
+                            <MudText Typo="Typo.h6">@(Summary?.TopicCount.ToString("N0") ?? "—")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Partitions</MudText>
+                            <MudText Typo="Typo.h6">@(Summary?.TotalPartitions.ToString("N0") ?? "—")</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <RetryAlert Message="@_error"
+                OnRetry="RefreshNowAsync" />
+
     @if (ShowOverviewSkeletons)
     {
-        <MudGrid Spacing="3" Class="mb-3">
-            @for (var i = 0; i < 6; i++)
-            {
-                <MudItem xs="12" sm="6" md="4" lg="2">
-                    <MudPaper Elevation="1" Class="pa-4">
-                        <MudSkeleton Height="72px" Width="100%" />
-                    </MudPaper>
-                </MudItem>
-            }
-        </MudGrid>
-
-        <MudGrid Spacing="3" Class="mb-4">
-            @for (var i = 0; i < 4; i++)
-            {
-                <MudItem xs="12" sm="6" md="3">
-                    <MudPaper Elevation="1" Class="pa-4">
-                        <MudSkeleton Height="72px" Width="100%" />
-                    </MudPaper>
-                </MudItem>
-            }
-        </MudGrid>
-
-        <div class="d-flex align-center gap-2 mb-2">
-            <MudText Typo="Typo.subtitle1" Style="font-weight:600">Broker Topology</MudText>
-        </div>
-        <MudGrid Spacing="3" Class="mb-6">
-            @for (var i = 0; i < 3; i++)
-            {
-                <MudItem xs="12" sm="6" md="4">
-                    <MudPaper Elevation="1" Class="pa-4">
-                        <MudSkeleton Height="104px" Width="100%" />
-                    </MudPaper>
-                </MudItem>
-            }
-        </MudGrid>
+        <StatCardLoadingSkeleton Cards="4" ShowAction="true" />
+    }
+    else if (Summary is null)
+    {
+        <MudAlert Severity="Severity.Info" Icon="@Icons.Material.Filled.Info">
+            Cluster information is not available yet. Refresh the dashboard or open the clusters page if this persists.
+        </MudAlert>
     }
     else
     {
-        <div class="beep-dashboard-layout">
-            @foreach (var widget in DashPrefs.OrderedVisibleWidgets)
-            {
-                var definition = GetWidgetDefinition(widget.Id);
-                <section class="@GetWidgetSectionClass(widget.Id)"
-                         @ondragover:preventDefault
-                         @ondragenter="@(() => DashPrefs.SetDropTarget(widget.Id))"
-                         @ondrop="@(() => DashPrefs.HandleDropAsync(widget.Id))">
-                    <div class="beep-dashboard-widget__header"
-                         draggable="true"
-                         @ondragstart="@(() => DashPrefs.BeginDrag(widget.Id))"
-                         @ondragend="DashPrefs.ClearDrag">
-                        <div class="beep-dashboard-widget__meta">
-                            <MudIcon Icon="@Icons.Material.Filled.DragIndicator"
-                                     Class="beep-dashboard-widget__drag"
-                                     Color="Color.Default" />
-                            <div class="beep-dashboard-widget__summary">
-                                <MudText Typo="Typo.subtitle1" Style="font-weight:600">@definition.Title</MudText>
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">@definition.Description</MudText>
-                            </div>
-                        </div>
-                        <div class="beep-dashboard-widget__actions">
-                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp"
-                                           Size="Size.Small"
-                                           Disabled="@(!DashPrefs.CanShiftWidget(widget.Id, -1))"
-                                           OnClick="@(() => DashPrefs.ShiftWidgetAsync(widget.Id, -1))"
-                                           aria-label="Move widget earlier" />
-                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown"
-                                           Size="Size.Small"
-                                           Disabled="@(!DashPrefs.CanShiftWidget(widget.Id, 1))"
-                                           OnClick="@(() => DashPrefs.ShiftWidgetAsync(widget.Id, 1))"
-                                           aria-label="Move widget later" />
-                        </div>
-                    </div>
+        <MudGrid Spacing="3" Class="mb-4">
+            <MudItem xs="12" md="7">
+                <MudPaper Elevation="1" Class="pa-4 h-100">
+                    <MudStack Spacing="2">
+                        <MudText Typo="Typo.h6">Clusters</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            Keep the dashboard at the parent level. Open a cluster row to move into cluster-specific work.
+                        </MudText>
 
-                    @if (widget.Id == OverviewPageHelpers.PrimaryMetricsWidgetId)
-                    {
-                        <MudGrid Spacing="3">
-                            <MudItem xs="12" sm="6" md="4" lg="2">
-                                <MetricCard Title="Topics"
-                                            Value="@(ClusterState.Value.Summary?.TopicCount.ToString("N0") ?? "—")"
-                                            Icon="@Icons.Material.Filled.Topic"
-                                            Color="Color.Primary"
-                                            SubTitle="@($"{ClusterState.Value.Summary?.TotalPartitions ?? 0:N0} partitions")" />
-                            </MudItem>
-                            <MudItem xs="12" sm="6" md="4" lg="2">
-                                <MetricCard Title="Nodes"
-                                            Value="@(ClusterState.Value.Summary?.NodeCount.ToString() ?? "—")"
-                                            Icon="@Icons.Material.Filled.Dns"
-                                            Color="@(OfflineNodeCount > 0 ? Color.Error : Color.Success)"
-                                            SubTitle="@($"{HealthyNodeCount} healthy")" />
-                            </MudItem>
-                            <MudItem xs="12" sm="6" md="4" lg="2">
-                                <MetricCard Title="Messages In/s"
-                                            Value="@OverviewPageHelpers.FormatCount(ClusterState.Value.Summary?.MessagesInPerSec ?? 0)"
-                                            Icon="@Icons.Material.Filled.Download"
-                                            Color="Color.Success"
-                                            Trend="@GetTrend(UiConstants.MetricKeyMessagesIn)" />
-                            </MudItem>
-                            <MudItem xs="12" sm="6" md="4" lg="2">
-                                <MetricCard Title="Messages Out/s"
-                                            Value="@OverviewPageHelpers.FormatCount(ClusterState.Value.Summary?.MessagesOutPerSec ?? 0)"
-                                            Icon="@Icons.Material.Filled.Upload"
-                                            Color="Color.Info"
-                                            Trend="@GetTrend(UiConstants.MetricKeyMessagesOut)" />
-                            </MudItem>
-                            <MudItem xs="12" sm="6" md="4" lg="2">
-                                <MetricCard Title="Bytes In/s"
-                                            Value="@OverviewPageHelpers.FormatBytes(ClusterState.Value.Summary?.BytesInPerSec ?? 0)"
-                                            Icon="@Icons.Material.Filled.Speed"
-                                            Color="Color.Secondary" />
-                            </MudItem>
-                            <MudItem xs="12" sm="6" md="4" lg="2">
-                                <MetricCard Title="Bytes Out/s"
-                                            Value="@OverviewPageHelpers.FormatBytes(ClusterState.Value.Summary?.BytesOutPerSec ?? 0)"
-                                            Icon="@Icons.Material.Outlined.Speed"
-                                            Color="Color.Tertiary" />
-                            </MudItem>
-                        </MudGrid>
-                    }
-                    else if (widget.Id == OverviewPageHelpers.HealthMetricsWidgetId)
-                    {
-                        <MudGrid Spacing="3">
-                            <MudItem xs="12" sm="6" md="3">
-                                <MetricCard Title="Under-Replicated"
-                                            Value="@(ClusterState.Value.Summary?.UnderReplicatedPartitions.ToString() ?? "—")"
-                                            Icon="@Icons.Material.Filled.ContentCopy"
-                                            Color="@(UnderReplicatedCount > 0 ? Color.Warning : Color.Success)"
-                                            SubTitle="partitions" />
-                            </MudItem>
-                            <MudItem xs="12" sm="6" md="3">
-                                <MetricCard Title="Offline Partitions"
-                                            Value="@(ClusterState.Value.Summary?.OfflinePartitions.ToString() ?? "—")"
-                                            Icon="@Icons.Material.Filled.ErrorOutline"
-                                            Color="@(OfflinePartitionCount > 0 ? Color.Error : Color.Success)"
-                                            SubTitle="no active leader" />
-                            </MudItem>
-                            <MudItem xs="12" sm="6" md="3">
-                                <MetricCard Title="Leader Node"
-                                            Value="@(ClusterState.Value.Summary?.LeaderNodeId is { Length: > 0 } lid ? lid[..Math.Min(lid.Length,16)] : "—")"
-                                            Icon="@Icons.Material.Filled.Star"
-                                            Color="Color.Warning" />
-                            </MudItem>
-                            <MudItem xs="12" sm="6" md="3">
-                                <MetricCard Title="Cluster ID"
-                                            Value="@(ClusterState.Value.Summary?.ClusterId is { Length: > 0 } cid ? cid[..Math.Min(cid.Length,12)] + "…" : "—")"
-                                            Icon="@Icons.Material.Filled.Hub"
-                                            Color="Color.Default" />
-                            </MudItem>
-                        </MudGrid>
-                    }
-                    else if (widget.Id == OverviewPageHelpers.TopologyWidgetId)
-                    {
-                        <div class="d-flex align-center gap-2 mb-2">
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
-                                @(ClusterState.Value.Summary?.Nodes.Count ?? 0) brokers
-                            </MudChip>
-                        </div>
-                        <MudGrid Spacing="3">
-                            @foreach (var node in ClusterState.Value.Summary?.Nodes ?? [])
-                            {
-                                <MudItem xs="12" sm="6" md="4">
-                                    <NodeCard Node="@node" />
-                                </MudItem>
-                            }
-                            @if (!(ClusterState.Value.Summary?.Nodes.Any() ?? false) && !ClusterState.Value.IsLoading)
-                            {
-                                <MudItem xs="12">
-                                    <MudAlert Severity="Severity.Info" Icon="@Icons.Material.Filled.Info">
-                                        No broker information available. Ensure the cluster is reachable.
-                                    </MudAlert>
-                                </MudItem>
-                            }
-                        </MudGrid>
-                    }
-                    else if (widget.Id == OverviewPageHelpers.ThroughputWidgetId)
-                    {
-                        <div class="d-flex align-center gap-2 mb-2">
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
-                                @_selectedTimeRange.Subtitle
-                            </MudChip>
-                            @if (HistoryService.IsLoading)
-                            {
-                                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Text">
-                                    Updating history…
-                                </MudChip>
-                            }
-                        </div>
-                        @if (HistoryService.Error is not null)
-                        {
-                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3" Icon="@Icons.Material.Filled.WarningAmber">
-                                @HistoryService.Error
-                            </MudAlert>
-                        }
-                        @if (HistoryService.IsLoading && !HasHistoricalThroughput)
-                        {
-                            <MudPaper Elevation="2" Class="beep-skeleton" Style="height:260px" />
-                        }
-                        else
-                        {
-                            <MudPaper Elevation="2" Class="pa-4 beep-chart-panel">
-                                <ThroughputChart MessagesIn="@HistoryService.MessagesIn"
-                                                 MessagesOut="@HistoryService.MessagesOut" />
-                            </MudPaper>
-                        }
-                    }
-                </section>
-            }
+                        <MudTable T="OverviewClusterRow"
+                                  Items="@ClusterRows"
+                                  Dense="true"
+                                  Hover="true"
+                                  Breakpoint="Breakpoint.Sm">
+                            <HeaderContent>
+                                <MudTh>Cluster</MudTh>
+                                <MudTh>Health</MudTh>
+                                <MudTh>Nodes</MudTh>
+                                <MudTh>Healthy</MudTh>
+                                <MudTh>Topics</MudTh>
+                                <MudTh>Partitions</MudTh>
+                                <MudTh></MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="Cluster">@context.Cluster</MudTd>
+                                <MudTd DataLabel="Health">
+                                    <MudChip T="string" Color="@ClusterHealthColor" Variant="Variant.Outlined" Size="Size.Small">@context.Health</MudChip>
+                                </MudTd>
+                                <MudTd DataLabel="Nodes">@context.Nodes</MudTd>
+                                <MudTd DataLabel="Healthy">@context.HealthyNodes</MudTd>
+                                <MudTd DataLabel="Topics">@context.Topics</MudTd>
+                                <MudTd DataLabel="Partitions">@context.Partitions</MudTd>
+                                <MudTd DataLabel="Action">
+                                    <MudButton Variant="Variant.Text"
+                                               Size="Size.Small"
+                                               Color="Color.Primary"
+                                               Href="@context.Route"
+                                               EndIcon="@Icons.Material.Filled.ArrowForward">
+                                        @context.ActionText
+                                    </MudButton>
+                                </MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
 
-            @if (DashPrefs.OrderedVisibleWidgets.Count == 0)
-            {
-                <MudAlert Severity="Severity.Info" Icon="@Icons.Material.Filled.Widgets">
-                    All dashboard widgets are hidden. Re-enable them from the Widgets menu.
-                </MudAlert>
-            }
-        </div>
+            <MudItem xs="12" md="5">
+                <MudPaper Elevation="1" Class="pa-4 h-100">
+                    <MudStack Spacing="2">
+                        <MudText Typo="Typo.h6">Alerts And Traffic</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">
+                            Use the dashboard to spot cluster posture warnings and message flow before opening a cluster.
+                        </MudText>
+
+                        <MudTable T="OverviewAttentionRow"
+                                  Items="@AttentionRows"
+                                  Dense="true"
+                                  Hover="true"
+                                  Breakpoint="Breakpoint.Sm">
+                            <HeaderContent>
+                                <MudTh>Signal</MudTh>
+                                <MudTh>Current</MudTh>
+                                <MudTh>Why it matters</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="Signal">@context.Label</MudTd>
+                                <MudTd DataLabel="Current">
+                                    <MudChip T="string" Color="@context.Color" Variant="Variant.Outlined" Size="Size.Small">
+                                        @context.Value
+                                    </MudChip>
+                                </MudTd>
+                                <MudTd DataLabel="Why it matters">@context.Detail</MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
     }
-}
-</div>

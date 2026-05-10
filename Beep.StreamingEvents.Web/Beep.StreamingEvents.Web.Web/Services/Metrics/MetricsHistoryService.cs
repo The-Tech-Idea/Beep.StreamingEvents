@@ -57,17 +57,17 @@ public sealed class MetricsHistoryService : IMetricsHistoryService
                 OverviewPageHelpers.BuildHistoryQuery(UiConstants.MetricKeyMessagesOut, timeRangeKey, now),
                 linked.Token);
 
-            await Task.WhenAll(inTask, outTask);
+            await Task.WhenAll(inTask, outTask).ConfigureAwait(false);
 
             var errors = new List<string>(2);
 
-            var inResult = await inTask;
+            var inResult = await inTask.ConfigureAwait(false);
             if (inResult.IsSuccess && inResult.Value is not null)
                 MessagesIn = OverviewPageHelpers.MapHistorySeries(inResult.Value);
             else
                 errors.Add(inResult.ErrorMessage ?? "Unable to load ingress history.");
 
-            var outResult = await outTask;
+            var outResult = await outTask.ConfigureAwait(false);
             if (outResult.IsSuccess && outResult.Value is not null)
                 MessagesOut = OverviewPageHelpers.MapHistorySeries(outResult.Value);
             else

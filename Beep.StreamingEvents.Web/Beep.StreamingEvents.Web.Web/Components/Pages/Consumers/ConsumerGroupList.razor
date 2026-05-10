@@ -1,30 +1,33 @@
-@page "/streams/consumers"
+@page "/topics/consumers"
 @layout AdminLayout
 
-<PageTitle>Consumer Groups</PageTitle>
+<PageTitle>@(HasTopicContext ? $"{TopicName} Consumer Groups" : "Consumer Groups")</PageTitle>
+
+<MudBreadcrumbs Items="@Breadcrumbs" Class="mb-2" />
 
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Consumer Groups</MudChip>
+                    @if (HasTopicContext)
+                    {
+                        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">@TopicName</MudChip>
+                    }
                 </MudStack>
                 <MudText Typo="Typo.h4">Consumer Groups</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Inspect lag, membership, and group health across the stream estate. Use this page to decide which group needs a deeper detail or offset reset.
+                    @(HasTopicContext
+                        ? $"Inspect lag, membership, and group health for consumer groups that read '{TopicName}'. This page owns topic-specific consumer review and entry into group detail."
+                        : "Inspect lag, membership, and group health across all topics. This page owns consumer-group health review and entry into group detail.")
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                     <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Topics"
-                               StartIcon="@Icons.Material.Filled.Topic">
-                        Topics
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Messages"
-                               StartIcon="@Icons.Material.Filled.Mail">
-                        Messages
+                               Href="@TopicServicesRoute"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        @(HasTopicContext ? "Topic services" : TopicsWorkspaceLabel)
                     </MudButton>
                     <MudButton Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Refresh"
@@ -105,7 +108,7 @@
           Loading="@_isLoading"
           Hover="true"
           Dense="true"
-          OnRowClick="@(e => Nav.NavigateTo(NavConstants.ConsumerDetail(e.Item!.GroupId)))"
+          OnRowClick="@(e => Nav.NavigateTo(NavConstants.ConsumerDetail(e.Item!.GroupId, TopicName, ClusterId)))"
           RowClass="cursor-pointer">
     <HeaderContent>
         <MudTh>Group ID</MudTh>

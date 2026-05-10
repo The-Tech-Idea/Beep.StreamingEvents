@@ -28,7 +28,7 @@ public partial class SetTenantQuotaDialog
 
     private async Task Submit()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_form.IsValid)
             return;
 
@@ -37,7 +37,7 @@ public partial class SetTenantQuotaDialog
 
         try
         {
-            var result = await AdminClient.SetTenantQuotaAsync(_model);
+            var result = await AdminClient.SetTenantQuotaAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to save tenant quota";

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using TheTechIdea.Beep.StreamandEvents.Admin.Security;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using MudBlazor;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Security;
@@ -9,6 +10,8 @@ public sealed partial class AuthConfigPage
 {
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.SecurityAuth();
 
     private AuthConfigDto? _config;
     private string _scopesText = string.Empty;
@@ -19,7 +22,7 @@ public sealed partial class AuthConfigPage
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadAuthConfigAsync();
+        await LoadAuthConfigAsync().ConfigureAwait(false);
     }
 
     private async Task LoadAuthConfigAsync()
@@ -29,7 +32,7 @@ public sealed partial class AuthConfigPage
 
         try
         {
-            var result = await AdminClient.GetAuthConfigAsync();
+            var result = await AdminClient.GetAuthConfigAsync().ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _config = null;
@@ -71,7 +74,7 @@ public sealed partial class AuthConfigPage
 
         try
         {
-            var result = await AdminClient.UpdateAuthConfigAsync(_config);
+            var result = await AdminClient.UpdateAuthConfigAsync(_config).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to save authentication configuration";
@@ -95,7 +98,7 @@ public sealed partial class AuthConfigPage
 
         try
         {
-            var result = await AdminClient.TestAuthConnectionAsync();
+            var result = await AdminClient.TestAuthConnectionAsync().ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _authTestResult = false;

@@ -5,39 +5,31 @@
 
 <PageTitle>Rate Limits &amp; Quotas</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Governance</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Rate Limits</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Rate Limits &amp; Quotas</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    This page handles request throttling, tenant quotas, and scheduled delivery lookups. Use it when governance changes are tied to limits instead of tenancy, security, or encryption policy.
+                    This page handles request throttling, tenant quotas, and scheduled delivery lookups. This page owns governance changes tied to limits.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.AdminWorkspace"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Admin overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Refresh"
                                OnClick="RetryCurrentTabAsync">
                         Refresh current view
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Tenants"
-                               StartIcon="@Icons.Material.Filled.Business">
-                        Tenants
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Security"
-                               StartIcon="@Icons.Material.Filled.Lock">
-                        Security
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Encryption"
-                               StartIcon="@Icons.Material.Filled.VpnKey">
-                        Encryption
                     </MudButton>
                 </MudStack>
             </MudStack>

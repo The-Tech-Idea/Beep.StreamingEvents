@@ -5,6 +5,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using TheTechIdea.Beep.StreamandEvents.QuerySyntax;
+using SyntaxAggregateExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.AggregateExpression;
+using SyntaxBinaryExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.BinaryExpression;
+using SyntaxExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.Expression;
+using SyntaxSelectColumn = TheTechIdea.Beep.StreamandEvents.QuerySyntax.SelectColumn;
+using SyntaxSelectStatement = TheTechIdea.Beep.StreamandEvents.QuerySyntax.SelectStatement;
+using SyntaxUnaryExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.UnaryExpression;
+using SyntaxWildcardExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.WildcardExpression;
+using SyntaxWindowKind = TheTechIdea.Beep.StreamandEvents.QuerySyntax.WindowKind;
 
 namespace TheTechIdea.Beep.StreamandEvents.BeepQL;
 
@@ -14,7 +23,7 @@ public sealed class QueryPlanner
     /// Build an <see cref="ExecutionPlan"/> from a parsed <see cref="SelectStatement"/>.
     /// The plan is a linear list of nodes in execution order (bottom → top).
     /// </summary>
-    public ExecutionPlan Plan(SelectStatement stmt)
+    public ExecutionPlan Plan(SyntaxSelectStatement stmt)
     {
         var plan = new ExecutionPlan();
 
@@ -63,10 +72,10 @@ public sealed class QueryPlanner
         {
             string detail = stmt.Window.Kind switch
             {
-                WindowKind.Tumbling => $"TUMBLING SIZE {stmt.Window.Size}",
-                WindowKind.Hopping  => $"HOPPING SIZE {stmt.Window.Size} ADVANCE {stmt.Window.Advance}",
-                WindowKind.Sliding  => $"SLIDING SIZE {stmt.Window.Size}",
-                WindowKind.Session  => $"SESSION GAP {stmt.Window.Gap}",
+                SyntaxWindowKind.Tumbling => $"TUMBLING SIZE {stmt.Window.Size}",
+                SyntaxWindowKind.Hopping  => $"HOPPING SIZE {stmt.Window.Size} ADVANCE {stmt.Window.Advance}",
+                SyntaxWindowKind.Sliding  => $"SLIDING SIZE {stmt.Window.Size}",
+                SyntaxWindowKind.Session  => $"SESSION GAP {stmt.Window.Gap}",
                 _ => stmt.Window.Kind.ToString()
             };
             plan.Nodes.Add(new PlanNode
@@ -95,7 +104,7 @@ public sealed class QueryPlanner
         }
 
         // 6. Projection — only if not SELECT *
-        if (!stmt.Columns.Any(c => c.Expression is WildcardExpression && ((WildcardExpression)c.Expression).TableAlias is null))
+        if (!stmt.Columns.Any(c => c.Expression is SyntaxWildcardExpression && ((SyntaxWildcardExpression)c.Expression).TableAlias is null))
         {
             var projCols = stmt.Columns.Select(c =>
                 c.Alias ?? c.Expression.ToString() ?? "?").ToList();
@@ -113,19 +122,19 @@ public sealed class QueryPlanner
 
     // ─── Helpers ────────────────────────────────────────────────────────
 
-    private static bool HasAggregates(SelectStatement stmt) =>
+    private static bool HasAggregates(SyntaxSelectStatement stmt) =>
         stmt.Columns.Any(c => ContainsAggregate(c.Expression));
 
-    private static bool ContainsAggregate(Expression expr) =>
+    private static bool ContainsAggregate(SyntaxExpression expr) =>
         expr switch
         {
-            AggregateExpression => true,
-            BinaryExpression b  => ContainsAggregate(b.Left) || ContainsAggregate(b.Right),
-            UnaryExpression u   => ContainsAggregate(u.Operand),
+            SyntaxAggregateExpression => true,
+            SyntaxBinaryExpression b  => ContainsAggregate(b.Left) || ContainsAggregate(b.Right),
+            SyntaxUnaryExpression u   => ContainsAggregate(u.Operand),
             _ => false
         };
 
-    private static List<string> CollectAggregateNames(List<SelectColumn> cols)
+    private static List<string> CollectAggregateNames(List<SyntaxSelectColumn> cols)
     {
         var names = new List<string>();
         foreach (var col in cols)
@@ -133,18 +142,18 @@ public sealed class QueryPlanner
         return names;
     }
 
-    private static void CollectAggregateNamesInner(Expression expr, List<string> result)
+    private static void CollectAggregateNamesInner(SyntaxExpression expr, List<string> result)
     {
         switch (expr)
         {
-            case AggregateExpression a:
+            case SyntaxAggregateExpression a:
                 result.Add(a.ToString());
                 break;
-            case BinaryExpression b:
+            case SyntaxBinaryExpression b:
                 CollectAggregateNamesInner(b.Left, result);
                 CollectAggregateNamesInner(b.Right, result);
                 break;
-            case UnaryExpression u:
+            case SyntaxUnaryExpression u:
                 CollectAggregateNamesInner(u.Operand, result);
                 break;
         }

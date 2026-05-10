@@ -42,7 +42,7 @@ public sealed partial class RegisterSchemaDialog : ComponentBase
 
         try
         {
-            var result = await AdminClient.ValidateSchemaAsync(_model);
+            var result = await AdminClient.ValidateSchemaAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _validationResult = null;
@@ -77,14 +77,14 @@ public sealed partial class RegisterSchemaDialog : ComponentBase
 
         try
         {
-            var result = await AdminClient.RegisterSchemaAsync(_model);
+            var result = await AdminClient.RegisterSchemaAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _errorMsg = result.ErrorMessage ?? "Failed to register schema";
                 return;
             }
 
-            await OnClose.InvokeAsync(true);
+            await OnClose.InvokeAsync(true).ConfigureAwait(false);
         }
         finally
         {

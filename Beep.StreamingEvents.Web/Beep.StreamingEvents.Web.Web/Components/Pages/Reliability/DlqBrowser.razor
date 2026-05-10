@@ -4,6 +4,8 @@
 
 <PageTitle>Dead Letter Queue</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
@@ -14,10 +16,14 @@
                 </MudStack>
                 <MudText Typo="Typo.h4">Dead Letter Queue</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    The DLQ captures messages that could not be processed successfully. Review failure patterns here, replay recoverable messages,
-                    and move to sagas or outbox when the issue belongs to broader workflow reliability.
+                    The DLQ captures messages that could not be processed successfully. Review failure patterns and replay recoverable messages here.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Reliability"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Reliability overview
+                    </MudButton>
                     <MudButton Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Refresh"
                                Disabled="@_isLoading"
@@ -29,16 +35,6 @@
                                StartIcon="@Icons.Material.Filled.DeleteSweep"
                                OnClick="ConfirmPurge">
                         Purge all
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Sagas"
-                               StartIcon="@Icons.Material.Filled.AccountTree">
-                        Sagas
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Outbox"
-                               StartIcon="@Icons.Material.Filled.Outbox">
-                        Outbox
                     </MudButton>
                 </MudStack>
             </MudStack>
@@ -132,11 +128,11 @@
                 <MudIconButton Icon="@Icons.Material.Filled.Replay"
                                Size="Size.Small"
                                Color="Color.Primary"
-                               Title="Replay"
+                               title="Replay"
                                OnClick="@(() => OpenReplayDialog(context))" />
                 <MudIconButton Icon="@(IsExpanded(context.EntryId) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                                Size="Size.Small"
-                               Title="View"
+                               title="View"
                                OnClick="@(() => ToggleEntry(context.EntryId))" />
             </MudStack>
         </MudTd>
@@ -145,7 +141,7 @@
         @if (IsExpanded(context.EntryId))
         {
             <MudTr>
-                <MudTd ColSpan="5" Style="padding:0">
+                <MudTd colspan="5" Style="padding:0">
                     <DlqEntryDetail Entry="@context" />
                 </MudTd>
             </MudTr>

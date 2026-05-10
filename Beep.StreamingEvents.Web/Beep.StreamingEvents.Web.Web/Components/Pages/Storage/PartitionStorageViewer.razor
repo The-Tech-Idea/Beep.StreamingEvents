@@ -5,33 +5,25 @@
 
 <PageTitle>Partition Storage</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Storage</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Partitions</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Partition Storage Viewer</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Inspect segment files for a topic partition and clean up old storage when needed. Jump back to storage administration or backup workflows when the issue is broader than one partition.
+                    Inspect segment files for a topic partition and clean up old storage when needed. This page owns partition-level storage inspection and cleanup.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                     <MudButton Variant="Variant.Outlined"
                                Href="@NavConstants.Storage"
-                               StartIcon="@Icons.Material.Filled.Storage">
-                        Storage
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.StorageBackup"
-                               StartIcon="@Icons.Material.Filled.Backup">
-                        Backup / Restore
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Topics"
-                               StartIcon="@Icons.Material.Filled.Topic">
-                        Topics
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Storage overview
                     </MudButton>
                     <MudButton Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Refresh"

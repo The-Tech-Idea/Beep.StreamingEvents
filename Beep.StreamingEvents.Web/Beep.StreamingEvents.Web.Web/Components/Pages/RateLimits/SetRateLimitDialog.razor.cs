@@ -29,7 +29,7 @@ public partial class SetRateLimitDialog
 
     private async Task Submit()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_form.IsValid)
             return;
 
@@ -38,7 +38,7 @@ public partial class SetRateLimitDialog
 
         try
         {
-            var result = await AdminClient.SetRateLimitAsync(_model);
+            var result = await AdminClient.SetRateLimitAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to save rate limit";

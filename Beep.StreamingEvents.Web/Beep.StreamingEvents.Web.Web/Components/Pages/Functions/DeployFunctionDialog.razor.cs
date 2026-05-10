@@ -17,7 +17,7 @@ public partial class DeployFunctionDialog
 
     private async Task Submit()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (_form.IsValid)
         {
             _isSubmitting = true;
@@ -25,7 +25,7 @@ public partial class DeployFunctionDialog
 
             try
             {
-                var result = await AdminClient.DeployFunctionAsync(_model);
+                var result = await AdminClient.DeployFunctionAsync(_model).ConfigureAwait(false);
                 if (result.IsSuccess)
                 {
                     MudDialog.Close(DialogResult.Ok(true));

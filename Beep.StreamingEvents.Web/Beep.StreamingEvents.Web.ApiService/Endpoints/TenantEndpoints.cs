@@ -8,32 +8,32 @@ public static class TenantEndpoints
 {
     public static IEndpointRouteBuilder MapTenantEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Tenants).WithTags("Tenants").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Tenants).WithTags("Tenants");
 
         group.MapGet("/{tenantId}", async (
             string tenantId, IStreamingAdminService service, CancellationToken ct = default) =>
         {
-            var result = await service.GetTenantDetailAsync(tenantId, ct);
+            var result = await service.GetTenantDetailAsync(tenantId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetTenantDetail")
         .WithSummary("Get tenant details");
 
-        group.MapGet("/", async (
+        group.MapGet("", async (
             IStreamingAdminService service,
             int page = 1, int pageSize = 25,
             CancellationToken ct = default) =>
         {
-            var result = await service.GetTenantsAsync(new PaginationRequest { Page = page, PageSize = pageSize }, ct);
+            var result = await service.GetTenantsAsync(new PaginationRequest { Page = page, PageSize = pageSize }, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetTenants")
         .WithSummary("List active tenants");
 
-        group.MapPost("/", async (
+        group.MapPost("", async (
             TenantCreateViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.CreateTenantAsync(vm, ct);
+            var result = await service.CreateTenantAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Created($"{ApiRouteConstants.Tenants}/{vm.TenantId}", result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -44,7 +44,7 @@ public static class TenantEndpoints
         group.MapPut("/{tenantId}", async (
             string tenantId, TenantCreateViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.UpdateTenantAsync(tenantId, vm, ct);
+            var result = await service.UpdateTenantAsync(tenantId, vm, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("UpdateTenant")
@@ -53,7 +53,7 @@ public static class TenantEndpoints
         group.MapDelete("/{tenantId}", async (
             string tenantId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DeleteTenantAsync(tenantId, ct);
+            var result = await service.DeleteTenantAsync(tenantId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.NoContent() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("DeleteTenant")
@@ -62,7 +62,7 @@ public static class TenantEndpoints
         group.MapPatch("/{tenantId}/suspend", async (
             string tenantId, TenantSuspendRequest request, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.SuspendTenantAsync(tenantId, request.Reason ?? "Suspended from web admin", ct);
+            var result = await service.SuspendTenantAsync(tenantId, request.Reason ?? "Suspended from web admin", ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.NoContent() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("SuspendTenant")
@@ -71,7 +71,7 @@ public static class TenantEndpoints
         group.MapPatch("/{tenantId}/activate", async (
             string tenantId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ActivateTenantAsync(tenantId, ct);
+            var result = await service.ActivateTenantAsync(tenantId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.NoContent() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ActivateTenant")

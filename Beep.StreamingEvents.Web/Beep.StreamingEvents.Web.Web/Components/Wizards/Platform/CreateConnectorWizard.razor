@@ -2,10 +2,6 @@
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
 @using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
-@using Beep.StreamingEvents.Web.Contracts.Services
-@inject NavigationManager Nav
-@inject ISnackbar Snackbar
-@inject IStreamingAdminClient AdminClient
 
 <WizardBase Title="Create Connector"
             Steps="@_steps"
@@ -21,10 +17,25 @@
     {
         <WizardStep Title="Connector Type" Description="What do you want to connect?">
             <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <MudPaper Elevation="0" Class="beep-beginner-callout">
+                        <MudStack Spacing="1">
+                            <MudText Typo="Typo.subtitle2">Need the full connectors workspace?</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                Switch to the advanced Connectors page when you need runtime status, connector detail, or broader integration management.
+                            </MudText>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Class="align-self-start" OnClick="()=>OpenAdvancedAsync(NavConstants.Connectors)">
+                                Open advanced connectors
+                            </MudButton>
+                        </MudStack>
+                    </MudPaper>
+                </MudItem>
                 @foreach (var type in _connectorTypes)
                 {
                     <MudItem xs="12" sm="6">
-                        <MudPaper Elevation="@(_connectorType == type.Id ? 3 : 1)" Class="pa-3" Style="cursor:pointer" OnClick="@(() => _connectorType = type.Id)">
+                        <MudPaper Elevation="@(_connectorType == type.Id ? 3 : 1)"
+                                  Class="pa-3 cursor-pointer"
+                                  @onclick="@(() => SelectConnectorType(type.Id))">
                             <MudStack Spacing="1">
                                 <MudChip T="string" Size="Size.Small" Color="@(type.IsSource ? Color.Success : Color.Info)">@(type.IsSource ? "Source" : "Sink")</MudChip>
                                 <MudText Typo="Typo.subtitle2">@type.Name</MudText>
@@ -89,9 +100,9 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12">
-                    <MudLink OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
-                        <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Create a new topic
-                    </MudLink>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Select an existing topic for this connector. Create missing topics from the cluster workspace before returning to this step.
+                    </MudText>
                 </MudItem>
             </MudGrid>
         </WizardStep>
@@ -124,78 +135,3 @@
         </WizardStep>
     }
 </WizardBase>
-
-@code {
-    private readonly List<string> _steps = new() { "Type", "Configuration", "Topic Mapping", "Review" };
-    private int _currentStep;
-    private readonly HashSet<int> _completedSteps = new();
-    private string? _error;
-
-    private string _connectorType = "file-source";
-    private string _name = "";
-    private string _filePath = "";
-    private string _format = "json";
-    private string _connectionString = "";
-    private string _tableName = "";
-    private string _url = "";
-    private string _topicName = "";
-    private bool _isSource => _connectorType.Contains("source");
-
-    private bool _isValid => _currentStep switch
-    {
-        0 => !string.IsNullOrWhiteSpace(_name),
-        1 => _connectorType switch
-        {
-            "file-source" or "file-sink" => !string.IsNullOrWhiteSpace(_filePath),
-            var t when t.StartsWith("db-") => !string.IsNullOrWhiteSpace(_connectionString) && !string.IsNullOrWhiteSpace(_tableName),
-            _ => !string.IsNullOrWhiteSpace(_url)
-        },
-        2 => !string.IsNullOrWhiteSpace(_topicName),
-        3 => true,
-        _ => false
-    };
-
-    private List<TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicSummaryDto> _topics = new();
-
-    private readonly List<ConnectorTypeInfo> _connectorTypes = new()
-    {
-        new("file-source", "File Source", "Read data from a file", true, Icons.Material.Filled.Description),
-        new("db-source", "Database Source", "Read data from a database", true, Icons.Material.Filled.Storage),
-        new("http-source", "HTTP Source", "Read data from an API", true, Icons.Material.Filled.Http),
-        new("file-sink", "File Sink", "Write data to a file", false, Icons.Material.Filled.Save),
-        new("db-sink", "Database Sink", "Write data to a database", false, Icons.Material.Filled.Storage),
-        new("http-sink", "HTTP Sink", "Send data to an API", false, Icons.Material.Filled.PostAdd),
-    };
-
-    private async Task OnStepChanged(int newStep)
-    {
-        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
-        _currentStep = newStep;
-        _error = null;
-        if (newStep == 2 && _topics.Count == 0)
-        {
-            // Load topics if not already loaded
-            try
-            {
-                var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100);
-                if (result.IsSuccess) _topics = result.Value.Items.ToList();
-            }
-            catch { }
-        }
-    }
-
-    private async Task OnCreate()
-    {
-        _error = null;
-        try
-        {
-            Snackbar.Add($"Connector '{_name}' created successfully!", Severity.Success);
-            Nav.NavigateTo(NavConstants.BeginnerPlatform);
-        }
-        catch (Exception ex) { _error = $"Error: {ex.Message}"; }
-    }
-
-    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerPlatform);
-
-    private record ConnectorTypeInfo(string Id, string Name, string Description, bool IsSource, string Icon);
-}

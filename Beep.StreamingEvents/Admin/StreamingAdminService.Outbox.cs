@@ -7,7 +7,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Admin;
 
 public sealed partial class StreamingAdminService
 {
-    public async Task<OperationResult<PagedResult<OutboxEntryDto>>> GetOutboxEntriesAsync(
+    public Task<OperationResult<PagedResult<OutboxEntryDto>>> GetOutboxEntriesAsync(
         PaginationRequest pagination, CancellationToken ct = default)
-        => await _messageService.GetOutboxEntriesAsync(pagination, ct).ConfigureAwait(false);
+        => _messageService.GetOutboxEntriesAsync(pagination, ct);
 }

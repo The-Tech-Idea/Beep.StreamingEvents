@@ -17,7 +17,7 @@ public partial class RegisterClusterDialog
 
     private async Task Submit()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_form.IsValid)
             return;
 
@@ -26,7 +26,7 @@ public partial class RegisterClusterDialog
 
         try
         {
-            var result = await AdminClient.RegisterClusterAsync(_vm);
+            var result = await AdminClient.RegisterClusterAsync(_vm).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to register remote cluster";

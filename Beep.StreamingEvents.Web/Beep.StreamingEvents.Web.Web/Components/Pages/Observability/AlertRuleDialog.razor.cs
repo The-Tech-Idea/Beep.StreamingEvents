@@ -20,21 +20,21 @@ public sealed partial class AlertRuleDialog
 
     private async Task Submit()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_isValid) return;
 
         _isSaving = true;
         _error = null;
         try
         {
-            var result = await AdminClient.CreateAlertRuleAsync(_vm);
+            var result = await AdminClient.CreateAlertRuleAsync(_vm).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to create alert rule";
                 return;
             }
 
-            await OnClose.InvokeAsync(true);
+            await OnClose.InvokeAsync(true).ConfigureAwait(false);
         }
         finally
         {

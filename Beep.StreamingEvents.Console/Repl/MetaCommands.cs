@@ -46,7 +46,7 @@ internal static class MetaCommands
             return HandleClear();
 
         if (cmd == "help")
-            return await HandleHelpAsync(rest, ct);
+            return await HandleHelpAsync(rest, ct).ConfigureAwait(false);
 
         if (cmd == "history")
             return HandleHistory(rest, history);
@@ -73,14 +73,14 @@ internal static class MetaCommands
             return HandleAlias(rest, aliases);
 
         if (cmd == "run")
-            return await HandleRunAsync(rest, context, vars, aliases, scripts, ct);
+            return await HandleRunAsync(rest, context, vars, aliases, scripts, ct).ConfigureAwait(false);
 
         if (cmd == "time")
-            return await HandleTimeAsync(rest, ct);
+            return await HandleTimeAsync(rest, ct).ConfigureAwait(false);
 
         // !<n> — re-run a history entry by index
         if (cmd.StartsWith('!') && string.IsNullOrEmpty(rest))
-            return await HandleBangAsync(cmd[1..], history, ct);
+            return await HandleBangAsync(cmd[1..], history, ct).ConfigureAwait(false);
 
         return MetaResult.NotHandled;
     }
@@ -111,7 +111,7 @@ internal static class MetaCommands
             var topicParts = topic.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             helpArgs = topicParts.Concat(new[] { "--help" }).ToArray();
         }
-        await CommandDispatch.RunAsync(helpArgs);
+        await CommandDispatch.RunAsync(helpArgs).ConfigureAwait(false);
         return MetaResult.Handled;
     }
 
@@ -262,7 +262,7 @@ internal static class MetaCommands
             vars: vars,
             aliases: aliases,
             output: msg => AnsiConsole.MarkupLine($"[red]{Markup.Escape(msg)}[/]"),
-            ct: ct);
+            ct: ct).ConfigureAwait(false);
 
         AnsiConsole.MarkupLine(
             $"[dim]Script done — {stats.Succeeded}/{stats.TotalLines} " +
@@ -280,7 +280,7 @@ internal static class MetaCommands
 
         var sw   = Stopwatch.StartNew();
         var args = ShellSplit(rest);
-        await CommandDispatch.RunAsync(args);
+        await CommandDispatch.RunAsync(args).ConfigureAwait(false);
         sw.Stop();
         AnsiConsole.MarkupLine($"[dim]Elapsed: {sw.Elapsed.TotalMilliseconds:F1}ms[/]");
         return MetaResult.Handled;
@@ -305,7 +305,7 @@ internal static class MetaCommands
         }
 
         AnsiConsole.MarkupLine($"[dim]↑ {Markup.Escape(entry)}[/]");
-        await CommandDispatch.RunAsync(ShellSplit(entry));
+        await CommandDispatch.RunAsync(ShellSplit(entry)).ConfigureAwait(false);
         return MetaResult.Handled;
     }
 

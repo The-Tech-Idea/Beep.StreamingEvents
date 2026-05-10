@@ -10,11 +10,11 @@ public static class MetricsEndpoints
 {
     public static IEndpointRouteBuilder MapMetricsEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Metrics).WithTags("Metrics").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Metrics).WithTags("Metrics");
 
-        group.MapGet("/", async (IStreamingAdminService service, CancellationToken ct) =>
+        group.MapGet("", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetCurrentMetricsAsync(ct);
+            var result = await service.GetCurrentMetricsAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetCurrentMetrics")
@@ -36,7 +36,7 @@ public static class MetricsEndpoints
             var series = new Dictionary<string, MetricSeriesDto>(System.StringComparer.OrdinalIgnoreCase);
             foreach (var metric in requested)
             {
-                var result = await service.GetMetricSeriesAsync(metric, ct);
+                var result = await service.GetMetricSeriesAsync(metric, ct).ConfigureAwait(false);
                 if (!result.IsSuccess || result.Value is null)
                     return Results.Problem(result.ErrorMessage ?? $"Failed to load metric series '{metric}'", statusCode: result.StatusCode);
 
@@ -51,7 +51,7 @@ public static class MetricsEndpoints
         group.MapGet("/{metricName}", async (
             string metricName, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetMetricSeriesAsync(metricName, ct);
+            var result = await service.GetMetricSeriesAsync(metricName, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetMetricSeries")

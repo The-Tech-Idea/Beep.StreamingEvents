@@ -1,0 +1,112 @@
+@page "/tools"
+@layout Layout.AdminLayout
+@rendermode InteractiveServer
+
+@using Beep.StreamingEvents.Web.Web.Constants
+
+<PageTitle>Tools &amp; Migration</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Tools &amp; Migration</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Overview</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Tools &amp; Migration</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Use this hub for one-off migration, diagnostics, and import/export workflows. Start here when the job is operational tooling rather than a day-to-day stream, cluster, or governance task.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="LoadOverviewAsync">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Topics available</MudText>
+                        <MudText Typo="Typo.h6">@_topicCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Tool surfaces</MudText>
+                        <MudText Typo="Typo.h6">3</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Diagnostic workflows</MudText>
+                        <MudText Typo="Typo.h6">@_diagnosticWorkflowCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Import/export workflows</MudText>
+                        <MudText Typo="Typo.h6">@_importExportWorkflowCount</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadOverviewAsync" />
+
+@if (_isLoading)
+{
+    <StatCardLoadingSkeleton Cards="4" ShowAction="true" />
+}
+else
+{
+    <MudGrid Spacing="3">
+        <MudItem xs="12">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">Tool Services</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Start from this parent page, then open the child page that owns the operator task you need to complete.
+                    </MudText>
+                    <MudSimpleTable Dense="true" Hover="true">
+                        <thead>
+                            <tr>
+                                <th>Child page</th>
+                                <th>Owns</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Kafka Migration</td>
+                                <td>Migration of external Kafka topics and consumer groups into Beep Streaming.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.ToolsMigration">Open migration</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Diagnostics</td>
+                                <td>Focused health reviews before runtime or deployment changes.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.ToolsDiagnostics">Open diagnostics</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Import / Export</td>
+                                <td>Configuration and data snapshot transfer into or out of the platform.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.ToolsImportExport">Open import/export</MudButton></td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}

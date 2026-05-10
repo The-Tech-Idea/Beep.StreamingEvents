@@ -9,24 +9,24 @@ public static class KvObjectStoreEndpoints
     public static IEndpointRouteBuilder MapKvObjectStoreEndpoints(this IEndpointRouteBuilder app)
     {
         var kv = app.MapGroup(ApiRouteConstants.KvStore)
-            .WithTags("Key-Value Store").WithOpenApi();
+            .WithTags("Key-Value Store");
 
         var obj = app.MapGroup(ApiRouteConstants.ObjectStore)
-            .WithTags("Object Store").WithOpenApi();
+            .WithTags("Object Store");
 
         // ── KV Buckets ──────────────────────────────────────────────────────
 
-        kv.MapGet("/", async (IStreamingAdminService service, CancellationToken ct) =>
+        kv.MapGet("", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ListKvBucketsAsync(ct);
+            var result = await service.ListKvBucketsAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ListKvBuckets")
         .WithSummary("List all key-value buckets");
 
-        kv.MapPost("/", async (CreateKvBucketViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        kv.MapPost("", async (CreateKvBucketViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.CreateKvBucketAsync(vm, ct);
+            var result = await service.CreateKvBucketAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Created($"{ApiRouteConstants.KvStore}/{vm.BucketName}", result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -36,7 +36,7 @@ public static class KvObjectStoreEndpoints
 
         kv.MapGet("/{bucketName}", async (string bucketName, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetKvBucketStatusAsync(bucketName, ct);
+            var result = await service.GetKvBucketStatusAsync(bucketName, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetKvBucketStatus")
@@ -44,7 +44,7 @@ public static class KvObjectStoreEndpoints
 
         kv.MapDelete("/{bucketName}", async (string bucketName, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DeleteKvBucketAsync(bucketName, ct);
+            var result = await service.DeleteKvBucketAsync(bucketName, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("DeleteKvBucket")
@@ -52,17 +52,17 @@ public static class KvObjectStoreEndpoints
 
         // ── Object Store Buckets ────────────────────────────────────────────
 
-        obj.MapGet("/", async (IStreamingAdminService service, CancellationToken ct) =>
+        obj.MapGet("", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ListObjectBucketsAsync(ct);
+            var result = await service.ListObjectBucketsAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ListObjectBuckets")
         .WithSummary("List all object store buckets");
 
-        obj.MapPost("/", async (CreateObjectBucketViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        obj.MapPost("", async (CreateObjectBucketViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.CreateObjectBucketAsync(vm, ct);
+            var result = await service.CreateObjectBucketAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Created($"{ApiRouteConstants.ObjectStore}/{vm.BucketName}", result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -72,7 +72,7 @@ public static class KvObjectStoreEndpoints
 
         obj.MapGet("/{bucketName}", async (string bucketName, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetObjectBucketStatusAsync(bucketName, ct);
+            var result = await service.GetObjectBucketStatusAsync(bucketName, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetObjectBucketStatus")
@@ -80,7 +80,7 @@ public static class KvObjectStoreEndpoints
 
         obj.MapDelete("/{bucketName}", async (string bucketName, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DeleteObjectBucketAsync(bucketName, ct);
+            var result = await service.DeleteObjectBucketAsync(bucketName, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("DeleteObjectBucket")

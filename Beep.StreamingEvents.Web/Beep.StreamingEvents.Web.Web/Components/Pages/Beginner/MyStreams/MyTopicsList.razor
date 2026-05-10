@@ -1,30 +1,33 @@
 @page "/beginner/my-topics"
+@page "/beginner/clusters/{ClusterId}/my-topics"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
-@using Beep.StreamingEvents.Web.Web.Services.UX
-@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
-@inject IStreamingAdminClient AdminClient
-@inject IUIModeService ModeService
-@inject NavigationManager Nav
+@using Beep.StreamingEvents.Web.Web.Constants
+@inherits Beep.StreamingEvents.Web.Web.Components.Shared.Beginner.BeginnerClusterScopedComponentBase
 
 <div class="beep-beginner-home">
     <MudPaper Elevation="0" Class="beep-beginner-hero mb-6">
         <MudGrid Spacing="4">
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
-                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">@ClusterDisplayName</MudChip>
+                    </MudStack>
                     <MudText Typo="Typo.h3">Topics are your message channels</MudText>
                     <MudText Typo="Typo.body1" Color="Color.Secondary">
                         Create topics first, then send messages into them. If you need partitions, retention, or deeper controls,
-                        open the advanced details from any topic card.
+                        open the advanced topics workspace for the full topics view.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Class="mt-2 beep-beginner-hero-actions">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@CreateTopicRoute">
                             Create topic
                         </MudButton>
                         <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="OpenRecommendedAction">
-                            @RecommendedActionText
+                            @RecommendedStep.ActionText
+                        </MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Topics)">
+                            Open advanced topics
                         </MudButton>
                     </MudStack>
                 </MudStack>
@@ -42,13 +45,13 @@
                     else
                     {
                         <MudText Typo="Typo.caption" Class="beep-kicker">Recommended next step</MudText>
-                        <MudChip T="string" Color="@RecommendedColor" Variant="Variant.Outlined" Size="Size.Small" Class="mt-3">
-                            @RecommendedLabel
+                        <MudChip T="string" Color="@RecommendedStep.Color" Variant="Variant.Outlined" Size="Size.Small" Class="mt-3">
+                            @RecommendedStep.Label
                         </MudChip>
-                        <MudText Typo="Typo.h5" Class="mt-3 mb-1">@RecommendedTitle</MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">@RecommendedDescription</MudText>
-                        <MudButton Variant="Variant.Filled" Color="@RecommendedColor" Class="mt-4" OnClick="OpenRecommendedAction">
-                            @RecommendedActionText
+                        <MudText Typo="Typo.h5" Class="mt-3 mb-1">@RecommendedStep.Title</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@RecommendedStep.Description</MudText>
+                        <MudButton Variant="Variant.Filled" Color="@RecommendedStep.Color" Class="mt-4" OnClick="OpenRecommendedAction">
+                            @RecommendedStep.ActionText
                         </MudButton>
                     }
                 </MudPaper>
@@ -58,7 +61,7 @@
 
     @if (_error is not null)
     {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadTopics">Retry</MudLink></MudAlert>
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadTopicsAsync">Retry</MudLink></MudAlert>
     }
 
     @if (_loading)
@@ -67,7 +70,7 @@
             @for (int i = 0; i < 3; i++)
             {
                 <MudItem xs="12" sm="6" md="4">
-                    <MudSkeleton Width="100%" Height="96px" AnimationType="AnimationType.Wave" />
+                    <MudSkeleton Width="100%" Height="96px" Animation="Animation.Wave" />
                 </MudItem>
             }
         </MudGrid>
@@ -79,10 +82,10 @@
                 <SimpleMetricCard Label="Topics created" Value="@_topics.Count.ToString()" StatusColor="Color.Primary" HelpText="Each topic is a channel where messages are published" />
             </MudItem>
             <MudItem xs="12" sm="6" md="4">
-                <SimpleMetricCard Label="Total partitions" Value="@_totalPartitions.ToString()" StatusColor="Color.Info" HelpText="More partitions can help with scale and parallelism" />
+                <SimpleMetricCard Label="Total partitions" Value="@ViewState.TotalPartitions.ToString()" StatusColor="Color.Info" HelpText="More partitions can help with scale and parallelism" />
             </MudItem>
             <MudItem xs="12" sm="6" md="4">
-                <SimpleMetricCard Label="Next step" Value="@RecommendedMetricValue" StatusColor="@RecommendedColor" HelpText="What we suggest you do next from this page" />
+                <SimpleMetricCard Label="Next step" Value="@ViewState.RecommendedMetricValue" StatusColor="@RecommendedStep.Color" HelpText="What we suggest you do next from this page" />
             </MudItem>
         </MudGrid>
     }
@@ -110,7 +113,7 @@
                     <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
                         Create your first topic, then come back here to review it and send messages.
                     </MudText>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(CreateTopicRoute)">
                         <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-2" /> Create topic
                     </MudButton>
                 </MudPaper>
@@ -119,7 +122,7 @@
             {
                 @for (int i = 0; i < 3; i++)
                 {
-                    <MudSkeleton Width="100%" Height="112px" Class="mb-3" AnimationType="AnimationType.Wave" />
+                    <MudSkeleton Width="100%" Height="112px" Class="mb-3" Animation="Animation.Wave" />
                 }
             }
             else
@@ -132,7 +135,7 @@
                                 <MudStack Spacing="2">
                                     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
                                         <MudText Typo="Typo.h6">@topic.Name</MudText>
-                                        <MudChip T="string" Size="Size.Small" Color="@(topic.PartitionCount > 0 ? Color.Success : Color.Warning)" Variant="Variant.Outlined">
+                                        <MudChip T="string" Size="Size.Small" Color="@DomainService.GetPartitionColor(topic.PartitionCount)" Variant="Variant.Outlined">
                                             @topic.PartitionCount partition(s)
                                         </MudChip>
                                     </MudStack>
@@ -140,7 +143,7 @@
                                         Use this topic to publish messages from one app and consume them from another.
                                     </MudText>
                                     <MudStack Row="true" Spacing="2" Class="beep-beginner-collection-actions">
-                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSendMessage)">
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Href="@SendMessageRoute">
                                             Send message
                                         </MudButton>
                                         <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="()=>OpenAdvancedAsync(NavConstants.TopicDetail(topic.Name))">
@@ -162,13 +165,16 @@
                     Once topics exist, the usual next move is to send a test message or add a consumer.
                 </MudText>
                 <MudStack Spacing="2" Class="mt-4">
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSendMessage)">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@SendMessageRoute">
                         Send a test message
                     </MudButton>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateConsumer)">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@CreateConsumerRoute">
                         Add a consumer
                     </MudButton>
-                    <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerGettingStarted)">
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Topics)">
+                        Open advanced topics
+                    </MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Secondary" Href="@GuidedTourRoute">
                         Revisit guided tour
                     </MudButton>
                 </MudStack>
@@ -176,64 +182,3 @@
         </MudItem>
     </MudGrid>
 </div>
-
-@code {
-    private List<TopicSummaryDto> _topics = [];
-    private bool _loading;
-    private string? _error;
-    private string? _search;
-    private int _totalPartitions;
-
-    protected override async Task OnInitializedAsync() => await LoadTopics();
-
-    private async Task LoadTopics()
-    {
-        _loading = true;
-        _error = null;
-        try
-        {
-            var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100, search: _search);
-            _topics = result.IsSuccess ? result.Value.Items.ToList() : [];
-            _totalPartitions = 0;
-            foreach (var topic in _topics)
-            {
-                _totalPartitions += topic.PartitionCount;
-            }
-        }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _loading = false; }
-    }
-
-    private async Task OnSearchChanged(string? value)
-    {
-        _search = value;
-        await LoadTopics();
-    }
-
-    private string RecommendedLabel => _topics.Count == 0 ? "Start here" : "Next step";
-    private string RecommendedTitle => _topics.Count == 0 ? "Create your first topic" : "Send a message through one of these topics";
-    private string RecommendedDescription => _topics.Count == 0
-        ? "Topics are the foundation of message streaming. Start by creating one topic for your first flow."
-        : "You already have channels ready. Send a test message now to verify the flow is working.";
-    private string RecommendedActionText => _topics.Count == 0 ? "Create topic" : "Send message";
-    private string RecommendedMetricValue => _topics.Count == 0 ? "Create one" : "Send message";
-    private Color RecommendedColor => _topics.Count == 0 ? Color.Success : Color.Primary;
-
-    private void OpenRecommendedAction()
-    {
-        if (_topics.Count == 0)
-        {
-            Nav.NavigateTo(NavConstants.BeginnerCreateTopic);
-        }
-        else
-        {
-            Nav.NavigateTo(NavConstants.BeginnerSendMessage);
-        }
-    }
-
-    private async Task OpenAdvancedAsync(string route)
-    {
-        await ModeService.SetModeAsync(UIMode.Advanced);
-        Nav.NavigateTo(route);
-    }
-}

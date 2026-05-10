@@ -1,0 +1,147 @@
+@page "/topics/records/{TopicName}"
+@layout AdminLayout
+
+@using Beep.StreamingEvents.Web.Web.Constants
+
+<PageTitle>@TopicName</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+<RetryAlert Message="@(_topic is null ? _error : null)"
+            OnRetry="LoadTopicAsync" />
+
+@if (_isLoading && _topic is null)
+{
+    <StatCardLoadingSkeleton Cards="4" ShowAction="true" />
+}
+else if (_topic is { } topic)
+{
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Topic Services</MudChip>
+                        @if (topic.IsInternal)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Internal</MudChip>
+                        }
+                    </MudStack>
+                    <MudText Typo="Typo.h4">@TopicName</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        This parent page owns the topic-level work for one topic. Pick the child page that owns the work you need for this topic.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@TopicsOverviewRoute"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            @TopicsOverviewLabel
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   StartIcon="@Icons.Material.Filled.Refresh"
+                                   Disabled="@_isLoading"
+                                   OnClick="LoadTopicAsync">
+                            Refresh
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Partitions</MudText>
+                            <MudText Typo="Typo.h6">@topic.PartitionCount</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Messages</MudText>
+                            <MudText Typo="Typo.h6">@topic.MessageCount.ToString("N0")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Consumer groups</MudText>
+                            <MudText Typo="Typo.h6">@_linkedConsumerCount</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Schema subjects</MudText>
+                            <MudText Typo="Typo.h6">@_matchingSchemaSubjectCount</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @if (_error is { } err)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">@err</MudAlert>
+    }
+
+    <MudPaper Elevation="1" Class="pa-4">
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.h6">Topic Services</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Open the child page that owns this topic's detail, messages, consumer health, or schema matching.
+            </MudText>
+            <MudSimpleTable Dense="true" Hover="true">
+                <thead>
+                    <tr>
+                        <th>Child page</th>
+                        <th>Owns</th>
+                        <th>Current scope</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Topic detail</td>
+                        <td>Partitions, replication, retention, and configuration for this topic.</td>
+                        <td>@topic.PartitionCount partition(s)</td>
+                        <td>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.TopicDetail(TopicName, ClusterId)">
+                                Open detail
+                            </MudButton>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Messages</td>
+                        <td>Browse, search, and live-tail payloads for this topic.</td>
+                        <td>@topic.MessageCount.ToString("N0") known message(s)</td>
+                        <td>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.TopicMessages(TopicName, ClusterId)">
+                                Open messages
+                            </MudButton>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Consumer Groups</td>
+                        <td>Review lag and memberships for groups that read this topic.</td>
+                        <td>@_linkedConsumerCount group(s)</td>
+                        <td>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.TopicConsumers(TopicName, ClusterId)">
+                                Open consumer groups
+                            </MudButton>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Schema Registry</td>
+                        <td>Inspect schema subjects that match this topic name.</td>
+                        <td>@_matchingSchemaSubjectCount subject(s)</td>
+                        <td>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.TopicSchemas(TopicName, ClusterId)">
+                                Open schemas
+                            </MudButton>
+                        </td>
+                    </tr>
+                </tbody>
+            </MudSimpleTable>
+        </MudStack>
+    </MudPaper>
+}

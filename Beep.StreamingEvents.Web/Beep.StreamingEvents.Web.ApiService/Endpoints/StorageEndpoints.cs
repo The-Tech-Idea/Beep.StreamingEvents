@@ -8,11 +8,11 @@ public static class StorageEndpoints
 {
     public static IEndpointRouteBuilder MapStorageEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Storage).WithTags("Storage").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Storage).WithTags("Storage");
 
         group.MapGet("/providers", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetStorageProvidersAsync(ct);
+            var result = await service.GetStorageProvidersAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetStorageProviders")
@@ -20,7 +20,7 @@ public static class StorageEndpoints
 
         group.MapGet("/retention/metrics", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetRetentionMetricsAsync(ct);
+            var result = await service.GetRetentionMetricsAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetRetentionMetrics")
@@ -28,7 +28,7 @@ public static class StorageEndpoints
 
         group.MapPost("/compact", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.TriggerCompactionAsync(ct);
+            var result = await service.TriggerCompactionAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Accepted() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("TriggerCompaction")
@@ -37,7 +37,7 @@ public static class StorageEndpoints
         group.MapGet("/partitions/{topic}/{partition:int}", async (
             string topic, int partition, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetPartitionSegmentsAsync(topic, partition, ct);
+            var result = await service.GetPartitionSegmentsAsync(topic, partition, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetPartitionSegments")
@@ -46,7 +46,7 @@ public static class StorageEndpoints
         group.MapDelete("/partitions/{topic}/{partition:int}/old", async (
             string topic, int partition, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DeleteOldSegmentsAsync(topic, partition, ct);
+            var result = await service.DeleteOldSegmentsAsync(topic, partition, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.NoContent() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("DeleteOldSegments")
@@ -55,7 +55,7 @@ public static class StorageEndpoints
         group.MapPost("/switch", async (
             SwitchStorageProviderViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.SwitchStorageProviderAsync(vm, ct);
+            var result = await service.SwitchStorageProviderAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Accepted() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("SwitchStorageProvider")
@@ -64,7 +64,7 @@ public static class StorageEndpoints
         group.MapPost("/migrate", async (
             StorageMigrationViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.StartStorageMigrationAsync(vm, ct);
+            var result = await service.StartStorageMigrationAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Accepted(value: result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("StartStorageMigration")
@@ -73,7 +73,7 @@ public static class StorageEndpoints
         group.MapDelete("/migrate/{migrationId}", async (
             string migrationId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AbortStorageMigrationAsync(migrationId, ct);
+            var result = await service.AbortStorageMigrationAsync(migrationId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.NoContent() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("AbortStorageMigration")
@@ -81,7 +81,7 @@ public static class StorageEndpoints
 
         group.MapGet("/backups", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetBackupHistoryAsync(ct);
+            var result = await service.GetBackupHistoryAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetBackupHistory")
@@ -90,7 +90,7 @@ public static class StorageEndpoints
         group.MapPost("/backups", async (
             BackupRequestViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.StartBackupAsync(vm, ct);
+            var result = await service.StartBackupAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Accepted(value: result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("StartBackup")
@@ -100,7 +100,7 @@ public static class StorageEndpoints
             string backupId, RestoreRequestViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
             var request = vm with { BackupId = backupId };
-            var result = await service.RestoreBackupAsync(request, ct);
+            var result = await service.RestoreBackupAsync(request, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Accepted() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("RestoreBackup")
@@ -109,7 +109,7 @@ public static class StorageEndpoints
         group.MapDelete("/backups/{backupId}", async (
             string backupId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DeleteBackupAsync(backupId, ct);
+            var result = await service.DeleteBackupAsync(backupId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.NoContent() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("DeleteBackup")
@@ -120,7 +120,7 @@ public static class StorageEndpoints
         group.MapGet("/tiers/{topic}", async (
             string topic, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetTierDistributionAsync(topic, ct);
+            var result = await service.GetTierDistributionAsync(topic, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetTierDistribution")
@@ -128,7 +128,7 @@ public static class StorageEndpoints
 
         group.MapGet("/tiers/status", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetTierMigrationStatusAsync(ct);
+            var result = await service.GetTierMigrationStatusAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetTierMigrationStatus")
@@ -136,7 +136,7 @@ public static class StorageEndpoints
 
         group.MapPost("/tiers/migrate", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.TriggerTierMigrationAsync(ct);
+            var result = await service.TriggerTierMigrationAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Accepted() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("TriggerTierMigration")

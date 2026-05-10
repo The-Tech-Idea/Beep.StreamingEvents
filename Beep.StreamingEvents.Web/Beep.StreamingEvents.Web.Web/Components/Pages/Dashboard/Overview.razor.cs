@@ -1,83 +1,102 @@
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
-using Beep.StreamingEvents.Web.Web.Constants;
 using Beep.StreamingEvents.Web.Contracts.Services;
-using Beep.StreamingEvents.Web.Web.Services.Alerts;
-using Beep.StreamingEvents.Web.Web.Services.Dashboard;
-using Beep.StreamingEvents.Web.Web.Services.Metrics;
+using Beep.StreamingEvents.Web.Web.Constants;
 using Beep.StreamingEvents.Web.Web.Services.PageServices;
 using Beep.StreamingEvents.Web.Web.Store.Cluster;
-using Beep.StreamingEvents.Web.Web.Store.Metrics;
 using Beep.StreamingEvents.Web.Web.Store.Connectivity;
 using Beep.StreamingEvents.Web.Web.Store.SignalRConnection;
 using Fluxor;
 using Fluxor.Blazor.Web.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.SignalR.Client;
-using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Dashboard;
 
 public sealed partial class Overview : FluxorComponent, IAsyncDisposable
 {
-    private const string DashboardExportElementId = "beep-dashboard-export";
-    private const string DashboardExportFileName  = "beep-dashboard-overview";
-
-    [Inject] private IStreamingAdminClient         AdminClient        { get; set; } = default!;
-    [Inject] private IState<ClusterState>          ClusterState       { get; set; } = default!;
-    [Inject] private IState<MetricsState>          MetricsState       { get; set; } = default!;
-    [Inject] private IState<SignalRConnectionState> SignalRState       { get; set; } = default!;
-    [Inject] private IState<ConnectivityState>     ConnectivityState  { get; set; } = default!;
-    [Inject] private IDispatcher                   Dispatcher         { get; set; } = default!;
-    [Inject] private IJSRuntime                    JS                 { get; set; } = default!;
-    [Inject] private ISnackbar                     Snackbar           { get; set; } = default!;
-    [Inject] private IPollingPageService           Polling            { get; set; } = default!;
-    [Inject] private IDashboardPreferenceService   DashPrefs          { get; set; } = default!;
-    [Inject] private IMetricsHistoryService        HistoryService     { get; set; } = default!;
-    [Inject] private IAlertRulesDomainService      AlertService       { get; set; } = default!;
+    [Inject] private IStreamingAdminClient             AdminClient       { get; set; } = default!;
+    [Inject] private IState<ClusterState>            ClusterState      { get; set; } = default!;
+    [Inject] private IState<SignalRConnectionState>  SignalRState      { get; set; } = default!;
+    [Inject] private IState<ConnectivityState>       ConnectivityState { get; set; } = default!;
+    [Inject] private IDispatcher                     Dispatcher        { get; set; } = default!;
+    [Inject] private IPollingPageService             Polling           { get; set; } = default!;
 
     private bool _disposed;
-    private string _selectedTimeRangeKey = OverviewPageHelpers.Range5Minutes;
-    private bool _exportingImage;
-    private bool _exportingPdf;
-
-    private static readonly IReadOnlyList<OverviewWorkspaceSection> WorkspaceSections =
-    [
-        new("Streams", "Manage topics, messages, consumer groups, and schemas.", "Topics · Messages · Consumer Groups", Icons.Material.Filled.Stream, Color.Primary, NavConstants.Topics, "Open streams", "Core flow"),
-        new("Reliability", "Investigate failed messages and long-running delivery workflows.", "Dead Letter Queue · Sagas · Outbox", Icons.Material.Filled.HealthAndSafety, Color.Warning, NavConstants.Dlq, "Open reliability", "Operations"),
-        new("Monitoring", "Track throughput, observability, and alert rules.", "Metrics · Observability · Alert Rules", Icons.Material.Filled.MonitorHeart, Color.Info, NavConstants.Metrics, "Open monitoring", "Visibility"),
-        new("Platform", "Configure integrations, functions, query tooling, and replication.", "Connectors · Functions · BeepQL", Icons.Material.Filled.Hub, Color.Success, NavConstants.Connectors, "Open platform", "Build"),
-        new("Cluster", "Work with nodes, config, local runtime, and platform services.", "Cluster Config · Nodes · Services", Icons.Material.Filled.Dns, Color.Secondary, NavConstants.ClusterConfig, "Open cluster", "Runtime"),
-        new("Admin", "Handle tenancy, storage, security, encryption, and quotas.", "Tenants · Storage · Security", Icons.Material.Filled.AdminPanelSettings, Color.Error, NavConstants.Tenants, "Open admin", "Governance"),
-        new("Tools", "Run migrations, diagnostics, and import or export utilities.", "Migration · Diagnostics · Import / Export", Icons.Material.Filled.Build, Color.Tertiary, NavConstants.ToolsMigration, "Open tools", "Utility")
-    ];
-
-    // Computed from domain services / Fluxor state
+    private bool _isLoading;
+    private string? _error;
     private HubConnectionState _signalRState = HubConnectionState.Disconnected;
-    private bool ShowOverviewSkeletons => ClusterState.Value.IsLoading && ClusterState.Value.Summary is null;
-    private bool IsRefreshDisabled     => ClusterState.Value.IsLoading || MetricsState.Value.IsLoading || HistoryService.IsLoading;
-    private bool HasHistoricalThroughput
-        => (HistoryService.MessagesIn?.Points.Count ?? 0) > 0
-        || (HistoryService.MessagesOut?.Points.Count ?? 0) > 0;
+    private ClusterSummaryDto? _summary;
+    private IReadOnlyList<NodeSummaryDto> _snapshotNodes = [];
 
-    private OverviewTimeRangeOption _selectedTimeRange => OverviewPageHelpers.GetTimeRangeOption(_selectedTimeRangeKey);
-    private int    HealthyNodeCount    => ClusterState.Value.Summary?.Nodes.Count(n => n.Status is "Running" or "RUNNING") ?? 0;
-    private int    OfflineNodeCount    => ClusterState.Value.Summary?.Nodes.Count(n => n.Status is not ("Running" or "RUNNING")) ?? 0;
-    private int    UnderReplicatedCount => ClusterState.Value.Summary?.UnderReplicatedPartitions ?? 0;
-    private int    OfflinePartitionCount => ClusterState.Value.Summary?.OfflinePartitions ?? 0;
-
-    private Color _freshnessColor => Polling.SecondsSinceRefresh switch
+    private bool ShowOverviewSkeletons => _isLoading && Summary is null;
+    private bool IsRefreshDisabled => _isLoading;
+    private ClusterSummaryDto? Summary => _summary;
+    private IReadOnlyList<NodeSummaryDto> SnapshotNodes => _snapshotNodes;
+    private IReadOnlyList<OverviewClusterRow> ClusterRows => Summary is null
+        ? []
+        :
+        [
+            new(
+                ShortText(Summary.ClusterId, 18),
+                ClusterHealthLabel,
+                Summary.NodeCount.ToString("N0"),
+                HealthyNodeCount.ToString("N0"),
+                Summary.TopicCount.ToString("N0"),
+                Summary.TotalPartitions.ToString("N0"),
+                string.IsNullOrWhiteSpace(Summary.ClusterId) ? NavConstants.Cluster : NavConstants.ClusterDetail(Summary.ClusterId),
+                "Open cluster")
+        ];
+    private IReadOnlyList<OverviewAttentionRow> AttentionRows => Summary is null
+        ? []
+        :
+        [
+            new(
+                "Health",
+                ClusterHealthLabel,
+                Summary.OfflinePartitions > 0
+                    ? $"{Summary.OfflinePartitions:N0} partition(s) are offline and need immediate attention."
+                    : Summary.UnderReplicatedPartitions > 0
+                        ? $"{Summary.UnderReplicatedPartitions:N0} partition(s) are under replicated."
+                        : "No cluster-wide partition alerts are visible right now.",
+                ClusterHealthColor),
+            new(
+                "Leader",
+                ShortText(Summary.LeaderNodeId, 18),
+                $"{HealthyNodeCount:N0} healthy node(s) out of {SnapshotNodes.Count:N0} currently visible.",
+                Color.Secondary),
+            new(
+                "Ingress",
+                OverviewPageHelpers.FormatCount(Summary.MessagesInPerSec),
+                $"{OverviewPageHelpers.FormatBytes(Summary.BytesInPerSec)} incoming throughput.",
+                Color.Info),
+            new(
+                "Egress",
+                OverviewPageHelpers.FormatCount(Summary.MessagesOutPerSec),
+                $"{OverviewPageHelpers.FormatBytes(Summary.BytesOutPerSec)} outgoing throughput.",
+                Color.Info)
+        ];
+    private int HealthyNodeCount => SnapshotNodes.Count(node => IsHealthyNode(node.Status));
+    private int OfflineNodeCount => SnapshotNodes.Count - HealthyNodeCount;
+    private string ClusterHealthLabel => Summary switch
     {
-        <= 5  => Color.Success,
-        <= 30 => Color.Warning,
-        _     => Color.Error
+        null => "Unknown",
+        { OfflinePartitions: > 0 } => "Critical",
+        { UnderReplicatedPartitions: > 0 } => "Degraded",
+        _ => "Healthy"
     };
-
-    private Color _signalRColor => _signalRState switch
+    private Color ClusterHealthColor => Summary switch
     {
-        HubConnectionState.Connected    => Color.Success,
+        null => Color.Default,
+        { OfflinePartitions: > 0 } => Color.Error,
+        { UnderReplicatedPartitions: > 0 } => Color.Warning,
+        _ => Color.Success
+    };
+    private Color SignalRColor => _signalRState switch
+    {
+        HubConnectionState.Connected => Color.Success,
         HubConnectionState.Reconnecting => Color.Warning,
-        _                               => Color.Error
+        _ => Color.Error
     };
 
     protected override void OnInitialized()
@@ -87,187 +106,130 @@ public sealed partial class Overview : FluxorComponent, IAsyncDisposable
 
         Polling.Start(
             pollingEnabledCheck: () => ConnectivityState.Value.PollingEnabled,
-            onDataTick: () => { RefreshDataCore(); return Task.CompletedTask; },
+            onDataTick: RefreshDataAsync,
             onUiTick: async () =>
             {
                 _signalRState = SignalRState.Value.ConnectionState;
                 await InvokeAsync(StateHasChanged);
             });
 
-        SubscribeToAction<SetPollingEnabledAction>(a =>
+        if (Summary is null)
         {
-            if (!a.Enabled) return;
-            RefreshDataCore();
-            _ = InvokeAsync(async () =>
+            _ = RefreshDataAsync();
+        }
+
+        SubscribeToAction<SetPollingEnabledAction>(action =>
+        {
+            if (!action.Enabled)
             {
-                await HistoryService.RefreshAsync(_selectedTimeRangeKey);
-                await AlertService.LoadAsync();
-                await InvokeAsync(StateHasChanged);
-            });
+                return;
+            }
+
+            _ = RefreshDataAsync();
         });
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
+    private Task RefreshNowAsync()
+        => RefreshDataAsync();
 
-        await DashPrefs.LoadAsync();   // localStorage only — always fine
-        await InvokeAsync(StateHasChanged);
-
-        if (ConnectivityState.Value.PollingEnabled)
-        {
-            await AlertService.LoadAsync();
-            await HistoryService.RefreshAsync(_selectedTimeRangeKey);
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    private async Task RefreshNowAsync()
-    {
-        RefreshDataCore();
-        await HistoryService.RefreshAsync(_selectedTimeRangeKey);
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task HandleTimeRangeChangedAsync(string rangeKey)
-    {
-        _selectedTimeRangeKey = rangeKey;
-        await HistoryService.RefreshAsync(_selectedTimeRangeKey);
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private void RefreshDataCore()
+    private async Task RefreshDataAsync()
     {
         Polling.MarkRefreshed();
-        Dispatcher.Dispatch(new LoadClusterAction());
-        Dispatcher.Dispatch(new LoadCurrentMetricsAction());
-        Dispatcher.Dispatch(new LoadMetricSeriesAction(
-            [UiConstants.MetricKeyMessagesIn, UiConstants.MetricKeyMessagesOut]));
-    }
+        _isLoading = true;
+        _error = null;
 
-    // ── Alert operations (delegate to AlertService) ──────────────────
-
-    private async Task CreateAlertThresholdAsync(string presetKey)
-    {
-        var preset = AlertService.Presets.FirstOrDefault(p =>
-            string.Equals(p.Key, presetKey, StringComparison.OrdinalIgnoreCase));
-        if (preset is null) return;
-
-        if (AlertService.FindRule(preset) is not null)
-        {
-            Snackbar.Add($"{preset.Title} already has a configured rule.", Severity.Info);
-            return;
-        }
-
-        await AlertService.CreateThresholdAsync(presetKey);
-
-        if (AlertService.Error is null)
-            Snackbar.Add($"{preset.Title} threshold added.", Severity.Success);
-
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async Task ToggleAlertMuteAsync(string ruleId)
-    {
-        await AlertService.ToggleMuteAsync(ruleId);
-
-        if (AlertService.Error is null)
-        {
-            var rule = AlertService.Rules.FirstOrDefault(r =>
-                string.Equals(r.RuleId, ruleId, StringComparison.Ordinal));
-            if (rule is not null)
-                Snackbar.Add(rule.IsMuted ? "Alert rule muted." : "Alert rule unmuted.", Severity.Success);
-        }
-
-        await InvokeAsync(StateHasChanged);
-    }
-
-    // ── Export operations ─────────────────────────────────────────────
-
-    private async Task ExportDashboardImageAsync()
-    {
-        _exportingImage = true;
         try
         {
-            await JS.InvokeVoidAsync("dashboardOverview.exportAsImage", DashboardExportElementId, DashboardExportFileName);
-            Snackbar.Add("Dashboard image exported as SVG.", Severity.Success);
+            var summaryTask = AdminClient.GetClusterSummaryAsync();
+            var nodesTask = AdminClient.GetNodesAsync();
+
+            await Task.WhenAll(summaryTask, nodesTask).ConfigureAwait(false);
+
+            var summaryResult = await summaryTask.ConfigureAwait(false);
+            var nodesResult = await nodesTask.ConfigureAwait(false);
+
+            var loadedSummary = summaryResult.IsSuccess ? summaryResult.Value : null;
+            var loadedNodes = nodesResult.IsSuccess && nodesResult.Value is not null
+                ? nodesResult.Value
+                : [];
+
+            if (loadedSummary is null)
+            {
+                _error = summaryResult.ErrorMessage ?? "Failed to load cluster summary";
+            }
+            else
+            {
+                _summary = loadedSummary with
+                {
+                    NodeCount = loadedNodes.Count,
+                    Nodes = loadedNodes
+                };
+            }
+
+            if (!nodesResult.IsSuccess)
+            {
+                _error ??= nodesResult.ErrorMessage ?? "Failed to load node inventory";
+            }
+
+            _snapshotNodes = loadedNodes;
+
+            if (_summary is null && loadedNodes.Count == 0)
+            {
+                _snapshotNodes = [];
+            }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or JSDisconnectedException)
+        catch (Exception ex)
         {
-        }
-        catch (JSException ex)
-        {
-            Snackbar.Add(ex.Message, Severity.Error);
+            _summary = null;
+            _snapshotNodes = [];
+            _error = ex.Message;
         }
         finally
         {
-            _exportingImage = false;
+            _isLoading = false;
             await InvokeAsync(StateHasChanged);
         }
     }
 
-    private async Task ExportDashboardPdfAsync()
+    private static bool IsHealthyNode(string? status)
+        => string.Equals(status, "Running", StringComparison.OrdinalIgnoreCase);
+
+    private static string ShortText(string? value, int maxLength)
     {
-        _exportingPdf = true;
-        try
+        if (string.IsNullOrWhiteSpace(value))
         {
-            await JS.InvokeVoidAsync("dashboardOverview.exportAsPdf", DashboardExportElementId, "Beep Cluster Overview");
-            Snackbar.Add("Print dialog opened for PDF export.", Severity.Success);
+            return "—";
         }
-        catch (Exception ex) when (ex is InvalidOperationException or JSDisconnectedException)
-        {
-        }
-        catch (JSException ex)
-        {
-            Snackbar.Add(ex.Message, Severity.Error);
-        }
-        finally
-        {
-            _exportingPdf = false;
-            await InvokeAsync(StateHasChanged);
-        }
+
+        return value.Length <= maxLength ? value : value[..maxLength] + "…";
     }
-
-    // ── Metric helpers ────────────────────────────────────────────────
-
-    private MetricSeriesDto? GetSeries(string key) =>
-        MetricsState.Value.Series.TryGetValue(key, out var s) ? s : null;
-
-    private int? GetTrend(string key)
-    {
-        var series = GetSeries(key);
-        if (series?.Points is not { Count: >= 2 } pts) return null;
-        var last = pts[^1].Value;
-        var prev = pts[^2].Value;
-        return last > prev * 1.05 ? 1 : last < prev * 0.95 ? -1 : 0;
-    }
-
-    // ── Widget helpers (delegate to DashPrefs) ────────────────────────
-
-    private OverviewWidgetDefinition GetWidgetDefinition(string widgetId)
-        => OverviewPageHelpers.GetWidgetDefinition(widgetId);
-
-    private string GetWidgetSectionClass(string widgetId)
-        => string.Equals(DashPrefs.DropTargetWidgetId, widgetId, StringComparison.Ordinal)
-            ? "beep-dashboard-widget beep-dashboard-widget--drop-target"
-            : "beep-dashboard-widget";
 
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
         _disposed = true;
         await Polling.StopAsync();
-        await HistoryService.DisposeAsync();
         await base.DisposeAsync();
     }
 }
 
-internal sealed record OverviewWorkspaceSection(
-    string Title,
-    string Description,
-    string Examples,
-    string Icon,
-    Color Color,
+internal sealed record OverviewClusterRow(
+    string Cluster,
+    string Health,
+    string Nodes,
+    string HealthyNodes,
+    string Topics,
+    string Partitions,
     string Route,
-    string ActionText,
-    string Badge);
+    string ActionText);
+
+internal sealed record OverviewAttentionRow(
+    string Label,
+    string Value,
+    string Detail,
+    Color Color,
+    string? Badge = null);

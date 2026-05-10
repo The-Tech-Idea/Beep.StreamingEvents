@@ -7,89 +7,46 @@ namespace Beep.StreamingEvents.Web.Tests.Dashboard;
 public sealed class OverviewPageHelpersTest
 {
     [Fact]
-    public void NormalizeWidgetPreferences_AppendsMissingDefaults_AndIgnoresUnknownWidgets()
+    public void GetTimeRangeOption_ReturnsDefaultRange_WhenKeyIsUnknown()
     {
-        var widgets = OverviewPageHelpers.NormalizeWidgetPreferences(
-        [
-            new OverviewWidgetPreference { Id = OverviewPageHelpers.TopologyWidgetId, IsVisible = false },
-            new OverviewWidgetPreference { Id = "unknown-widget", IsVisible = true },
-            new OverviewWidgetPreference { Id = OverviewPageHelpers.TopologyWidgetId, IsVisible = true }
-        ]);
+        var range = OverviewPageHelpers.GetTimeRangeOption("not-a-range");
 
-        Assert.Collection(
-            widgets,
-            widget =>
-            {
-                Assert.Equal(OverviewPageHelpers.TopologyWidgetId, widget.Id);
-                Assert.False(widget.IsVisible);
-            },
-            widget => Assert.Equal(OverviewPageHelpers.PrimaryMetricsWidgetId, widget.Id),
-            widget => Assert.Equal(OverviewPageHelpers.HealthMetricsWidgetId, widget.Id),
-            widget => Assert.Equal(OverviewPageHelpers.ThroughputWidgetId, widget.Id));
+        Assert.Equal(OverviewPageHelpers.Range5Minutes, range.Key);
+        Assert.Equal("Raw", range.Resolution);
+        Assert.Equal(TimeSpan.FromMinutes(5), range.Window);
     }
 
     [Fact]
-    public void MoveWidget_ReordersDraggedWidget_BeforeDropTarget()
+    public void GetTimeRangeOption_MatchesKnownRange_CaseInsensitively()
     {
-        var widgets = OverviewPageHelpers.MoveWidget(
-            OverviewPageHelpers.DefaultWidgetPreferences,
-            OverviewPageHelpers.ThroughputWidgetId,
-            OverviewPageHelpers.HealthMetricsWidgetId);
+        var range = OverviewPageHelpers.GetTimeRangeOption("24H");
 
-        Assert.Collection(
-            widgets,
-            widget => Assert.Equal(OverviewPageHelpers.PrimaryMetricsWidgetId, widget.Id),
-            widget => Assert.Equal(OverviewPageHelpers.ThroughputWidgetId, widget.Id),
-            widget => Assert.Equal(OverviewPageHelpers.HealthMetricsWidgetId, widget.Id),
-            widget => Assert.Equal(OverviewPageHelpers.TopologyWidgetId, widget.Id));
+        Assert.Equal(OverviewPageHelpers.Range24Hours, range.Key);
+        Assert.Equal("FiveMinute", range.Resolution);
+        Assert.Equal(TimeSpan.FromHours(24), range.Window);
     }
 
-    [Fact]
-    public void SetWidgetVisibility_UpdatesRequestedWidget_AndLeavesOthersUntouched()
+    [Theory]
+    [InlineData(512d, "512 B/s")]
+    [InlineData(1_536d, "1.5 KB/s")]
+    [InlineData(2_097_152d, "2.0 MB/s")]
+    [InlineData(3_221_225_472d, "3.0 GB/s")]
+    public void FormatBytes_UsesExpectedUnits(double bytesPerSecond, string expected)
     {
-        var widgets = OverviewPageHelpers.SetWidgetVisibility(
-            OverviewPageHelpers.DefaultWidgetPreferences,
-            OverviewPageHelpers.HealthMetricsWidgetId,
-            false);
+        var formatted = OverviewPageHelpers.FormatBytes(bytesPerSecond);
 
-        Assert.Collection(
-            widgets,
-            widget =>
-            {
-                Assert.Equal(OverviewPageHelpers.PrimaryMetricsWidgetId, widget.Id);
-                Assert.True(widget.IsVisible);
-            },
-            widget =>
-            {
-                Assert.Equal(OverviewPageHelpers.HealthMetricsWidgetId, widget.Id);
-                Assert.False(widget.IsVisible);
-            },
-            widget =>
-            {
-                Assert.Equal(OverviewPageHelpers.TopologyWidgetId, widget.Id);
-                Assert.True(widget.IsVisible);
-            },
-            widget =>
-            {
-                Assert.Equal(OverviewPageHelpers.ThroughputWidgetId, widget.Id);
-                Assert.True(widget.IsVisible);
-            });
+        Assert.Equal(expected, formatted);
     }
 
-    [Fact]
-    public void ShiftWidget_MovesWidgetOneSlotTowardRequestedDirection()
+    [Theory]
+    [InlineData("messages.in rate", "messages_in_rate")]
+    [InlineData(" consumer.lag ", "consumer_lag")]
+    [InlineData(null, "")]
+    public void NormalizeAlertMetric_CanonicalizesMetricNames(string? metric, string expected)
     {
-        var widgets = OverviewPageHelpers.ShiftWidget(
-            OverviewPageHelpers.DefaultWidgetPreferences,
-            OverviewPageHelpers.ThroughputWidgetId,
-            -1);
+        var normalized = OverviewPageHelpers.NormalizeAlertMetric(metric);
 
-        Assert.Collection(
-            widgets,
-            widget => Assert.Equal(OverviewPageHelpers.PrimaryMetricsWidgetId, widget.Id),
-            widget => Assert.Equal(OverviewPageHelpers.HealthMetricsWidgetId, widget.Id),
-            widget => Assert.Equal(OverviewPageHelpers.ThroughputWidgetId, widget.Id),
-            widget => Assert.Equal(OverviewPageHelpers.TopologyWidgetId, widget.Id));
+        Assert.Equal(expected, normalized);
     }
 
     [Fact]

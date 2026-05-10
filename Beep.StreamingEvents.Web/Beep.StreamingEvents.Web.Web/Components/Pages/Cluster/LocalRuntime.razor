@@ -5,19 +5,27 @@
 
 <PageTitle>Local Runtime — Beep Streaming Admin</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster</MudChip>
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster &amp; Nodes</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Local Runtime</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Local Runtime</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Manage the node-config file used by this ApiService host at startup. This page is for the current host only; registered cluster members and shared cluster defaults live elsewhere.
+                    Manage the node-config file used by this ApiService host at startup. This page is for the current host only.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Dashboard"
+                               Href="@ClusterOverviewRoute">
+                        Cluster overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Save"
@@ -31,22 +39,6 @@
                                Disabled="@(_isLoading || _isSaving)"
                                OnClick="ReloadAsync">
                         Reload
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Color="Color.Secondary"
-                               StartIcon="@Icons.Material.Filled.Hub"
-                               Href="@NavConstants.Nodes">
-                        Registered nodes
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               StartIcon="@Icons.Material.Filled.Settings"
-                               Href="@NavConstants.ClusterConfig">
-                        Cluster config
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               StartIcon="@Icons.Material.Filled.Tune"
-                               Href="@NavConstants.AdminServices">
-                        Services
                     </MudButton>
                 </MudStack>
             </MudStack>

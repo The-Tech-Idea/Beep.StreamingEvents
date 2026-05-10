@@ -9,27 +9,27 @@ public static class RateLimitQuotaSchedulingEndpoints
     public static IEndpointRouteBuilder MapRateLimitQuotaSchedulingEndpoints(this IEndpointRouteBuilder app)
     {
         var rl = app.MapGroup(ApiRouteConstants.RateLimits)
-            .WithTags("Rate Limiting").WithOpenApi();
+            .WithTags("Rate Limiting");
 
         var quotas = app.MapGroup(ApiRouteConstants.Quotas)
-            .WithTags("Quotas").WithOpenApi();
+            .WithTags("Quotas");
 
         var sched = app.MapGroup(ApiRouteConstants.Scheduling)
-            .WithTags("Message Scheduling").WithOpenApi();
+            .WithTags("Message Scheduling");
 
         // ── Rate Limits ─────────────────────────────────────────────────────
 
         rl.MapGet("/{clientId}/{topic}", async (string clientId, string topic, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetRateLimitAsync(clientId, topic, ct);
+            var result = await service.GetRateLimitAsync(clientId, topic, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetRateLimit")
         .WithSummary("Get rate limit config for a client and topic");
 
-        rl.MapPut("/", async (SetRateLimitViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        rl.MapPut("", async (SetRateLimitViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.SetRateLimitAsync(vm, ct);
+            var result = await service.SetRateLimitAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("SetRateLimit")
@@ -37,7 +37,7 @@ public static class RateLimitQuotaSchedulingEndpoints
 
         rl.MapDelete("/{clientId}/{topic}", async (string clientId, string topic, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.RemoveRateLimitAsync(clientId, topic, ct);
+            var result = await service.RemoveRateLimitAsync(clientId, topic, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("RemoveRateLimit")
@@ -47,15 +47,15 @@ public static class RateLimitQuotaSchedulingEndpoints
 
         quotas.MapGet("/{tenantId}", async (string tenantId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetTenantQuotaAsync(tenantId, ct);
+            var result = await service.GetTenantQuotaAsync(tenantId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetTenantQuota")
         .WithSummary("Get quota configuration for a tenant");
 
-        quotas.MapPut("/", async (SetTenantQuotaViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        quotas.MapPut("", async (SetTenantQuotaViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.SetTenantQuotaAsync(vm, ct);
+            var result = await service.SetTenantQuotaAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("SetTenantQuota")
@@ -63,7 +63,7 @@ public static class RateLimitQuotaSchedulingEndpoints
 
         quotas.MapGet("/{tenantId}/usage", async (string tenantId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetTenantUsageAsync(tenantId, ct);
+            var result = await service.GetTenantUsageAsync(tenantId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetTenantUsage")
@@ -73,7 +73,7 @@ public static class RateLimitQuotaSchedulingEndpoints
 
         sched.MapGet("/{topic}", async (string topic, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ListScheduledMessagesAsync(topic, ct);
+            var result = await service.ListScheduledMessagesAsync(topic, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ListScheduledMessages")
@@ -81,7 +81,7 @@ public static class RateLimitQuotaSchedulingEndpoints
 
         sched.MapDelete("/{scheduleId}", async (string scheduleId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.CancelScheduledMessageAsync(scheduleId, ct);
+            var result = await service.CancelScheduledMessageAsync(scheduleId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("CancelScheduledMessage")

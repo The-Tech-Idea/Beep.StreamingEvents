@@ -11,6 +11,18 @@ public sealed partial class SchemaDetail
 {
     [Parameter] public string Subject { get; set; } = string.Empty;
 
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "topic")]
+    public string? TopicName { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "stream")]
+    public string? LegacyTopicName { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "cluster")]
+    public string? ClusterId { get; set; }
+
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
@@ -29,6 +41,13 @@ public sealed partial class SchemaDetail
     private MudMessageBox? _deleteBox;
 
     private List<BreadcrumbItem> _breadcrumbs = [];
+    private string? SelectedTopicName => string.IsNullOrWhiteSpace(TopicName) ? LegacyTopicName : TopicName;
+    private string SchemasRoute => string.IsNullOrWhiteSpace(SelectedTopicName)
+        ? NavConstants.SchemasForCluster(ClusterId)
+        : NavConstants.TopicSchemas(SelectedTopicName, ClusterId);
+    private string SchemasRouteLabel => string.IsNullOrWhiteSpace(SelectedTopicName)
+        ? (string.IsNullOrWhiteSpace(ClusterId) ? "All schemas" : "Cluster schemas")
+        : "Topic schemas";
 
     /// <summary>All versions of this subject from the schema list.</summary>
     private IReadOnlyList<int> AvailableVersions =>
@@ -40,18 +59,18 @@ public sealed partial class SchemaDetail
 
     protected override async Task OnParametersSetAsync()
     {
-        _breadcrumbs = BreadcrumbFactory.SchemaDetail(Subject);
+        _breadcrumbs = BreadcrumbFactory.SchemaDetail(Subject, SelectedTopicName, ClusterId);
 
         _showDiff = false;
         _previousSchema = null;
 
         if (!string.IsNullOrWhiteSpace(Subject))
-            await LoadSubjectAsync();
+            await LoadSubjectAsync().ConfigureAwait(false);
     }
 
     private async Task LoadSubjectAsync()
     {
-        await LoadSubjectVersionsAsync();
+        await LoadSubjectVersionsAsync().ConfigureAwait(false);
 
         var versions = AvailableVersions;
         if (versions.Count == 0)
@@ -63,7 +82,7 @@ public sealed partial class SchemaDetail
         if (!versions.Contains(_selectedVersion))
             _selectedVersion = versions[^1];
 
-        await LoadCurrentVersionAsync();
+        await LoadCurrentVersionAsync().ConfigureAwait(false);
     }
 
     private async Task LoadSubjectVersionsAsync()
@@ -75,7 +94,7 @@ public sealed partial class SchemaDetail
 
         while (true)
         {
-            var result = await AdminClient.GetSchemasAsync(page, PageSize);
+            var result = await AdminClient.GetSchemasAsync(page, PageSize).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _subjectVersions = [];
@@ -101,7 +120,7 @@ public sealed partial class SchemaDetail
         _selectedVersion = version;
         _showDiff = false;
         _previousSchema = null;
-        await LoadCurrentVersionAsync();
+        await LoadCurrentVersionAsync().ConfigureAwait(false);
     }
 
     private async Task LoadCurrentVersionAsync()
@@ -114,7 +133,7 @@ public sealed partial class SchemaDetail
 
         try
         {
-            var result = await AdminClient.GetSchemaDetailAsync(Subject, _selectedVersion);
+            var result = await AdminClient.GetSchemaDetailAsync(Subject, _selectedVersion).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _schema = null;
@@ -142,7 +161,7 @@ public sealed partial class SchemaDetail
 
         if (_previousSchema is null && _selectedVersion > 1)
         {
-            var previousResult = await AdminClient.GetSchemaDetailAsync(Subject, _selectedVersion - 1);
+            var previousResult = await AdminClient.GetSchemaDetailAsync(Subject, _selectedVersion - 1).ConfigureAwait(false);
             if (!previousResult.IsSuccess || previousResult.Value is null)
             {
                 _showDiff = false;
@@ -162,11 +181,11 @@ public sealed partial class SchemaDetail
         if (registered)
         {
             Snackbar.Add("New version registered.", Severity.Success);
-            await LoadSubjectVersionsAsync();
+            await LoadSubjectVersionsAsync().ConfigureAwait(false);
             if (AvailableVersions.Count > 0)
             {
                 _selectedVersion = AvailableVersions[^1];
-                await LoadCurrentVersionAsync();
+                await LoadCurrentVersionAsync().ConfigureAwait(false);
             }
         }
     }
@@ -176,10 +195,10 @@ public sealed partial class SchemaDetail
 
     private async Task PromptDelete()
     {
-        var result = await _deleteBox!.ShowAsync();
+        var result = await _deleteBox!.ShowAsync().ConfigureAwait(false);
         if (result == true)
         {
-            var deleteResult = await AdminClient.DeleteSchemaAsync(Subject, _selectedVersion);
+            var deleteResult = await AdminClient.DeleteSchemaAsync(Subject, _selectedVersion).ConfigureAwait(false);
             if (!deleteResult.IsSuccess)
             {
                 _error = deleteResult.ErrorMessage ?? $"Failed to delete schema '{Subject}' v{_selectedVersion}";
@@ -187,11 +206,11 @@ public sealed partial class SchemaDetail
             }
 
             Snackbar.Add($"Deleted {Subject} v{_selectedVersion}.", Severity.Warning);
-            await LoadSubjectVersionsAsync();
+            await LoadSubjectVersionsAsync().ConfigureAwait(false);
 
             if (AvailableVersions.Count == 0)
             {
-                Nav.NavigateTo(NavConstants.Schemas);
+                Nav.NavigateTo(SchemasRoute);
                 return;
             }
 
@@ -200,7 +219,7 @@ public sealed partial class SchemaDetail
             _showValidate = false;
             _showCompat = false;
             _previousSchema = null;
-            await LoadCurrentVersionAsync();
+            await LoadCurrentVersionAsync().ConfigureAwait(false);
         }
     }
 

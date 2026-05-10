@@ -15,6 +15,7 @@ namespace TheTechIdea.Beep.StreamandEvents
     /// </summary>
     public sealed class FileLeaderElection : ILeaderElection
     {
+        private static readonly TimeSpan s_lockRetryDelay = TimeSpan.FromMilliseconds(25);
         private static readonly JsonSerializerOptions s_json = new() { WriteIndented = false };
 
         private sealed class LeaderDoc
@@ -52,6 +53,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                await using var resourceLock = await AcquireResourceLockAsync(resourceName, cancellationToken).ConfigureAwait(false);
                 var path = LeaderPath(resourceName);
                 var now = DateTimeOffset.UtcNow;
 
@@ -86,6 +88,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                await using var resourceLock = await AcquireResourceLockAsync(resourceName, cancellationToken).ConfigureAwait(false);
                 var path = LeaderPath(resourceName);
                 if (!File.Exists(path)) return;
 
@@ -155,6 +158,7 @@ namespace TheTechIdea.Beep.StreamandEvents
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                await using var resourceLock = await AcquireResourceLockAsync(resourceName, cancellationToken).ConfigureAwait(false);
                 var path = LeaderPath(resourceName);
                 if (!File.Exists(path)) return false;
 
@@ -175,6 +179,33 @@ namespace TheTechIdea.Beep.StreamandEvents
 
         private string LeaderPath(string resourceName)
             => Path.Combine(_leaderDir, CrossPlatformPath.SanitizeName(resourceName) + ".json");
+
+        private string LeaderLockPath(string resourceName)
+            => Path.Combine(_leaderDir, CrossPlatformPath.SanitizeName(resourceName) + ".lck");
+
+        private async Task<FileStream> AcquireResourceLockAsync(string resourceName, CancellationToken cancellationToken)
+        {
+            var path = LeaderLockPath(resourceName);
+            Directory.CreateDirectory(_leaderDir);
+
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                try
+                {
+                    return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                }
+                catch (IOException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    await Task.Delay(s_lockRetryDelay, cancellationToken).ConfigureAwait(false);
+                }
+                catch (UnauthorizedAccessException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    await Task.Delay(s_lockRetryDelay, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
 
         private async Task<LeaderDoc?> TryReadLeaderAsync(string path, CancellationToken cancellationToken, string operation)
         {

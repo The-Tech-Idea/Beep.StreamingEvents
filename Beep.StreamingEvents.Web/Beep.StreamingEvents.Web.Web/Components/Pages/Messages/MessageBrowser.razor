@@ -1,5 +1,5 @@
-@page "/streams/messages"
-@page "/streams/messages/{TopicName}"
+@page "/topics/messages"
+@page "/topics/messages/{TopicName}"
 @layout AdminLayout
 @inherits FluxorComponent
 @using Beep.StreamingEvents.Web.Web.Constants
@@ -8,28 +8,25 @@
 
 @if (string.IsNullOrEmpty(TopicName))
 {
+    <MudBreadcrumbs Items="@HomeBreadcrumbs" Class="mb-2" />
+
     <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
         <MudGrid Spacing="3">
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
                     <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
                         <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Messages</MudChip>
                     </MudStack>
                     <MudText Typo="Typo.h4">Browse Messages</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        Pick a topic, inspect recent messages, and switch into topic or schema views when the issue is broader than a single message stream.
+                        Pick a topic and inspect recent messages. This page owns message browsing before you drill into a specific topic.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                         <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Topics"
-                                   StartIcon="@Icons.Material.Filled.Topic">
-                            Topics
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Schemas"
-                                   StartIcon="@Icons.Material.Filled.Schema">
-                            Schemas
+                                   Href="@TopicsWorkspaceRoute"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            @TopicsWorkspaceLabel
                         </MudButton>
                         <MudButton Variant="Variant.Outlined"
                                    StartIcon="@Icons.Material.Filled.Refresh"
@@ -144,28 +141,18 @@ else
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
                     <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
                         <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Topic Messages</MudChip>
                     </MudStack>
                     <MudText Typo="Typo.h4">Messages — @TopicName</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        Search, tail, and inspect messages for one topic. Move to topic details or schema registry when the issue belongs to configuration or payload contract rather than a specific message sample.
+                        Search, tail, and inspect messages for one topic. This page owns message-level investigation for the selected topic.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                         <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Messages"
+                                   Href="@TopicServicesRoute"
                                    StartIcon="@Icons.Material.Filled.ArrowBack">
-                            All messages
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.TopicDetail(TopicName)"
-                                   StartIcon="@Icons.Material.Filled.Topic">
-                            Topic detail
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Schemas"
-                                   StartIcon="@Icons.Material.Filled.Schema">
-                            Schemas
+                            Topic services
                         </MudButton>
                         <MudButton Variant="Variant.Outlined"
                                    StartIcon="@Icons.Material.Filled.Search"

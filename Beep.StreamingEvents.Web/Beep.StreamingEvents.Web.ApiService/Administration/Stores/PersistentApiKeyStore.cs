@@ -41,7 +41,7 @@ public sealed class PersistentApiKeyStore : IApiKeyStore
             createdBy: null,
             createdAt: DateTime.UtcNow,
             expiresAt: model.ExpiresAt?.UtcDateTime,
-            ct:        ct);
+            ct:        ct).ConfigureAwait(false);
 
         return new GenerateApiKeyResultDto
         {

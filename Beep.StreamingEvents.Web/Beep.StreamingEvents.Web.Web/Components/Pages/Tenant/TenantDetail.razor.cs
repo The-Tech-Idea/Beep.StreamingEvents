@@ -25,7 +25,7 @@ public sealed partial class TenantDetail
 
     protected override async Task OnParametersSetAsync()
     {
-        await LoadTenantAsync();
+        await LoadTenantAsync().ConfigureAwait(false);
     }
 
     private async Task LoadTenantAsync()
@@ -35,7 +35,7 @@ public sealed partial class TenantDetail
 
         try
         {
-            var result = await AdminClient.GetTenantDetailAsync(TenantId);
+            var result = await AdminClient.GetTenantDetailAsync(TenantId).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _tenant = null;
@@ -59,7 +59,7 @@ public sealed partial class TenantDetail
         if (saved)
         {
             Snackbar.Add("Tenant updated.", Severity.Success);
-            await LoadTenantAsync();
+            await LoadTenantAsync().ConfigureAwait(false);
         }
     }
 

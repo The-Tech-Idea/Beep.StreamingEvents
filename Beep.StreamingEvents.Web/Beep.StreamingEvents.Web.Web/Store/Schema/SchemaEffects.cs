@@ -9,7 +9,7 @@ public sealed class SchemaEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoad(LoadSchemasAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetSchemasAsync(action.Page, action.PageSize);
+        var result = await client.GetSchemasAsync(action.Page, action.PageSize).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadSchemasSuccessAction(result.Value));
         else
@@ -19,7 +19,7 @@ public sealed class SchemaEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadDetail(LoadSchemaDetailAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetSchemaDetailAsync(action.Subject, action.Version);
+        var result = await client.GetSchemaDetailAsync(action.Subject, action.Version).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadSchemaDetailSuccessAction(result.Value));
         else
@@ -29,7 +29,7 @@ public sealed class SchemaEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleRegister(RegisterSchemaAction action, IDispatcher dispatcher)
     {
-        var result = await client.RegisterSchemaAsync(action.Vm);
+        var result = await client.RegisterSchemaAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new RegisterSchemaSuccessAction(result.Value));
         else
@@ -39,7 +39,7 @@ public sealed class SchemaEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDelete(DeleteSchemaAction action, IDispatcher dispatcher)
     {
-        var result = await client.DeleteSchemaAsync(action.Subject, action.Version);
+        var result = await client.DeleteSchemaAsync(action.Subject, action.Version).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new DeleteSchemaSuccessAction(action.Subject, action.Version));
         else
@@ -49,7 +49,7 @@ public sealed class SchemaEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleValidate(ValidateSchemaAction action, IDispatcher dispatcher)
     {
-        var result = await client.ValidateSchemaAsync(action.Vm);
+        var result = await client.ValidateSchemaAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new ValidateSchemaSuccessAction(result.Value));
         else

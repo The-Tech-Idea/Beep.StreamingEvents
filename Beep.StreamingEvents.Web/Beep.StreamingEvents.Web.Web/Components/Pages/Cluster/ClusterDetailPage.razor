@@ -1,0 +1,100 @@
+@page "/cluster/records/{ClusterId}"
+@layout AdminLayout
+
+<PageTitle>@_pageTitle</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+<RetryAlert Message="@(_selectedCluster is null ? _error : null)"
+            OnRetry="LoadClusterAsync" />
+
+@if (_isLoading && _selectedCluster is null)
+{
+    <StatCardLoadingSkeleton Cards="4" ShowAction="true" />
+}
+else if (_selectedCluster is { } cluster)
+{
+    <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+        <MudGrid Spacing="3">
+            <MudItem xs="12" md="7">
+                <MudStack Spacing="2">
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Clusters</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Selected cluster</MudChip>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@cluster.StatusColor">@cluster.StatusText</MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.h4">@cluster.Title</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Stay at the cluster level here. Use the cluster action buttons for cluster-wide changes, then open a node or topic row to work below this level.
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NavConstants.Cluster"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            All clusters
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   StartIcon="@Icons.Material.Filled.Refresh"
+                                   Disabled="@_isLoading"
+                                   OnClick="LoadClusterAsync">
+                            Refresh
+                        </MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudItem>
+
+            <MudItem xs="12" md="5">
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Scope</MudText>
+                            <MudText Typo="Typo.h6">@cluster.ScopeLabel</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="6">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Health</MudText>
+                            <MudText Typo="Typo.h6">@cluster.StatusText</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Summary</MudText>
+                            <MudText Typo="Typo.h6">@cluster.Summary</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="12">
+                        <div class="beep-admin-inline-stat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Detail</MudText>
+                            <MudText Typo="Typo.h6">@cluster.Detail</MudText>
+                        </div>
+                    </MudItem>
+                </MudGrid>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @if (_error is { } err)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">@err</MudAlert>
+    }
+
+    <MudPaper Elevation="1" Class="overflow-hidden">
+        <MudTabs>
+            <MudTabPanel Text="Nodes">
+                <MudStack Spacing="2" Class="pa-4">
+                    <NodeInventoryPanel ClusterId="@ClusterId"
+                                        ShowHeading="false"
+                                        ShowInfoAlert="false" />
+                </MudStack>
+            </MudTabPanel>
+
+            <MudTabPanel Text="Topics">
+                <MudStack Spacing="2" Class="pa-4">
+                    <TopicInventoryPanel ClusterId="@ClusterId"
+                                        ShowHeading="false" />
+                </MudStack>
+            </MudTabPanel>
+        </MudTabs>
+    </MudPaper>
+}

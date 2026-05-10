@@ -221,7 +221,7 @@ internal sealed class NodeWizardStorageValidationService
                 var probeFile = Path.Combine(targetDirectory, $".beep-storage-probe-{Guid.NewGuid():N}.tmp");
                 try
                 {
-                    await using var stream = new FileStream(
+                    var stream = new FileStream(
                         probeFile,
                         FileMode.CreateNew,
                         FileAccess.Write,
@@ -229,9 +229,12 @@ internal sealed class NodeWizardStorageValidationService
                         bufferSize: 1,
                         FileOptions.Asynchronous | FileOptions.DeleteOnClose);
 
-                    await stream.WriteAsync(new byte[] { 0x1 }, ct).ConfigureAwait(false);
-                    await stream.FlushAsync(ct).ConfigureAwait(false);
-                    canWrite = true;
+                    await using (stream.ConfigureAwait(false))
+                    {
+                        await stream.WriteAsync(new byte[] { 0x1 }, ct).ConfigureAwait(false);
+                        await stream.FlushAsync(ct).ConfigureAwait(false);
+                        canWrite = true;
+                    }
                 }
                 catch (Exception ex)
                 {

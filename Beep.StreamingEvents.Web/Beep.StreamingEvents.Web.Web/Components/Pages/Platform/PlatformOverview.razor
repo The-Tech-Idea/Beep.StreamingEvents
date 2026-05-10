@@ -1,0 +1,118 @@
+@page "/platform"
+@layout AdminLayout
+
+@using Beep.StreamingEvents.Web.Web.Constants
+
+<PageTitle>Platform &amp; Extensions</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform &amp; Extensions</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Overview</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Platform &amp; Extensions</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Start here when the work involves integrations, stream-side automation, ad hoc query control, replication, or runtime-owned state buckets. This hub separates those platform capabilities so operators can move into the right child page without guessing which technical surface owns the job.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="LoadOverviewAsync">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Connectors</MudText>
+                        <MudText Typo="Typo.h6">@_connectorCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Running functions</MudText>
+                        <MudText Typo="Typo.h6">@_runningFunctionCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Remote clusters</MudText>
+                        <MudText Typo="Typo.h6">@_remoteClusterCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">State buckets</MudText>
+                        <MudText Typo="Typo.h6">@_storageBucketCount</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_isLoading)
+{
+    <StatCardLoadingSkeleton Cards="4" ShowAction="true" />
+}
+else
+{
+    <MudGrid Spacing="3">
+        <MudItem xs="12">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">Platform Services</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Start from this parent page, then open the child page that owns the platform work you need to complete.
+                    </MudText>
+                    <MudSimpleTable Dense="true" Hover="true">
+                        <thead>
+                            <tr>
+                                <th>Child page</th>
+                                <th>Owns</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Connectors</td>
+                                <td>Ingestion and egress integrations with external systems.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.Connectors">Open connectors</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Functions</td>
+                                <td>Platform-side automation and stream transformations with explicit runtime control.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.Functions">Open functions</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>BeepQL Console</td>
+                                <td>Data inspection, explain plans, and continuous query management.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.Query">Open BeepQL</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Geo-replication</td>
+                                <td>Remote-cluster coordination and policy-driven replication state.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.GeoReplication">Open geo-replication</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>KV / Object Store</td>
+                                <td>Runtime-owned state buckets and object payload storage.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.KvStore">Open state buckets</MudButton></td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}

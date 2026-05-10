@@ -3,6 +3,7 @@
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster
 @using Beep.StreamingEvents.Web.Contracts.Services
 @using Beep.StreamingEvents.Web.Web.Constants
+@using Beep.StreamingEvents.Web.Web.Services.Cluster
 @using System.Collections.Generic
 @using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
 @using TheTechIdea.Beep.StreamandEvents.Admin.Security
@@ -29,16 +30,21 @@
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
                     <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster</MudChip>
+                        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster &amp; Nodes</MudChip>
                         <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Node Detail</MudChip>
                         <MudChip T="string" Color="@GetStatusColor(_node.Status)" Size="Size.Small">@_node.Status</MudChip>
                         <MudChip T="string" Color="@GetRoleColor(_node.Role)" Size="Size.Small" Variant="Variant.Outlined">@_node.Role</MudChip>
                     </MudStack>
                     <MudText Typo="Typo.h4">Node: @NodeId</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        Inspect one registered node, review its hosted partitions and runtime health, and edit the persisted node config without leaving the cluster administration flow.
+                        Inspect one registered node, review its hosted partitions and runtime health, and edit the persisted node config here.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                        <MudButton Variant="Variant.Outlined"
+                                   Href="@NodesRoute"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            All nodes
+                        </MudButton>
                         <MudButton Variant="Variant.Outlined"
                                    Color="Color.Warning"
                                    StartIcon="@Icons.Material.Filled.RestartAlt"
@@ -52,21 +58,6 @@
                                    OnClick="ReassignPartitions"
                                    Disabled="@_isWorking">
                             Reassign partitions
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Nodes"
-                                   StartIcon="@Icons.Material.Filled.Dns">
-                            Nodes
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.ClusterConfig"
-                                   StartIcon="@Icons.Material.Filled.Settings">
-                            Cluster config
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.LocalRuntime"
-                                   StartIcon="@Icons.Material.Filled.SettingsEthernet">
-                            Local runtime
                         </MudButton>
                         <MudButton Variant="Variant.Outlined"
                                    Color="Color.Error"
@@ -110,34 +101,59 @@
         </MudGrid>
     </MudPaper>
 
-    @* ── Info Cards ─────────────────────────────────────────────────────── *@
     <MudGrid Spacing="3" Class="mb-4">
-        <MudItem xs="12" sm="6" md="3">
-            <MetricCard Title="Host" Value="@_node.Host" Icon="@Icons.Material.Filled.Dns" Color="Color.Primary"
-                        SubTitle="@($"Port: {_node.Port}")" />
+        <MudItem xs="12" md="7">
+            <MudPaper Elevation="1" Class="pa-4 h-100">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">Node Snapshot</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Start with the node’s runtime, load, and storage posture. Open the sections below only when you need the deeper configuration, activity, or partition detail.
+                    </MudText>
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudText Typo="Typo.subtitle2">Runtime</MudText>
+                        <MudText Typo="Typo.body1">@RuntimeStatusLabel · @_node.Role</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@_node.Host:@_node.Port · @(EffectiveUptime is null ? "Uptime unavailable" : FormatUptime(EffectiveUptime))</MudText>
+                    </MudPaper>
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudText Typo="Typo.subtitle2">Load and placement</MudText>
+                        <MudText Typo="Typo.body1">CPU @FormatPercent(_node.CpuPercent) · Memory @FormatPercent(_node.MemoryPercent)</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@_node.AssignedPartitionCount assigned partition(s) · @_hostedPartitions.Count hosted · @LaggingReplicaCount lagging replica(s)</MudText>
+                    </MudPaper>
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudText Typo="Typo.subtitle2">Storage and recent activity</MudText>
+                        <MudText Typo="Typo.body1">@(_node.StorageProvider ?? "Not configured") · @StorageLocationSummary</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@RecentActivitySummary</MudText>
+                    </MudPaper>
+                </MudStack>
+            </MudPaper>
         </MudItem>
-        <MudItem xs="12" sm="6" md="3">
-            <MetricCard Title="Partitions" Value="@_node.AssignedPartitionCount.ToString()"
-                        Icon="@Icons.Material.Filled.GridOn" Color="Color.Info" />
-        </MudItem>
-        <MudItem xs="12" sm="6" md="3">
-            <MetricCard Title="CPU" Value="@FormatPercent(_node.CpuPercent)"
-                        Icon="@Icons.Material.Filled.Memory" Color="@GetLoadColor(_node.CpuPercent)" />
-        </MudItem>
-        <MudItem xs="12" sm="6" md="3">
-            <MetricCard Title="Memory" Value="@FormatPercent(_node.MemoryPercent)"
-                        Icon="@Icons.Material.Filled.Storage" Color="@GetLoadColor(_node.MemoryPercent)" />
+        <MudItem xs="12" md="5">
+            <MudPaper Elevation="1" Class="pa-4 h-100">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">Use This Page</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Use this page when the work is specific to one node. Handle lifecycle actions, config review, and recent activity here.
+                    </MudText>
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudText Typo="Typo.subtitle2">Lifecycle actions</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Restart the node, reassign hosted partitions, or decommission the node from the hero actions above.</MudText>
+                    </MudPaper>
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudText Typo="Typo.subtitle2">Configuration review</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Use the configuration section below to inspect and edit the persisted config record for this node.</MudText>
+                    </MudPaper>
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudText Typo="Typo.subtitle2">Recent activity</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Use the recent activity section below to inspect node-scoped control-plane events without leaving this page.</MudText>
+                    </MudPaper>
+                </MudStack>
+            </MudPaper>
         </MudItem>
     </MudGrid>
 
-    @if (EffectiveUptime is not null)
-    {
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-4">Uptime: @FormatUptime(EffectiveUptime)</MudText>
-    }
-
-    @* ── Configuration ──────────────────────────────────────────────────── *@
-    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Configuration</MudText>
-    <MudPaper Elevation="1" Class="pa-4 mb-4">
+    <MudExpansionPanels Class="mb-4">
+        <MudExpansionPanel Text="Configuration" Icon="@Icons.Material.Filled.Settings">
+            <MudPaper Elevation="0" Class="pa-4">
         <div class="d-flex justify-space-between align-center mb-3" style="gap:8px;flex-wrap:wrap">
             <MudText Typo="Typo.body2" Color="Color.Secondary">Edit the persisted config record for this registered node.</MudText>
             <div class="d-flex gap-2">
@@ -202,14 +218,14 @@
                     <MudNumericField T="int" Label="Replication Factor"
                                      @bind-Value="_editReplicationFactor"
                                      Min="1" Max="99"
-                                     Variant="Variant.Outlined" Dense="true" />
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 @if (EditUsesDataDirectory)
                 {
                     <MudItem xs="12" md="4">
                         <MudTextField Label="Data Directory"
                                       @bind-Value="_editStorageValue"
-                                      Variant="Variant.Outlined" Dense="true"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                       Placeholder="./beep-data" />
                     </MudItem>
                 }
@@ -218,7 +234,7 @@
                     <MudItem xs="12" md="8">
                         <MudTextField Label="Connection String"
                                       @bind-Value="_editStorageValue"
-                                      Variant="Variant.Outlined" Dense="true" />
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
                     </MudItem>
                 }
                 <MudItem xs="12">
@@ -239,7 +255,7 @@
                                       Placeholder="http://host:port"
                                       Label="Add Seed"
                                       Variant="Variant.Outlined"
-                                      Dense="true"
+                                      Margin="Margin.Dense"
                                       Class="flex-grow-1" />
                         <MudIconButton Icon="@Icons.Material.Filled.Add"
                                        Color="Color.Primary"
@@ -277,13 +293,13 @@
         {
             <MudText Typo="Typo.body2" Color="Color.Secondary">Configuration not available.</MudText>
         }
-    </MudPaper>
+            </MudPaper>
+        </MudExpansionPanel>
 
-    @* ── Storage ────────────────────────────────────────────────────────── *@
-    @if (!string.IsNullOrEmpty(_node.StorageProvider))
-    {
-        <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Storage</MudText>
-        <MudPaper Elevation="1" Class="pa-4 mb-4">
+        @if (!string.IsNullOrEmpty(_node.StorageProvider))
+        {
+            <MudExpansionPanel Text="Storage" Icon="@Icons.Material.Filled.Storage">
+                <MudPaper Elevation="0" Class="pa-4">
             <MudGrid Spacing="2" Class="mb-2">
                 <MudItem xs="12" md="4">
                     <MudText Typo="Typo.caption" Color="Color.Secondary">Provider</MudText>
@@ -350,11 +366,12 @@
                                 SubTitle="@($"Last sample: {LastHealthSampleLabel}")" />
                 </MudItem>
             </MudGrid>
-        </MudPaper>
-    }
+                </MudPaper>
+            </MudExpansionPanel>
+        }
 
-    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Runtime Activity</MudText>
-    <MudPaper Elevation="1" Class="pa-4 mb-4">
+        <MudExpansionPanel Text="Runtime Activity" Icon="@Icons.Material.Filled.MonitorHeart">
+            <MudPaper Elevation="0" Class="pa-4">
         <MudGrid Spacing="3">
             <MudItem xs="12" sm="6" md="2">
                 <MetricCard Title="Messages In"
@@ -394,11 +411,13 @@
                             SubTitle="@($"Status: {RuntimeStatusLabel}")" />
             </MudItem>
         </MudGrid>
-    </MudPaper>
+            </MudPaper>
+        </MudExpansionPanel>
 
-    <div class="d-flex align-center justify-space-between mb-2" style="gap:8px;flex-wrap:wrap">
-        <MudText Typo="Typo.subtitle1" Style="font-weight:600">Recent Activity</MudText>
-        <div class="d-flex gap-2">
+        <MudExpansionPanel Text="Recent Activity" Icon="@Icons.Material.Filled.History">
+            <MudPaper Elevation="0" Class="pa-4">
+        <div class="d-flex align-center justify-space-between mb-2" style="gap:8px;flex-wrap:wrap">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Filter recent audit and control-plane activity for this node.</MudText>
             <MudButton Variant="Variant.Text"
                        Color="Color.Primary"
                        StartIcon="@Icons.Material.Filled.Refresh"
@@ -406,22 +425,14 @@
                        OnClick="RefreshRecentActivityAsync">
                 Refresh
             </MudButton>
-            <MudButton Variant="Variant.Text"
-                       Color="Color.Primary"
-                       Href="@NavConstants.SecurityAudit"
-                       StartIcon="@Icons.Material.Filled.OpenInNew">
-                Open Audit Log
-            </MudButton>
         </div>
-    </div>
 
-    <MudPaper Elevation="1" Class="pa-4 mb-4">
         <MudGrid Spacing="2" Class="mb-3">
             <MudItem xs="12" md="4">
                 <MudTextField Label="Principal"
                               @bind-Value="_activityFilter.Principal"
                               Variant="Variant.Outlined"
-                              Dense="true"
+                              Margin="Margin.Dense"
                               Clearable="true"
                               Disabled="@_isLoadingActivity" />
             </MudItem>
@@ -429,7 +440,7 @@
                 <MudTextField Label="Action"
                               @bind-Value="_activityFilter.Action"
                               Variant="Variant.Outlined"
-                              Dense="true"
+                              Margin="Margin.Dense"
                               Clearable="true"
                               Disabled="@_isLoadingActivity" />
             </MudItem>
@@ -524,25 +535,25 @@
                 @RecentActivitySummary
             </MudAlert>
         }
-    </MudPaper>
+            </MudPaper>
+        </MudExpansionPanel>
 
-    <MudText Typo="Typo.subtitle1" Style="font-weight:600" Class="mb-2">Hosted Partitions</MudText>
+        <MudExpansionPanel Text="Hosted Partitions" Icon="@Icons.Material.Filled.GridOn">
+            @if (_partitionWarning is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@_partitionWarning</MudAlert>
+            }
 
-    @if (_partitionWarning is not null)
-    {
-        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@_partitionWarning</MudAlert>
-    }
+            @if (_hostedPartitions.Count > 0)
+            {
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined">Leader @LeaderPartitionCount</MudChip>
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined">Replica @ReplicaPartitionCount</MudChip>
+                    <MudChip T="string" Color="@(LaggingReplicaCount > 0 ? Color.Error : Color.Success)" Variant="Variant.Outlined">Lagging @LaggingReplicaCount</MudChip>
+                </div>
 
-    @if (_hostedPartitions.Count > 0)
-    {
-        <div class="d-flex flex-wrap gap-2 mb-3">
-            <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined">Leader @LeaderPartitionCount</MudChip>
-            <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined">Replica @ReplicaPartitionCount</MudChip>
-            <MudChip T="string" Color="@(LaggingReplicaCount > 0 ? Color.Error : Color.Success)" Variant="Variant.Outlined">Lagging @LaggingReplicaCount</MudChip>
-        </div>
-
-        <MudPaper Elevation="1" Class="pa-4 mb-4">
-            <MudTable T="HostedPartitionRow" Items="@_hostedPartitions" Dense="true" Hover="true" Striped="true">
+                <MudPaper Elevation="0" Class="pa-4 mb-2">
+            <MudTable T="ClusterHostedPartitionRow" Items="@_hostedPartitions" Dense="true" Hover="true" Striped="true">
                 <HeaderContent>
                     <MudTh>Topic</MudTh>
                     <MudTh>Partition</MudTh>
@@ -573,12 +584,14 @@
                     </MudTd>
                 </RowTemplate>
             </MudTable>
-        </MudPaper>
-    }
-    else
-    {
-        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-            No hosted partitions are currently assigned to this node.
-        </MudAlert>
-    }
+                </MudPaper>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                    No hosted partitions are currently assigned to this node.
+                </MudAlert>
+            }
+        </MudExpansionPanel>
+    </MudExpansionPanels>
 }

@@ -12,7 +12,7 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod(typeof(LoadAuthConfigAction))]
     public async Task HandleLoadAuthConfig(IDispatcher dispatcher)
     {
-        var result = await client.GetAuthConfigAsync();
+        var result = await client.GetAuthConfigAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadAuthConfigSuccessAction(result.Value));
         else
@@ -22,7 +22,7 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleUpdateAuthConfig(UpdateAuthConfigAction action, IDispatcher dispatcher)
     {
-        var result = await client.UpdateAuthConfigAsync(action.Config);
+        var result = await client.UpdateAuthConfigAsync(action.Config).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new UpdateAuthConfigSuccessAction());
         else
@@ -32,7 +32,7 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod(typeof(TestAuthConnectionAction))]
     public async Task HandleTestAuthConnection(IDispatcher dispatcher)
     {
-        var result = await client.TestAuthConnectionAsync();
+        var result = await client.TestAuthConnectionAsync().ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new TestAuthConnectionSuccessAction(result.Value, null));
         else
@@ -44,7 +44,7 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod(typeof(LoadUsersAction))]
     public async Task HandleLoadUsers(IDispatcher dispatcher)
     {
-        var result = await client.GetUsersAsync();
+        var result = await client.GetUsersAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadUsersSuccessAction(result.Value));
         else
@@ -54,7 +54,7 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleAssignUserRole(AssignUserRoleAction action, IDispatcher dispatcher)
     {
-        var result = await client.AssignUserRoleAsync(action.Model);
+        var result = await client.AssignUserRoleAsync(action.Model).ConfigureAwait(false);
         if (result.IsSuccess)
         {
             dispatcher.Dispatch(new AssignUserRoleSuccessAction());
@@ -67,7 +67,7 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleRevokeUserAccess(RevokeUserAccessAction action, IDispatcher dispatcher)
     {
-        var result = await client.RevokeUserAccessAsync(action.PrincipalId);
+        var result = await client.RevokeUserAccessAsync(action.PrincipalId).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new RevokeUserAccessSuccessAction(action.PrincipalId));
         else
@@ -79,7 +79,7 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod(typeof(LoadApiKeysAction))]
     public async Task HandleLoadApiKeys(IDispatcher dispatcher)
     {
-        var result = await client.GetApiKeysAsync();
+        var result = await client.GetApiKeysAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadApiKeysSuccessAction(result.Value));
         else
@@ -89,7 +89,7 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleGenerateApiKey(GenerateApiKeyAction action, IDispatcher dispatcher)
     {
-        var result = await client.GenerateApiKeyAsync(action.Model);
+        var result = await client.GenerateApiKeyAsync(action.Model).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new GenerateApiKeySuccessAction(result.Value.KeyId, result.Value.PlainKey));
         else
@@ -99,7 +99,7 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleRevokeApiKey(RevokeApiKeyAction action, IDispatcher dispatcher)
     {
-        var result = await client.RevokeApiKeyAsync(action.KeyId);
+        var result = await client.RevokeApiKeyAsync(action.KeyId).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new RevokeApiKeySuccessAction(action.KeyId));
         else
@@ -111,10 +111,10 @@ public sealed class SecurityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadAuditLogs(LoadAuditLogsAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetAuditLogsAsync(action.Filter, action.Page, action.PageSize);
+        var result = await client.GetAuditLogsAsync(action.Filter, action.Page, action.PageSize).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
         {
-            var count = await client.GetAuditLogTotalCountAsync(action.Filter);
+            var count = await client.GetAuditLogTotalCountAsync(action.Filter).ConfigureAwait(false);
             var totalCount = count.IsSuccess ? count.Value : result.Value.Count;
             dispatcher.Dispatch(new LoadAuditLogsSuccessAction(result.Value, totalCount, action.Page));
         }

@@ -59,7 +59,7 @@ public sealed partial class StreamingAdminService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to list topics");
-            return OperationResult<PagedResult<TopicSummaryDto>>.Fail("Failed to retrieve topics", 500);
+            return OperationResult<PagedResult<TopicSummaryDto>>.Fail($"Failed to list topics: {ex.Message}", 500);
         }
     }
 
@@ -84,15 +84,7 @@ public sealed partial class StreamingAdminService
             {
                 var meta = await _storageProvider.GetTopicMetadataAsync(name, ct).ConfigureAwait(false);
                 if (meta?.Config is { } cfg)
-                {
-                    retentionDto = new RetentionPolicyDto
-                    {
-                        MaxAgeMs        = cfg.RetentionPeriod.HasValue ? (long)cfg.RetentionPeriod.Value.TotalMilliseconds : null,
-                        MaxSizeBytes    = cfg.MaxSizeBytes,
-                        MaxMessageCount = cfg.MaxMessageCount,
-                        CleanupMode     = cfg.CleanupMode.ToString(),
-                    };
-                }
+                    retentionDto = MapRetentionPolicy(cfg);
             }
             catch (Exception ex)
             {
@@ -120,7 +112,7 @@ public sealed partial class StreamingAdminService
 
             var td = _runtimeReadModel.AllTopics.FirstOrDefault(t => t.ResolvedTopicName == name);
             if (td is null)
-                return OperationResult<TopicDetailDto>.NotFound($"Topic '{name}' not found");
+                return OperationResult<TopicDetailDto>.NotFound($"Topic '{name}' not found.");
 
             return OperationResult<TopicDetailDto>.Ok(new TopicDetailDto
             {
@@ -136,7 +128,7 @@ public sealed partial class StreamingAdminService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to describe topic {Topic}", name);
-            return OperationResult<TopicDetailDto>.Fail($"Failed to describe topic '{name}'", 500);
+            return OperationResult<TopicDetailDto>.Fail($"Failed to describe topic: {ex.Message}", 500);
         }
     }
 
@@ -206,12 +198,11 @@ public sealed partial class StreamingAdminService
         }
         catch (InvalidOperationException)
         {
-            return OperationResult<bool>.Fail(
-                "Broker admin client not configured; cannot alter topic config", 501);
+            return OperationResult<bool>.Fail("Broker admin client not configured.", 501);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to update config for topic {Topic}", name);
+            _logger.LogError(ex, "Failed to update topic config for {Topic}", name);
             return OperationResult<bool>.Fail($"Failed to update topic config: {ex.Message}", 500);
         }
     }
@@ -239,6 +230,14 @@ public sealed partial class StreamingAdminService
                 : defaults.MaxSizeBytes,
         };
     }
+
+    private static RetentionPolicyDto MapRetentionPolicy(TopicStorageConfig cfg) => new()
+    {
+        MaxAgeMs        = cfg.RetentionPeriod.HasValue ? (long)cfg.RetentionPeriod.Value.TotalMilliseconds : null,
+        MaxSizeBytes    = cfg.MaxSizeBytes,
+        MaxMessageCount = cfg.MaxMessageCount,
+        CleanupMode     = cfg.CleanupMode.ToString(),
+    };
 
     private static TimeSpan? ResolveRequestedTopicRetentionPeriod(long? retentionMs, TimeSpan? defaultRetentionPeriod)
     {
@@ -274,21 +273,14 @@ public sealed partial class StreamingAdminService
         {
             var meta = await _storageProvider.GetTopicMetadataAsync(topicName, ct).ConfigureAwait(false);
             if (meta is null)
-                return OperationResult<RetentionPolicyDto>.NotFound($"Topic '{topicName}' not found");
+                return OperationResult<RetentionPolicyDto>.NotFound($"Topic '{topicName}' not found.");
 
             var cfg = meta.Config ?? TopicStorageConfig.Default;
-            var dto = new RetentionPolicyDto
-            {
-                MaxAgeMs        = cfg.RetentionPeriod.HasValue ? (long)cfg.RetentionPeriod.Value.TotalMilliseconds : null,
-                MaxSizeBytes    = cfg.MaxSizeBytes,
-                MaxMessageCount = cfg.MaxMessageCount,
-                CleanupMode     = cfg.CleanupMode.ToString(),
-            };
-            return OperationResult<RetentionPolicyDto>.Ok(dto);
+            return OperationResult<RetentionPolicyDto>.Ok(MapRetentionPolicy(cfg));
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to get retention for topic {Topic}", topicName);
+            _logger.LogError(ex, "Failed to get retention policy for {Topic}", topicName);
             return OperationResult<RetentionPolicyDto>.Fail($"Failed to get retention policy: {ex.Message}", 500);
         }
     }
@@ -300,7 +292,7 @@ public sealed partial class StreamingAdminService
         {
             var meta = await _storageProvider.GetTopicMetadataAsync(topicName, ct).ConfigureAwait(false);
             if (meta is null)
-                return OperationResult<bool>.NotFound($"Topic '{topicName}' not found");
+                return OperationResult<bool>.NotFound($"Topic '{topicName}' not found.");
 
             var existing = meta.Config ?? TopicStorageConfig.Default;
             var updated = new TopicStorageConfig
@@ -322,7 +314,7 @@ public sealed partial class StreamingAdminService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to set retention for topic {Topic}", topicName);
+            _logger.LogError(ex, "Failed to set retention policy for {Topic}", topicName);
             return OperationResult<bool>.Fail($"Failed to set retention policy: {ex.Message}", 500);
         }
     }

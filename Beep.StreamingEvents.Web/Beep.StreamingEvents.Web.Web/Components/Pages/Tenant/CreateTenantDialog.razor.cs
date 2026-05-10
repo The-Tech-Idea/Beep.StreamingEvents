@@ -38,7 +38,7 @@ public sealed partial class CreateTenantDialog
 
     private async Task Submit()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_isValid) return;
 
         _isSaving = true;
@@ -47,9 +47,9 @@ public sealed partial class CreateTenantDialog
         {
             TheTechIdea.Beep.StreamandEvents.Admin.OperationResult<TenantDto> result;
             if (EditingTenant is null)
-                result = await AdminClient.CreateTenantAsync(_vm);
+                result = await AdminClient.CreateTenantAsync(_vm).ConfigureAwait(false);
             else
-                result = await AdminClient.UpdateTenantAsync(EditingTenant.TenantId, _vm);
+                result = await AdminClient.UpdateTenantAsync(EditingTenant.TenantId, _vm).ConfigureAwait(false);
 
             if (!result.IsSuccess)
             {
@@ -57,7 +57,7 @@ public sealed partial class CreateTenantDialog
                 return;
             }
 
-            await OnClose.InvokeAsync(true);
+            await OnClose.InvokeAsync(true).ConfigureAwait(false);
         }
         finally
         {

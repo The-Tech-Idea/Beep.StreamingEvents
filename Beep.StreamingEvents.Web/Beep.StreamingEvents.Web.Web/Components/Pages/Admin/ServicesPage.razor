@@ -9,33 +9,27 @@
 @using Fluxor
 @using MudBlazor
 
+<PageTitle>Services — Beep Streaming Admin</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster &amp; Nodes</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Services</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Service Control</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Start, stop, and monitor the shared background services that keep dashboards and real-time administration working.
+                    Start, stop, and monitor the shared background services that keep cluster administration, dashboards, and real-time workflows working. This page owns service control.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                     <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Dashboard"
+                               Href="@ClusterOverviewRoute"
                                StartIcon="@Icons.Material.Filled.Dashboard">
-                        Overview
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Metrics"
-                               StartIcon="@Icons.Material.Filled.BarChart">
-                        Metrics
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.ClusterConfig"
-                               StartIcon="@Icons.Material.Filled.Settings">
-                        Cluster config
+                        Cluster overview
                     </MudButton>
                 </MudStack>
             </MudStack>

@@ -15,8 +15,8 @@ var mode = args.Length == 0 ? "repl"
 
 return mode switch
 {
-    "repl"   => await BeepRepl.RunAsync(args),
-    "daemon" => await DaemonHost.RunAsync(args),
-    _        => await CommandDispatch.RunAsync(args)
+    "repl"   => await BeepRepl.RunAsync(args).ConfigureAwait(false),
+    "daemon" => await DaemonHost.RunAsync(args).ConfigureAwait(false),
+    _        => await CommandDispatch.RunAsync(args).ConfigureAwait(false)
 };
 

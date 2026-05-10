@@ -37,14 +37,14 @@ public sealed class NodeStatusBroadcaster : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            var scope = _scopeFactory.CreateAsyncScope();
             try
             {
-                await Task.Delay(_interval, stoppingToken);
+                await Task.Delay(_interval, stoppingToken).ConfigureAwait(false);
 
-                await using var scope = _scopeFactory.CreateAsyncScope();
                 var adminService = scope.ServiceProvider.GetRequiredService<IStreamingAdminService>();
 
-                var result = await adminService.GetNodesAsync(stoppingToken);
+                var result = await adminService.GetNodesAsync(stoppingToken).ConfigureAwait(false);
                 if (!result.IsSuccess || result.Value is null)
                 {
                     _logger.LogWarning("Node status fetch failed: {Error}", result.ErrorMessage);
@@ -71,7 +71,8 @@ public sealed class NodeStatusBroadcaster : BackgroundService
 
                     await _hub.Clients
                         .Group(HubGroupNames.NodeStatus)
-                        .NodeStatusChangedAsync(vm, stoppingToken);
+                        .NodeStatusChangedAsync(vm, stoppingToken)
+                        .ConfigureAwait(false);
                 }
 
                 // Detect removed nodes.
@@ -91,7 +92,8 @@ public sealed class NodeStatusBroadcaster : BackgroundService
 
                     await _hub.Clients
                         .Group(HubGroupNames.NodeStatus)
-                        .NodeStatusChangedAsync(vm, stoppingToken);
+                        .NodeStatusChangedAsync(vm, stoppingToken)
+                        .ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -101,6 +103,10 @@ public sealed class NodeStatusBroadcaster : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error broadcasting node status.");
+            }
+            finally
+            {
+                await scope.DisposeAsync().ConfigureAwait(false);
             }
         }
 

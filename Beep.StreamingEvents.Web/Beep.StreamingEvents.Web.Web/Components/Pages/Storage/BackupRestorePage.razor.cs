@@ -2,6 +2,7 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -12,6 +13,7 @@ public sealed partial class BackupRestorePage
 {
     private static readonly IReadOnlyList<TableExportColumn<BackupInfoDto>> _backupExportColumns =
         StorageColumnRegistry.BackupColumns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.StorageBackup();
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
@@ -48,7 +50,7 @@ public sealed partial class BackupRestorePage
 
     protected override async Task OnInitializedAsync()
     {
-        await Reload();
+        await Reload().ConfigureAwait(false);
     }
 
     private async Task Reload()
@@ -58,7 +60,7 @@ public sealed partial class BackupRestorePage
 
         try
         {
-            var result = await AdminClient.GetBackupHistoryAsync();
+            var result = await AdminClient.GetBackupHistoryAsync().ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _backupHistory = [];
@@ -82,7 +84,7 @@ public sealed partial class BackupRestorePage
         if (started)
         {
             Snackbar.Add("Backup started.", Severity.Success);
-            await Reload();
+            await Reload().ConfigureAwait(false);
         }
     }
 
@@ -100,7 +102,7 @@ public sealed partial class BackupRestorePage
         if (restored)
         {
             Snackbar.Add("Restore started.", Severity.Success);
-            await Reload();
+            await Reload().ConfigureAwait(false);
         }
     }
 
@@ -114,12 +116,12 @@ public sealed partial class BackupRestorePage
             "Delete Backup",
             $"Are you sure you want to delete backup '{trimmedBackupId}'?",
             yesText: "Delete",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
 
         if (confirmed != true)
             return;
 
-        var result = await AdminClient.DeleteBackupAsync(trimmedBackupId);
+        var result = await AdminClient.DeleteBackupAsync(trimmedBackupId).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to delete backup";
@@ -127,7 +129,7 @@ public sealed partial class BackupRestorePage
         }
 
         Snackbar.Add("Backup deleted.", Severity.Warning);
-        await Reload();
+        await Reload().ConfigureAwait(false);
     }
 
     private Task ExportBackupsCsvAsync()

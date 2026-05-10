@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.PageServices;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Beep.StreamingEvents.Web.Web.Store.Observability;
 using Fluxor;
 using Fluxor.Blazor.Web.Components;
@@ -12,6 +13,8 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Observability;
 
 public sealed partial class ObservabilityDashboard : FluxorComponent, IDisposable
 {
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Observability();
+
     [Inject] private IState<ObservabilityState> _state         { get; set; } = default!;
     [Inject] private IDispatcher                Dispatcher     { get; set; } = default!;
     [Inject] private IJSRuntime                 JS             { get; set; } = default!;

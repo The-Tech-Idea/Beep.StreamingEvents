@@ -9,7 +9,7 @@ public sealed class RateLimitsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadRL(LoadRateLimitAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetRateLimitAsync(action.ClientId, action.Topic);
+        var result = await client.GetRateLimitAsync(action.ClientId, action.Topic).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadRateLimitSuccessAction(result.Value));
         else
@@ -19,7 +19,7 @@ public sealed class RateLimitsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleSetRL(SetRateLimitAction action, IDispatcher dispatcher)
     {
-        var result = await client.SetRateLimitAsync(action.Vm);
+        var result = await client.SetRateLimitAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new SetRateLimitSuccessAction(result.Value));
         else
@@ -29,7 +29,7 @@ public sealed class RateLimitsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleRemoveRL(RemoveRateLimitAction action, IDispatcher dispatcher)
     {
-        var result = await client.RemoveRateLimitAsync(action.ClientId, action.Topic);
+        var result = await client.RemoveRateLimitAsync(action.ClientId, action.Topic).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new RemoveRateLimitSuccessAction());
         else
@@ -40,7 +40,7 @@ public sealed class RateLimitsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadQuota(LoadTenantQuotaAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetTenantQuotaAsync(action.TenantId);
+        var result = await client.GetTenantQuotaAsync(action.TenantId).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadTenantQuotaSuccessAction(result.Value));
         else
@@ -50,7 +50,7 @@ public sealed class RateLimitsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleSetQuota(SetTenantQuotaAction action, IDispatcher dispatcher)
     {
-        var result = await client.SetTenantQuotaAsync(action.Vm);
+        var result = await client.SetTenantQuotaAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new SetTenantQuotaSuccessAction(result.Value));
         else
@@ -60,7 +60,7 @@ public sealed class RateLimitsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadUsage(LoadTenantUsageAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetTenantUsageAsync(action.TenantId);
+        var result = await client.GetTenantUsageAsync(action.TenantId).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadTenantUsageSuccessAction(result.Value));
         else
@@ -71,7 +71,7 @@ public sealed class RateLimitsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadSched(LoadScheduledMessagesAction action, IDispatcher dispatcher)
     {
-        var result = await client.ListScheduledMessagesAsync(action.Topic);
+        var result = await client.ListScheduledMessagesAsync(action.Topic).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadScheduledMessagesSuccessAction(result.Value));
         else
@@ -81,7 +81,7 @@ public sealed class RateLimitsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleCancelSched(CancelScheduledMessageAction action, IDispatcher dispatcher)
     {
-        var result = await client.CancelScheduledMessageAsync(action.ScheduleId);
+        var result = await client.CancelScheduledMessageAsync(action.ScheduleId).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new CancelScheduledMessageSuccessAction(action.ScheduleId));
         else

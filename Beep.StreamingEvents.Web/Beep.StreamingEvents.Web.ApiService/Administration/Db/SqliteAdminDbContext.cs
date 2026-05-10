@@ -38,8 +38,8 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
     {
         if (Interlocked.Exchange(ref _schemaCreated, 1) == 1) return;
 
-        await using var conn = await OpenAsync(ct);
-        await using var tx   = (SqliteTransaction)await conn.BeginTransactionAsync(ct);
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var tx   = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
         {
             await ExecAsync(conn, tx, """
@@ -55,9 +55,9 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                     oidc_authority TEXT,
                     oidc_client_id TEXT
                 );
-                """, ct);
+                """, ct).ConfigureAwait(false);
 
-            await using (var setupCmd = conn.CreateCommand())
+            using (var setupCmd = conn.CreateCommand())
             {
                 setupCmd.Transaction = tx;
                 setupCmd.CommandText = """
@@ -67,7 +67,7 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                     """;
                 setupCmd.Parameters.AddWithValue("@provider", "sqlite");
                 setupCmd.Parameters.AddWithValue("@path", _displayPath);
-                await setupCmd.ExecuteNonQueryAsync(ct);
+                await setupCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
             await ExecAsync(conn, tx, """
@@ -83,7 +83,7 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                     failed_login_attempts INTEGER NOT NULL DEFAULT 0,
                     locked_until          TEXT
                 );
-                """, ct);
+                """, ct).ConfigureAwait(false);
 
             await ExecAsync(conn, tx, """
                 CREATE TABLE IF NOT EXISTS admin_refresh_tokens (
@@ -95,7 +95,7 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                 );
                 CREATE INDEX IF NOT EXISTS ix_rt_user     ON admin_refresh_tokens(user_id);
                 CREATE INDEX IF NOT EXISTS ix_rt_expires  ON admin_refresh_tokens(expires_at);
-                """, ct);
+                """, ct).ConfigureAwait(false);
 
             await ExecAsync(conn, tx, """
                 CREATE TABLE IF NOT EXISTS api_keys (
@@ -109,7 +109,7 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                     expires_at  TEXT,
                     is_revoked  INTEGER NOT NULL DEFAULT 0
                 );
-                """, ct);
+                """, ct).ConfigureAwait(false);
 
             await ExecAsync(conn, tx, """
                 CREATE TABLE IF NOT EXISTS audit_log (
@@ -125,7 +125,7 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                 );
                 CREATE INDEX IF NOT EXISTS ix_audit_ts    ON audit_log(timestamp DESC);
                 CREATE INDEX IF NOT EXISTS ix_audit_user  ON audit_log(principal);
-                """, ct);
+                """, ct).ConfigureAwait(false);
 
             await ExecAsync(conn, tx, """
                 CREATE TABLE IF NOT EXISTS auth_config (
@@ -133,7 +133,7 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                     config_json         TEXT NOT NULL DEFAULT '{}'
                 );
                 INSERT OR IGNORE INTO auth_config (id) VALUES ('singleton');
-                """, ct);
+                """, ct).ConfigureAwait(false);
 
             await ExecAsync(conn, tx, """
                 CREATE TABLE IF NOT EXISTS nodes (
@@ -150,7 +150,7 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                     registered_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS ix_nodes_role ON nodes(role);
-                """, ct);
+                """, ct).ConfigureAwait(false);
 
             await ExecAsync(conn, tx, """
                 CREATE TABLE IF NOT EXISTS node_configs (
@@ -165,13 +165,13 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                     extra_json           TEXT,
                     updated_at           TEXT NOT NULL
                 );
-                """, ct);
+                """, ct).ConfigureAwait(false);
 
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
         }
         catch
         {
-            await tx.RollbackAsync(ct);
+            await tx.RollbackAsync(ct).ConfigureAwait(false);
             throw;
         }
     }
@@ -180,11 +180,11 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
 
     public async Task<AdminSetupState> GetSetupStateAsync(CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM admin_setup_state WHERE id = 'singleton'";
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        if (!await r.ReadAsync(ct))
+        using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await r.ReadAsync(ct).ConfigureAwait(false))
             return new AdminSetupState();
 
         return new AdminSetupState
@@ -204,8 +204,8 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
 
     public async Task SaveSetupStateAsync(AdminSetupState s, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO admin_setup_state
                 (id, is_complete, completed_at, schema_ver, auth_mode, db_provider, db_path, jwt_secret, oidc_authority, oidc_client_id)
@@ -232,46 +232,46 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
         cmd.Parameters.AddWithValue("@jwt",        (object?)s.JwtSecret ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@oidcAuth",   (object?)s.OidcAuthority ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@oidcClient", (object?)s.OidcClientId ?? DBNull.Value);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     // ── Admin users ─────────────────────────────────────────────────────────────
 
     public async Task<AdminUser?> GetUserByEmailAsync(string email, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM admin_users WHERE email = @email";
         cmd.Parameters.AddWithValue("@email", email.ToLowerInvariant());
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? ReadUser(r) : null;
+        using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await r.ReadAsync(ct).ConfigureAwait(false) ? ReadUser(r) : null;
     }
 
     public async Task<AdminUser?> GetUserByIdAsync(string id, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM admin_users WHERE id = @id";
         cmd.Parameters.AddWithValue("@id", id);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? ReadUser(r) : null;
+        using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await r.ReadAsync(ct).ConfigureAwait(false) ? ReadUser(r) : null;
     }
 
     public async Task<IReadOnlyList<AdminUser>> ListUsersAsync(CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM admin_users ORDER BY created_at";
-        await using var r   = await cmd.ExecuteReaderAsync(ct);
+        using var r   = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var list = new List<AdminUser>();
-        while (await r.ReadAsync(ct)) list.Add(ReadUser(r));
+        while (await r.ReadAsync(ct).ConfigureAwait(false)) list.Add(ReadUser(r));
         return list;
     }
 
     public async Task UpsertUserAsync(AdminUser u, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO admin_users
                 (id, email, display_name, password_hash, role, is_active,
@@ -299,28 +299,28 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
         cmd.Parameters.AddWithValue("@lastLogin",      (object?)u.LastLoginAt?.ToString("O") ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@failedAttempts", u.FailedLoginAttempts);
         cmd.Parameters.AddWithValue("@lockedUntil",    (object?)u.LockedUntil?.ToString("O") ?? DBNull.Value);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task DeleteUserAsync(string id, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "DELETE FROM admin_users WHERE id = @id";
         cmd.Parameters.AddWithValue("@id", id);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     // ── Refresh tokens ──────────────────────────────────────────────────────────
 
     public async Task<AdminRefreshToken?> GetRefreshTokenByHashAsync(string tokenHash, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM admin_refresh_tokens WHERE token_hash = @hash AND is_revoked = 0";
         cmd.Parameters.AddWithValue("@hash", tokenHash);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        if (!await r.ReadAsync(ct)) return null;
+        using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await r.ReadAsync(ct).ConfigureAwait(false)) return null;
         return new AdminRefreshToken
         {
             Id        = r.GetString(r.GetOrdinal("id")),
@@ -333,8 +333,8 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
 
     public async Task SaveRefreshTokenAsync(AdminRefreshToken t, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO admin_refresh_tokens (id, user_id, token_hash, expires_at, is_revoked)
             VALUES (@id, @uid, @hash, @exp, @revoked)
@@ -345,46 +345,46 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
         cmd.Parameters.AddWithValue("@hash",    t.TokenHash);
         cmd.Parameters.AddWithValue("@exp",     t.ExpiresAt.ToString("O"));
         cmd.Parameters.AddWithValue("@revoked", t.IsRevoked ? 1 : 0);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task RevokeRefreshTokenAsync(string tokenHash, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "UPDATE admin_refresh_tokens SET is_revoked = 1 WHERE token_hash = @hash";
         cmd.Parameters.AddWithValue("@hash", tokenHash);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task RevokeUserRefreshTokensAsync(string userId, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "UPDATE admin_refresh_tokens SET is_revoked = 1 WHERE user_id = @uid";
         cmd.Parameters.AddWithValue("@uid", userId);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task PurgeExpiredRefreshTokensAsync(CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "DELETE FROM admin_refresh_tokens WHERE expires_at < @now";
         cmd.Parameters.AddWithValue("@now", DateTime.UtcNow.ToString("O"));
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     // ── API keys ────────────────────────────────────────────────────────────────
 
     public async Task<IReadOnlyList<ApiKeyDto>> ListApiKeysAsync(CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM api_keys ORDER BY created_at DESC";
-        await using var r   = await cmd.ExecuteReaderAsync(ct);
+        using var r   = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var list = new List<ApiKeyDto>();
-        while (await r.ReadAsync(ct))
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
         {
             var revoked   = r.GetInt32(r.GetOrdinal("is_revoked")) == 1;
             var expiresAt = ParseDateOpt(r, "expires_at");
@@ -404,8 +404,8 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
 
     public async Task<ApiKeyRecord?> ValidateApiKeyAsync(string keyHash, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = """
             SELECT id, scopes, expires_at FROM api_keys
             WHERE key_hash = @hash AND is_revoked = 0
@@ -413,8 +413,8 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
             """;
         cmd.Parameters.AddWithValue("@hash", keyHash);
         cmd.Parameters.AddWithValue("@now",  DateTime.UtcNow.ToString("O"));
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        if (!await r.ReadAsync(ct)) return null;
+        using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await r.ReadAsync(ct).ConfigureAwait(false)) return null;
 
         var scopes    = JsonSerializer.Deserialize<string[]>(r.GetString(r.GetOrdinal("scopes"))) ?? [];
         var expiresAt = ParseDateOpt(r, "expires_at");
@@ -431,8 +431,8 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
         IReadOnlyList<string> scopes, string? createdBy, DateTime createdAt,
         DateTime? expiresAt, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO api_keys (id, name, key_prefix, key_hash, scopes, created_by, created_at, expires_at, is_revoked)
             VALUES (@id, @name, @prefix, @hash, @scopes, @createdBy, @createdAt, @expiresAt, 0)
@@ -446,24 +446,24 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
         cmd.Parameters.AddWithValue("@createdBy", (object?)createdBy ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@createdAt", createdAt.ToString("O"));
         cmd.Parameters.AddWithValue("@expiresAt", (object?)expiresAt?.ToString("O") ?? DBNull.Value);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task RevokeApiKeyAsync(string id, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "UPDATE api_keys SET is_revoked = 1 WHERE id = @id";
         cmd.Parameters.AddWithValue("@id", id);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     // ── Audit log ───────────────────────────────────────────────────────────────
 
     public async Task AppendAuditLogAsync(AuditLogEntryDto entry, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO audit_log (id, timestamp, principal, action, resource, result, details, tenant, ip_address)
             VALUES (@id, @ts, @principal, @action, @resource, @result, @details, @tenant, @ip)
@@ -477,26 +477,26 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
         cmd.Parameters.AddWithValue("@details",   (object?)entry.Details ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@tenant",    (object?)entry.Tenant ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@ip",        (object?)entry.IpAddress ?? DBNull.Value);
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<(IReadOnlyList<AuditLogEntryDto> Items, int TotalCount)> QueryAuditLogAsync(
         AuditLogFilter filter, int page, int pageSize, CancellationToken ct = default)
     {
         var (where, parms) = BuildAuditFilter(filter);
-        var total  = await CountAuditLogAsync(filter, ct);
+        var total  = await CountAuditLogAsync(filter, ct).ConfigureAwait(false);
         var offset = (page - 1) * pageSize;
 
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = $"SELECT * FROM audit_log{where} ORDER BY timestamp DESC LIMIT @limit OFFSET @offset";
         foreach (var (k, v) in parms) cmd.Parameters.AddWithValue(k, v);
         cmd.Parameters.AddWithValue("@limit",  pageSize);
         cmd.Parameters.AddWithValue("@offset", offset);
 
-        await using var r   = await cmd.ExecuteReaderAsync(ct);
+        using var r   = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var list = new List<AuditLogEntryDto>();
-        while (await r.ReadAsync(ct))
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
         {
             list.Add(new AuditLogEntryDto
             {
@@ -517,44 +517,44 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
     public async Task<int> CountAuditLogAsync(AuditLogFilter filter, CancellationToken ct = default)
     {
         var (where, parms) = BuildAuditFilter(filter);
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = $"SELECT COUNT(*) FROM audit_log{where}";
         foreach (var (k, v) in parms) cmd.Parameters.AddWithValue(k, v);
-        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct));
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false));
     }
 
     public async Task<int> PruneAuditLogAsync(DateTime olderThan, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "DELETE FROM audit_log WHERE timestamp < @cutoff";
         cmd.Parameters.AddWithValue("@cutoff", olderThan.ToString("O"));
-        return await cmd.ExecuteNonQueryAsync(ct);
+        return await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     // ── Auth config ─────────────────────────────────────────────────────────────
 
     public async Task<AuthConfigDto> GetAuthConfigAsync(CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT config_json FROM auth_config WHERE id = 'singleton'";
-        var json = await cmd.ExecuteScalarAsync(ct) as string;
+        var json = (await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false)) as string;
         if (string.IsNullOrWhiteSpace(json)) return new AuthConfigDto();
         return JsonSerializer.Deserialize<AuthConfigDto>(json) ?? new AuthConfigDto();
     }
 
     public async Task SaveAuthConfigAsync(AuthConfigDto config, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO auth_config (id, config_json) VALUES ('singleton', @json)
             ON CONFLICT(id) DO UPDATE SET config_json = excluded.config_json
             """;
         cmd.Parameters.AddWithValue("@json", JsonSerializer.Serialize(config));
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     // ── Node registry ───────────────────────────────────────────────────────────
@@ -562,31 +562,31 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
     public async Task<IReadOnlyList<TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo>> ListNodesAsync(
         CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM nodes ORDER BY registered_at";
-        await using var r   = await cmd.ExecuteReaderAsync(ct);
+        using var r   = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         var list = new List<TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo>();
-        while (await r.ReadAsync(ct)) list.Add(ReadNode(r));
+        while (await r.ReadAsync(ct).ConfigureAwait(false)) list.Add(ReadNode(r));
         return list;
     }
 
     public async Task<TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo?> GetNodeByIdAsync(
         string nodeId, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM nodes WHERE node_id = @id";
         cmd.Parameters.AddWithValue("@id", nodeId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? ReadNode(r) : null;
+        using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await r.ReadAsync(ct).ConfigureAwait(false) ? ReadNode(r) : null;
     }
 
     public async Task UpsertNodeAsync(TheTechIdea.Beep.StreamandEvents.RemoteNodeInfo node,
         CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO nodes
                 (node_id, url, role, leader_url, label, status, topic_count, uptime_ticks,
@@ -616,16 +616,16 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
         cmd.Parameters.AddWithValue("@ver",       node.Version);
         cmd.Parameters.AddWithValue("@lastProbed", node.LastProbed.ToString("O"));
         cmd.Parameters.AddWithValue("@regAt",     node.RegisteredAt.ToString("O"));
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<bool> DeleteNodeAsync(string nodeId, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "DELETE FROM nodes WHERE node_id = @id";
         cmd.Parameters.AddWithValue("@id", nodeId);
-        var affected = await cmd.ExecuteNonQueryAsync(ct);
+        var affected = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         return affected > 0;
     }
 
@@ -634,20 +634,20 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
     public async Task<TheTechIdea.Beep.StreamandEvents.NodeConfigRecord?> GetNodeConfigAsync(
         string nodeId, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "SELECT * FROM node_configs WHERE node_id = @id";
         cmd.Parameters.AddWithValue("@id", nodeId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? ReadNodeConfig(r) : null;
+        using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await r.ReadAsync(ct).ConfigureAwait(false) ? ReadNodeConfig(r) : null;
     }
 
     public async Task SaveNodeConfigAsync(string nodeId,
         TheTechIdea.Beep.StreamandEvents.NodeConfigRecord cfg,
         CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO node_configs
                 (node_id, role, port, storage_provider, storage_data_dir,
@@ -678,16 +678,16 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
                                                      ? JsonSerializer.Serialize(cfg.Extra)
                                                      : (object)DBNull.Value);
         cmd.Parameters.AddWithValue("@now",      DateTime.UtcNow.ToString("O"));
-        await cmd.ExecuteNonQueryAsync(ct);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<bool> DeleteNodeConfigAsync(string nodeId, CancellationToken ct = default)
     {
-        await using var conn = await OpenAsync(ct);
-        await using var cmd  = conn.CreateCommand();
+        using var conn = await OpenAsync(ct).ConfigureAwait(false);
+        using var cmd  = conn.CreateCommand();
         cmd.CommandText = "DELETE FROM node_configs WHERE node_id = @id";
         cmd.Parameters.AddWithValue("@id", nodeId);
-        var affected = await cmd.ExecuteNonQueryAsync(ct);
+        var affected = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         return affected > 0;
     }
 
@@ -696,11 +696,11 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
     private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
     {
         var conn = new SqliteConnection(_connectionString);
-        await conn.OpenAsync(ct);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
         // Enable WAL mode on every connection for better concurrency
-        await using var pragma = conn.CreateCommand();
+        using var pragma = conn.CreateCommand();
         pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;";
-        await pragma.ExecuteNonQueryAsync(ct);
+        await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         return conn;
     }
 
@@ -709,10 +709,10 @@ public sealed class SqliteAdminDbContext : IAdminDbContext
         foreach (var statement in sql.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (string.IsNullOrWhiteSpace(statement)) continue;
-            await using var cmd = conn.CreateCommand();
+            using var cmd = conn.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = statement;
-            await cmd.ExecuteNonQueryAsync(ct);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
     }
 

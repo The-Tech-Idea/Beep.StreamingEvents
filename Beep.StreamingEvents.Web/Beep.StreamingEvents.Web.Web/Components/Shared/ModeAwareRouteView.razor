@@ -36,11 +36,17 @@ else
     {
         if (!firstRender)
         {
+            if (_modeLoaded)
+            {
+                await AlignModeToCurrentRouteAsync();
+            }
+
             return;
         }
 
         await ModeService.LoadModeAsync();
         _modeLoaded = true;
+        await AlignModeToCurrentRouteAsync();
         _redirectPending = TryRedirect();
 
         if (!_redirectPending)
@@ -58,6 +64,19 @@ else
 
         _redirectPending = TryRedirect();
         _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task AlignModeToCurrentRouteAsync()
+    {
+        var currentPath = UIModeRoutePolicy.Normalize(Nav.ToBaseRelativePath(Nav.Uri));
+        var routeMode = UIModeRoutePolicy.GetRouteMode(currentPath);
+
+        if (routeMode is null || routeMode == ModeService.CurrentMode)
+        {
+            return;
+        }
+
+        await ModeService.SetModeAsync(routeMode.Value);
     }
 
     private bool TryRedirect()

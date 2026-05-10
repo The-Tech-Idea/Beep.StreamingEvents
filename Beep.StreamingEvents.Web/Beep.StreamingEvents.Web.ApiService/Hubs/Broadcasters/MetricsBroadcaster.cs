@@ -33,14 +33,14 @@ public sealed class MetricsBroadcaster : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            var scope = _scopeFactory.CreateAsyncScope();
             try
             {
-                await Task.Delay(_interval, stoppingToken);
+                await Task.Delay(_interval, stoppingToken).ConfigureAwait(false);
 
-                await using var scope = _scopeFactory.CreateAsyncScope();
                 var adminService = scope.ServiceProvider.GetRequiredService<IStreamingAdminService>();
 
-                var result = await adminService.GetCurrentMetricsAsync(stoppingToken);
+                var result = await adminService.GetCurrentMetricsAsync(stoppingToken).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
                     _logger.LogWarning("Metrics fetch failed: {Error}", result.ErrorMessage);
@@ -55,7 +55,8 @@ public sealed class MetricsBroadcaster : BackgroundService
 
                 await _hub.Clients
                     .Group(HubGroupNames.Metrics)
-                    .MetricsUpdatedAsync(snapshot, stoppingToken);
+                    .MetricsUpdatedAsync(snapshot, stoppingToken)
+                    .ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -64,6 +65,10 @@ public sealed class MetricsBroadcaster : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error broadcasting metrics snapshot.");
+            }
+            finally
+            {
+                await scope.DisposeAsync().ConfigureAwait(false);
             }
         }
 

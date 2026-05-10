@@ -1,4 +1,4 @@
-@page "/streams/consumers/{GroupId}"
+@page "/topics/consumers/{GroupId}"
 @layout AdminLayout
 
 <PageTitle>@GroupId — Consumer Group</PageTitle>
@@ -16,24 +16,19 @@ else if (_group is { } group)
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
                     <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
                         <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Consumer Group Detail</MudChip>
                         <MudChip T="string" Color="@StateColor(group.State)" Size="Size.Small" Variant="Variant.Outlined" Text="@DisplayState(group.State)" />
                     </MudStack>
                     <MudText Typo="Typo.h4">@group.GroupId</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        Review lag posture, member assignment, and partition offsets for this consumer group before resetting offsets or changing downstream processing.
+                        Review lag posture, member assignment, and partition offsets for this consumer group. This page owns consumer-group-specific investigation.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                         <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Consumers"
+                                   Href="@ConsumerGroupsRoute"
                                    StartIcon="@Icons.Material.Filled.ArrowBack">
-                            All consumer groups
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Topics"
-                                   StartIcon="@Icons.Material.Filled.Topic">
-                            Topics
+                            @(string.IsNullOrWhiteSpace(TopicName) ? "All consumer groups" : "Topic consumer groups")
                         </MudButton>
                         <MudButton Variant="Variant.Outlined"
                                    Color="Color.Warning"
@@ -126,7 +121,7 @@ else if (_group is { } group)
         }
     </MudPaper>
 
-    <MudTabs Elevation="1" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
+    <MudTabs Elevation="1" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-4">
         <MudTabPanel Text="Members">
             <MudTable T="ConsumerMemberDto"
                       Items="@group.Members"

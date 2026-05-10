@@ -1,12 +1,9 @@
 @page "/beginner/dlq/retry"
+@page "/beginner/clusters/{ClusterId}/dlq/retry"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
 @using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
-@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
-@inject IStreamingAdminClient AdminClient
-@inject NavigationManager Nav
-@inject ISnackbar Snackbar
+@inherits Beep.StreamingEvents.Web.Web.Components.Shared.Beginner.BeginnerClusterScopedComponentBase
 
 <WizardBase Title="Retry Failed Messages"
             Steps="@_steps"
@@ -21,6 +18,18 @@
     @if (_currentStep == 0)
     {
         <WizardStep Title="Select Messages" Description="Choose which failed messages to retry">
+            <MudPaper Elevation="0" Class="beep-beginner-callout mb-4">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle2">Need the full DLQ workspace?</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Switch to the advanced DLQ page when you need raw payload inspection, broader retry controls, or the full failed-message queue.
+                    </MudText>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" Class="align-self-start" OnClick="()=>OpenAdvancedAsync(NavConstants.Dlq)">
+                        Open advanced DLQ
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+
             @if (_loading)
             {
                 <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
@@ -32,17 +41,17 @@
             else
             {
                 <MudPaper Elevation="1" Class="pa-2">
-                    <MudCheckBox T="bool" @bind-Value="_selectAll" Label="Select All" Changed="OnSelectAllChanged" />
+                    <MudCheckBox T="bool" Value="@_selectAll" Label="Select All" ValueChanged="OnSelectAllChanged" />
                 </MudPaper>
                 <MudStack Spacing="2" Class="mt-3">
                     @foreach (var entry in _entries)
                     {
-                        <MudPaper Elevation="@(_selectedIds.Contains(entry.EntryId) ? 2 : 0)" Class="pa-3" Style="cursor:pointer" OnClick="@(() => ToggleSelect(entry.EntryId))">
+                        <MudPaper Elevation="@(_selectedIds.Contains(entry.EntryId) ? 2 : 0)" Class="pa-3" Style="cursor:pointer" @onclick="@(() => ToggleSelect(entry.EntryId))">
                             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
                                 <MudCheckBox T="bool" Value="@_selectedIds.Contains(entry.EntryId)" ReadOnly="true" />
                                 <MudStack Spacing="0" Style="flex:1">
                                     <MudText Typo="Typo.subtitle2">@entry.Topic</MudText>
-                                    <MudText Typo="Typo.body2" Color="Color.Secondary" Style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" Title="@entry.ErrorMessage">@entry.ErrorMessage</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary" Style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="@entry.ErrorMessage">@entry.ErrorMessage</MudText>
                                     <MudText Typo="Typo.caption" Color="Color.Warning">Failed @entry.RetryCount time(s) — @FormatTime(entry.EnqueuedAt)</MudText>
                                 </MudStack>
                             </MudStack>
@@ -131,110 +140,3 @@
         </WizardStep>
     }
 </WizardBase>
-
-@code {
-    private readonly List<string> _steps = new() { "Select Messages", "Retry Options", "Confirm & Retry" };
-    private int _currentStep;
-    private readonly HashSet<int> _completedSteps = new();
-    private List<DlqEntryDto> _entries = [];
-    private readonly HashSet<string> _selectedIds = new();
-    private bool _loading;
-    private string? _error;
-    private bool _retrying;
-    private int _retryProgress;
-    private int _successCount;
-    private string _strategy = "immediate";
-    private string _delay = "5m";
-    private int _maxRetries = 3;
-    private bool _modifyMessage;
-    private string _modifiedPayload = "";
-    private bool _selectAll;
-
-    private bool _isValid => _currentStep switch
-    {
-        0 => _selectedIds.Count > 0,
-        1 => true,
-        2 => true,
-        _ => false
-    };
-
-    protected override async Task OnInitializedAsync() => await LoadEntries();
-
-    private async Task LoadEntries()
-    {
-        _loading = true;
-        try
-        {
-            var result = await AdminClient.GetDlqEntriesAsync(page: 1, pageSize: 50);
-            if (result.IsSuccess) _entries = result.Value.Items.ToList();
-        }
-        catch { }
-        finally { _loading = false; }
-    }
-
-    private void ToggleSelect(string id)
-    {
-        if (_selectedIds.Contains(id)) _selectedIds.Remove(id); else _selectedIds.Add(id);
-        _selectAll = _selectedIds.Count == _entries.Count;
-    }
-
-    private void OnSelectAllChanged(bool selectAll)
-    {
-        _selectAll = selectAll;
-        if (selectAll)
-        {
-            foreach (var entry in _entries) _selectedIds.Add(entry.EntryId);
-        }
-        else
-        {
-            _selectedIds.Clear();
-        }
-    }
-
-    private async Task OnStepChanged(int newStep)
-    {
-        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
-        _currentStep = newStep;
-        _error = null;
-    }
-
-    private async Task OnRetry()
-    {
-        _error = null;
-        _retrying = true;
-        _retryProgress = 0;
-        _successCount = 0;
-        try
-        {
-            foreach (var id in _selectedIds)
-            {
-                var result = await AdminClient.ReplayDlqEntryAsync(Guid.Parse(id));
-                if (result.IsSuccess) _successCount++;
-                _retryProgress++;
-                await InvokeAsync(StateHasChanged);
-            }
-            if (_successCount == _selectedIds.Count)
-            {
-                Snackbar.Add($"All {_successCount} messages retried successfully!", Severity.Success);
-                Nav.NavigateTo(NavConstants.BeginnerDlq);
-            }
-            else if (_successCount > 0)
-            {
-                _error = $"{_successCount} succeeded, {_selectedIds.Count - _successCount} failed.";
-            }
-            else
-            {
-                _error = "All retry attempts failed.";
-            }
-        }
-        catch (Exception ex)
-        {
-            _error = $"Error: {ex.Message}";
-        }
-        finally { _retrying = false; }
-    }
-
-    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerDlq);
-    private static string FormatTime(DateTimeOffset failedAt) =>
-        $"{(DateTimeOffset.UtcNow - failedAt).TotalHours:F0}h ago";
-}

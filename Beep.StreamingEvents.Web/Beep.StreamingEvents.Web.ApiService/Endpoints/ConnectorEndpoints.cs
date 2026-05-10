@@ -8,13 +8,13 @@ public static class ConnectorEndpoints
 {
     public static IEndpointRouteBuilder MapConnectorEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Connectors).WithTags("Connectors").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Connectors).WithTags("Connectors");
 
         // ── List all deployed connectors ────────────────────────────────────
 
-        group.MapGet("/", async (IStreamingAdminService service, CancellationToken ct) =>
+        group.MapGet("", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ListConnectorsAsync(ct);
+            var result = await service.ListConnectorsAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ListConnectors")
@@ -24,7 +24,7 @@ public static class ConnectorEndpoints
 
         group.MapGet("/{name}", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetConnectorStatusAsync(name, ct);
+            var result = await service.GetConnectorStatusAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetConnectorStatus")
@@ -32,9 +32,9 @@ public static class ConnectorEndpoints
 
         // ── Deploy a new connector ──────────────────────────────────────────
 
-        group.MapPost("/", async (CreateConnectorViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        group.MapPost("", async (CreateConnectorViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.CreateConnectorAsync(vm, ct);
+            var result = await service.CreateConnectorAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Created($"{ApiRouteConstants.Connectors}/{vm.ConnectorName}", result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -46,7 +46,7 @@ public static class ConnectorEndpoints
 
         group.MapDelete("/{name}", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DeleteConnectorAsync(name, ct);
+            var result = await service.DeleteConnectorAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.NoContent() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("DeleteConnector")
@@ -56,7 +56,7 @@ public static class ConnectorEndpoints
 
         group.MapPost("/{name}/pause", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.PauseConnectorAsync(name, ct);
+            var result = await service.PauseConnectorAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("PauseConnector")
@@ -66,7 +66,7 @@ public static class ConnectorEndpoints
 
         group.MapPost("/{name}/resume", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ResumeConnectorAsync(name, ct);
+            var result = await service.ResumeConnectorAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ResumeConnector")
@@ -76,7 +76,7 @@ public static class ConnectorEndpoints
 
         group.MapPost("/{name}/restart", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.RestartConnectorAsync(name, ct);
+            var result = await service.RestartConnectorAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("RestartConnector")
@@ -86,7 +86,7 @@ public static class ConnectorEndpoints
 
         group.MapGet("/types", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetConnectorTypesAsync(ct);
+            var result = await service.GetConnectorTypesAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetConnectorTypes")

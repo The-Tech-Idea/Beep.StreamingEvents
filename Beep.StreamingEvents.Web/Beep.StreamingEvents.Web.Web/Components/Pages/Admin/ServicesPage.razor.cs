@@ -1,4 +1,5 @@
 using Beep.StreamingEvents.Web.Web.Services;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Beep.StreamingEvents.Web.Web.Store.Connectivity;
 using Fluxor;
 using Fluxor.Blazor.Web.Components;
@@ -9,8 +10,19 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Admin;
 
 public sealed partial class ServicesPage : FluxorComponent
 {
+    [SupplyParameterFromQuery(Name = "cluster")] public string? ClusterId { get; set; }
+
     [Inject] private IState<ConnectivityState> Connectivity { get; set; } = default!;
     [Inject] private IDispatcher Dispatcher { get; set; } = default!;
+
+    private IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.ClusterServices();
+    private string ClusterOverviewRoute => string.IsNullOrWhiteSpace(ClusterId) ? Beep.StreamingEvents.Web.Web.Constants.NavConstants.Cluster : Beep.StreamingEvents.Web.Web.Constants.NavConstants.ClusterDetail(ClusterId);
+
+    protected override void OnParametersSet()
+    {
+        _breadcrumbs = BreadcrumbFactory.ClusterServices(ClusterId);
+        base.OnParametersSet();
+    }
 
     // ── Hub control helpers ───────────────────────────────────────────────
 

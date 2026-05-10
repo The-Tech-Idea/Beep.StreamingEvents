@@ -1,0 +1,118 @@
+@page "/admin"
+@layout AdminLayout
+
+@using Beep.StreamingEvents.Web.Web.Constants
+
+<PageTitle>Governance / Admin Workspace</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Governance / Admin Workspace</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Overview</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Governance / Admin Workspace</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Start here when the change belongs to tenancy, quotas, storage, security posture, or encryption policy. This hub keeps those governance controls visible as one family so operators can move into the right child page without treating Security as the accidental parent for everything else.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="LoadOverviewAsync">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Tenants</MudText>
+                        <MudText Typo="Typo.h6">@_tenantCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Storage providers</MudText>
+                        <MudText Typo="Typo.h6">@_storageProviderCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Active API keys</MudText>
+                        <MudText Typo="Typo.h6">@_activeApiKeyCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Encryption keys</MudText>
+                        <MudText Typo="Typo.h6">@_encryptionKeyCount</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (_isLoading)
+{
+    <StatCardLoadingSkeleton Cards="4" ShowAction="true" />
+}
+else
+{
+    <MudGrid Spacing="3">
+        <MudItem xs="12">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">Governance Services</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Start from this parent page, then open the child page that owns the governance controls you need to adjust.
+                    </MudText>
+                    <MudSimpleTable Dense="true" Hover="true">
+                        <thead>
+                            <tr>
+                                <th>Child page</th>
+                                <th>Owns</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Tenants</td>
+                                <td>Tenant boundaries, lifecycle, and ownership.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.Tenants">Open tenants</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Rate Limits &amp; Quotas</td>
+                                <td>Throughput ceilings and tenant usage pressure.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.RateLimits">Open rate limits</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Storage</td>
+                                <td>Provider health, migrations, backup, and retention posture.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.Storage">Open storage</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Security &amp; ACL</td>
+                                <td>Users, authentication posture, API keys, and audit visibility.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.Security">Open security</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Encryption</td>
+                                <td>Key rotation and encryption policy inspection.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.Encryption">Open encryption</MudButton></td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}

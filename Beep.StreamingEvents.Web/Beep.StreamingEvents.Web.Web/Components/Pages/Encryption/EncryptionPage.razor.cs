@@ -1,6 +1,7 @@
-using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Encryption;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -12,8 +13,10 @@ public partial class EncryptionPage
 {
     private static readonly IReadOnlyList<TableExportColumn<string>> _keyExportColumns =
         EncryptionColumnRegistry.KeyColumns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Encryption();
 
-    [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+    [Inject] private IEncryptionPageService PageService { get; set; } = default!;
+    [Inject] private IEncryptionWorkflowDomainService WorkflowService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
@@ -28,16 +31,12 @@ public partial class EncryptionPage
     private IReadOnlyList<string> _keys = [];
     private string? _selectedTopic;
     private TopicEncryptionConfig? _topicConfig;
-    private string TopicConfigStatus => _topicConfig is null ? "Not loaded" : _topicConfig.Enabled ? "Enabled" : "Disabled";
-    private string SelectedTopicLabel => _selectedTopic ?? "—";
+    private string TopicConfigStatus => WorkflowService.GetTopicConfigStatus(_topicConfig);
+    private string SelectedTopicLabel => WorkflowService.GetSelectedTopicLabel(_selectedTopic);
 
-    private IReadOnlyList<string> FilteredKeys => _keys
-        .Where(MatchesKeyFilters)
-        .ToList();
+    private IReadOnlyList<string> FilteredKeys => WorkflowService.FilterKeys(_keys, _keySearchText);
 
-    private string KeysEmptyStateMessage => _keys.Count == 0
-        ? "No encryption keys."
-        : "No encryption keys match the current filters.";
+    private string KeysEmptyStateMessage => WorkflowService.GetKeysEmptyStateMessage(_keys.Count, FilteredKeys.Count);
 
     // Topic config editing fields
     private bool _cfgEnabled;
@@ -63,28 +62,28 @@ public partial class EncryptionPage
 
     private async Task GenerateKey()
     {
-        if (string.IsNullOrWhiteSpace(_newKeyId))
+        var keyId = WorkflowService.NormalizeKeyId(_newKeyId);
+        if (string.IsNullOrWhiteSpace(keyId))
             return;
 
-        var keyId = _newKeyId.Trim();
-        var result = await AdminClient.GenerateEncryptionKeyAsync(keyId);
-        if (!result.IsSuccess)
+        var result = await PageService.GenerateKeyAsync(keyId).ConfigureAwait(false);
+        if (!result.Succeeded)
         {
-            _error = result.ErrorMessage ?? "Failed to generate encryption key";
+            _error = result.ErrorMessage;
             return;
         }
 
         _newKeyId = string.Empty;
         Snackbar.Add("Encryption key generated.", Severity.Success);
-        await LoadKeysAsync();
+        await LoadKeysAsync().ConfigureAwait(false);
     }
 
     private async Task RotateKey(string keyId)
     {
-        var result = await AdminClient.RotateEncryptionKeyAsync(keyId);
-        if (!result.IsSuccess)
+        var result = await PageService.RotateKeyAsync(keyId).ConfigureAwait(false);
+        if (!result.Succeeded)
         {
-            _error = result.ErrorMessage ?? "Failed to rotate encryption key";
+            _error = result.ErrorMessage;
             return;
         }
 
@@ -106,15 +105,15 @@ public partial class EncryptionPage
         if (confirmed != true)
             return;
 
-        var result = await AdminClient.DeleteEncryptionKeyAsync(trimmedKeyId);
-        if (!result.IsSuccess)
+        var result = await PageService.DeleteKeyAsync(trimmedKeyId).ConfigureAwait(false);
+        if (!result.Succeeded)
         {
-            _error = result.ErrorMessage ?? "Failed to delete encryption key";
+            _error = result.ErrorMessage;
             return;
         }
 
         Snackbar.Add("Encryption key deleted.", Severity.Warning);
-        await LoadKeysAsync();
+        await LoadKeysAsync().ConfigureAwait(false);
     }
 
     private Task ExportKeysCsvAsync()
@@ -173,7 +172,8 @@ public partial class EncryptionPage
 
     private async Task LookupTopicConfig()
     {
-        if (string.IsNullOrWhiteSpace(_topicName))
+        var topic = WorkflowService.NormalizeTopicName(_topicName);
+        if (string.IsNullOrWhiteSpace(topic))
             return;
 
         _isLoading = true;
@@ -181,21 +181,20 @@ public partial class EncryptionPage
 
         try
         {
-            var topic = _topicName.Trim();
-            var result = await AdminClient.GetTopicEncryptionConfigAsync(topic);
-            if (!result.IsSuccess || result.Value is null)
+            var result = await PageService.LoadTopicConfigAsync(topic).ConfigureAwait(false);
+            if (!result.Succeeded || result.Config is null)
             {
                 _selectedTopic = null;
                 _topicConfig = null;
-                _error = result.ErrorMessage ?? "Failed to load topic encryption config";
+                _error = result.ErrorMessage;
                 return;
             }
 
-            _selectedTopic = topic;
-            _topicConfig = result.Value;
-            _cfgEnabled = result.Value.Enabled;
-            _cfgKeyId = result.Value.KeyId;
-            _cfgAlgorithm = result.Value.Algorithm;
+            _selectedTopic = result.SelectedTopic;
+            _topicConfig = result.Config;
+            _cfgEnabled = result.Config.Enabled;
+            _cfgKeyId = result.Config.KeyId;
+            _cfgAlgorithm = result.Config.Algorithm;
         }
         finally
         {
@@ -208,17 +207,12 @@ public partial class EncryptionPage
         if (string.IsNullOrWhiteSpace(_selectedTopic))
             return;
 
-        var config = new TopicEncryptionConfig
-        {
-            Enabled = _cfgEnabled,
-            KeyId = _cfgKeyId,
-            Algorithm = _cfgAlgorithm
-        };
+        var config = WorkflowService.BuildTopicConfig(_cfgEnabled, _cfgKeyId, _cfgAlgorithm);
 
-        var result = await AdminClient.SetTopicEncryptionConfigAsync(_selectedTopic, config);
-        if (!result.IsSuccess)
+        var result = await PageService.SaveTopicConfigAsync(_selectedTopic, config).ConfigureAwait(false);
+        if (!result.Succeeded)
         {
-            _error = result.ErrorMessage ?? "Failed to save topic encryption config";
+            _error = result.ErrorMessage;
             return;
         }
 
@@ -233,23 +227,13 @@ public partial class EncryptionPage
 
         try
         {
-            var result = await AdminClient.ListEncryptionKeysAsync();
-            if (!result.IsSuccess || result.Value is null)
-            {
-                _keys = [];
-                _error = result.ErrorMessage ?? "Failed to load encryption keys";
-                return;
-            }
-
-            _keys = result.Value;
+            var result = await PageService.LoadKeysAsync().ConfigureAwait(false);
+            _keys = result.Keys;
+            _error = result.ErrorMessage;
         }
         finally
         {
             _isLoading = false;
         }
     }
-
-    private bool MatchesKeyFilters(string keyId)
-        => string.IsNullOrWhiteSpace(_keySearchText)
-            || keyId.Contains(_keySearchText, StringComparison.OrdinalIgnoreCase);
 }

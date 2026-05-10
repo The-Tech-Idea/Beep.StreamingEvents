@@ -4,6 +4,7 @@ using Microsoft.JSInterop;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using TheTechIdea.Beep.StreamandEvents.Admin.Security;
 using MudBlazor;
 
@@ -13,6 +14,7 @@ public sealed partial class UsersRolesPage
 {
     private static readonly IReadOnlyList<TableExportColumn<UserAssignmentDto>> _userExportColumns =
         UserAssignmentColumnRegistry.Columns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.SecurityUsers();
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
@@ -43,7 +45,7 @@ public sealed partial class UsersRolesPage
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadUsersAsync();
+        await LoadUsersAsync().ConfigureAwait(false);
     }
 
     private async Task LoadUsersAsync()
@@ -53,7 +55,7 @@ public sealed partial class UsersRolesPage
 
         try
         {
-            var result = await AdminClient.GetUsersAsync();
+            var result = await AdminClient.GetUsersAsync().ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _users = [];
@@ -77,13 +79,13 @@ public sealed partial class UsersRolesPage
         if (saved)
         {
             Snackbar.Add("User role assigned.", Severity.Success);
-            await LoadUsersAsync();
+            await LoadUsersAsync().ConfigureAwait(false);
         }
     }
 
     private async Task Revoke(string principalId)
     {
-        var result = await AdminClient.RevokeUserAccessAsync(principalId);
+        var result = await AdminClient.RevokeUserAccessAsync(principalId).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to revoke user access";
@@ -91,7 +93,7 @@ public sealed partial class UsersRolesPage
         }
 
         Snackbar.Add("User access revoked.", Severity.Info);
-        await LoadUsersAsync();
+        await LoadUsersAsync().ConfigureAwait(false);
     }
 
     private Task ExportUsersCsvAsync()

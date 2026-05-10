@@ -3,6 +3,7 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Beep.StreamingEvents.Web.Web.Services.PageServices;
 using MudBlazor;
 
@@ -10,6 +11,8 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Tenant;
 
 public sealed partial class TenantList
 {
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Tenants();
+
     [Inject] private IStreamingAdminClient AdminClient   { get; set; } = default!;
     [Inject] private ISnackbar             Snackbar      { get; set; } = default!;
     [Inject] private IExportPageService    ExportService { get; set; } = default!;

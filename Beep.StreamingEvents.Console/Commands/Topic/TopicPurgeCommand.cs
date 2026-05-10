@@ -24,7 +24,7 @@ public sealed class TopicPurgeCommand : AsyncCommand<TopicPurgeCommand.Settings>
     {
         var storage = PlatformHost.Services.GetRequiredService<IStreamStorageProvider>();
 
-        if (!await storage.TopicExistsAsync(settings.Name, cancellationToken))
+        if (!await storage.TopicExistsAsync(settings.Name, cancellationToken).ConfigureAwait(false))
         {
             AnsiConsole.MarkupLine($"[red]Topic '{Markup.Escape(settings.Name)}' not found.[/]");
             return 1;
@@ -42,18 +42,18 @@ public sealed class TopicPurgeCommand : AsyncCommand<TopicPurgeCommand.Settings>
             }
         }
 
-        StoredTopicMetadata meta = await storage.GetTopicMetadataAsync(settings.Name, cancellationToken);
+        StoredTopicMetadata meta = await storage.GetTopicMetadataAsync(settings.Name, cancellationToken).ConfigureAwait(false);
 
         await AnsiConsole.Status()
             .StartAsync($"Purging topic [cyan]{Markup.Escape(settings.Name)}[/]...", async ctx =>
             {
                 ctx.Status("Deleting topic...");
-                await storage.DeleteTopicAsync(settings.Name, cancellationToken);
+                await storage.DeleteTopicAsync(settings.Name, cancellationToken).ConfigureAwait(false);
 
                 ctx.Status("Recreating empty topic...");
                 var config = meta.Config ?? TopicStorageConfig.Default;
-                await storage.CreateTopicAsync(settings.Name, meta.PartitionCount, config, cancellationToken);
-            });
+                await storage.CreateTopicAsync(settings.Name, meta.PartitionCount, config, cancellationToken).ConfigureAwait(false);
+            }).ConfigureAwait(false);
 
         AnsiConsole.MarkupLine($"[green]✓[/] Topic [cyan]{Markup.Escape(settings.Name)}[/] purged.");
         return 0;

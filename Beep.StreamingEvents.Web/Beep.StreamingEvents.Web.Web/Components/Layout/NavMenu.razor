@@ -1,176 +1,117 @@
 <MudNavMenu>
 
-    @* ── DASHBOARD — always visible ──────────────────────────────────────── *@
+    @* ── Dashboard ─────────────────────────────────────────────────── *@
     <div class="beep-nav-section-header">DASHBOARD</div>
 
-    <MudNavLink Href="@NavConstants.Dashboard"
-                Match="NavLinkMatch.All"
-                Icon="@Icons.Material.Filled.Dashboard">
-        Overview
-    </MudNavLink>
+    @foreach (var link in HomeLinks)
+    {
+        <MudNavLink Href="@link.Href"
+                    Match="@link.Match"
+                    Icon="@link.Icon">
+            @link.Title
+        </MudNavLink>
+    }
 
-    <MudNavLink Href="@NavConstants.Topology"
-                Icon="@Icons.Material.Filled.Hub">
-        Topology
-    </MudNavLink>
+    @* ── Selected cluster (context-sensitive) ─────────────────────── *@
+    @if (HasClusterContext)
+    {
+        <MudDivider Class="my-1" />
 
+        <div class="beep-nav-section-header">@ClusterSectionTitle</div>
+
+        @foreach (var link in ClusterCrudLinks)
+        {
+            <MudNavLink Href="@link.Href"
+                        Match="@link.Match"
+                        Icon="@link.Icon"
+                        Class="@link.Class">
+                @link.Title
+            </MudNavLink>
+        }
+
+        <div class="beep-nav-section-header">CLUSTER TOOLS</div>
+
+        @foreach (var link in ClusterToolLinks)
+        {
+            <MudNavLink Href="@link.Href"
+                        Match="@link.Match"
+                        Icon="@link.Icon"
+                        Class="@link.Class">
+                @link.Title
+            </MudNavLink>
+        }
+    }
+
+    @* ── Monitoring ────────────────────────────────────────────────── *@
     <MudDivider Class="my-1" />
 
-    @* ── STREAMS — expanded by default ───────────────────────────────────── *@
-    <MudNavGroup Title="Streams"
-                 Icon="@Icons.Material.Filled.Stream"
-                 Expanded="true"
-                 Class="beep-nav-group">
-        <MudNavLink Href="@NavConstants.Topics"
-                    Icon="@Icons.Material.Filled.Topic">
-            Topics
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Messages"
-                    Icon="@Icons.Material.Filled.Message">
-            Messages
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Consumers"
-                    Icon="@Icons.Material.Filled.Group">
-            Consumer Groups
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Schemas"
-                    Icon="@Icons.Material.Filled.Schema">
-            Schema Registry
-        </MudNavLink>
-    </MudNavGroup>
-
-    @* ── RELIABILITY — collapsed by default ──────────────────────────────── *@
-    <MudNavGroup Title="Reliability"
-                 Icon="@Icons.Material.Filled.HealthAndSafety"
-                 Expanded="false"
-                 Class="beep-nav-group">
-        <MudNavLink Href="@NavConstants.Dlq"
-                    Icon="@Icons.Material.Filled.ErrorOutline">
-            Dead Letter Queue
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Sagas"
-                    Icon="@Icons.Material.Filled.AccountTree">
-            Sagas
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Outbox"
-                    Icon="@Icons.Material.Filled.Outbox">
-            Outbox
-        </MudNavLink>
-    </MudNavGroup>
-
-    @* ── MONITORING — expanded by default ────────────────────────────────── *@
     <MudNavGroup Title="Monitoring"
                  Icon="@Icons.Material.Filled.MonitorHeart"
-                 Expanded="true"
-                 Class="beep-nav-group">
-        <MudNavLink Href="@NavConstants.Metrics"
-                    Icon="@Icons.Material.Filled.BarChart">
-            Metrics
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Observability"
-                    Icon="@Icons.Material.Filled.TrackChanges">
-            Observability
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.AlertRules"
-                    Icon="@Icons.Material.Filled.NotificationsActive">
-            Alert Rules
-        </MudNavLink>
+                 @bind-Expanded="_monitoringExpanded">
+        @foreach (var link in MonitoringLinks)
+        {
+            <MudNavLink Href="@link.Href"
+                        Match="@link.Match"
+                        Icon="@link.Icon">
+                @link.Title
+            </MudNavLink>
+        }
     </MudNavGroup>
 
-    @* ── PLATFORM — collapsed by default ─────────────────────────────────── *@
+    @* ── Reliability ───────────────────────────────────────────────── *@
+    <MudNavGroup Title="Reliability"
+                 Icon="@Icons.Material.Filled.HealthAndSafety"
+                 @bind-Expanded="_reliabilityExpanded">
+        @foreach (var link in ReliabilityLinks)
+        {
+            <MudNavLink Href="@link.Href"
+                        Match="@link.Match"
+                        Icon="@link.Icon">
+                @link.Title
+            </MudNavLink>
+        }
+    </MudNavGroup>
+
+    @* ── Platform ──────────────────────────────────────────────────── *@
     <MudNavGroup Title="Platform"
-                 Icon="@Icons.Material.Filled.Hub"
-                 Expanded="false"
-                 Class="beep-nav-group">
-        <MudNavLink Href="@NavConstants.Connectors"
-                    Icon="@Icons.Material.Filled.Cable">
-            Connectors
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Functions"
-                    Icon="@Icons.Material.Filled.Functions">
-            Functions
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Query"
-                    Icon="@Icons.Material.Filled.Terminal">
-            BeepQL Console
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.GeoReplication"
-                    Icon="@Icons.Material.Filled.Public">
-            Geo-Replication
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.KvStore"
-                    Icon="@Icons.Material.Filled.ViewList">
-            KV / Object Store
-        </MudNavLink>
+                 Icon="@Icons.Material.Filled.Extension"
+                 @bind-Expanded="_platformExpanded">
+        @foreach (var link in PlatformLinks)
+        {
+            <MudNavLink Href="@link.Href"
+                        Match="@link.Match"
+                        Icon="@link.Icon">
+                @link.Title
+            </MudNavLink>
+        }
     </MudNavGroup>
 
-    @* ── CLUSTER — collapsed by default ──────────────────────────────────── *@
-    <MudNavGroup Title="Cluster"
-                 Icon="@Icons.Material.Filled.Dns"
-                 Expanded="false"
-                 Class="beep-nav-group">
-        <MudNavLink Href="@NavConstants.ClusterConfig"
-                    Icon="@Icons.Material.Filled.Settings">
-            Cluster Config
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Nodes"
-                    Icon="@Icons.Material.Filled.Memory">
-            Nodes
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.LocalRuntime"
-                    Icon="@Icons.Material.Filled.Computer">
-            Local Runtime
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.AdminServices"
-                    Icon="@Icons.Material.Filled.SettingsInputComponent">
-            Services
-        </MudNavLink>
-    </MudNavGroup>
-
-    @* ── ADMIN — collapsed by default ────────────────────────────────────── *@
-    <MudNavGroup Title="Admin"
+    @* ── Administration ────────────────────────────────────────────── *@
+    <MudNavGroup Title="Administration"
                  Icon="@Icons.Material.Filled.AdminPanelSettings"
-                 Expanded="false"
-                 Class="beep-nav-group">
-        <MudNavLink Href="@NavConstants.Tenants"
-                    Icon="@Icons.Material.Filled.Business">
-            Tenants
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.RateLimits"
-                    Icon="@Icons.Material.Filled.Speed">
-            Rate Limits
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Storage"
-                    Icon="@Icons.Material.Filled.Storage">
-            Storage
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Security"
-                    Icon="@Icons.Material.Filled.Lock">
-            Security &amp; ACL
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.Encryption"
-                    Icon="@Icons.Material.Filled.EnhancedEncryption">
-            Encryption
-        </MudNavLink>
+                 @bind-Expanded="_adminExpanded">
+        @foreach (var link in AdministrationLinks)
+        {
+            <MudNavLink Href="@link.Href"
+                        Match="@link.Match"
+                        Icon="@link.Icon">
+                @link.Title
+            </MudNavLink>
+        }
     </MudNavGroup>
 
-    @* ── TOOLS — collapsed by default ────────────────────────────────────── *@
+    @* ── Tools ─────────────────────────────────────────────────────── *@
     <MudNavGroup Title="Tools"
                  Icon="@Icons.Material.Filled.Build"
-                 Expanded="false"
-                 Class="beep-nav-group">
-        <MudNavLink Href="@NavConstants.ToolsMigration"
-                    Icon="@Icons.Material.Filled.SyncAlt">
-            Kafka Migration
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.ToolsDiagnostics"
-                    Icon="@Icons.Material.Filled.BugReport">
-            Diagnostics
-        </MudNavLink>
-        <MudNavLink Href="@NavConstants.ToolsImportExport"
-                    Icon="@Icons.Material.Filled.SwapHoriz">
-            Import / Export
-        </MudNavLink>
+                 @bind-Expanded="_toolsExpanded">
+        @foreach (var link in ToolsLinks)
+        {
+            <MudNavLink Href="@link.Href"
+                        Match="@link.Match"
+                        Icon="@link.Icon">
+                @link.Title
+            </MudNavLink>
+        }
     </MudNavGroup>
 
 </MudNavMenu>

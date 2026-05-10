@@ -12,7 +12,7 @@ public sealed class PersistentUserStore : IUserStore
 
     public async Task<IReadOnlyList<UserAssignmentDto>> ListAsync(CancellationToken ct = default)
     {
-        var users = await _db.ListUsersAsync(ct);
+        var users = await _db.ListUsersAsync(ct).ConfigureAwait(false);
         return users.Select(u => new UserAssignmentDto
         {
             PrincipalId = u.Id,
@@ -27,7 +27,7 @@ public sealed class PersistentUserStore : IUserStore
     {
         // UserAssignmentDto maps to the admin_users table but has no password hash.
         // We only update role/tenantScope if the user already exists.
-        var existing = await _db.GetUserByIdAsync(user.PrincipalId, ct);
+        var existing = await _db.GetUserByIdAsync(user.PrincipalId, ct).ConfigureAwait(false);
         if (existing is null) return; // Security: do not create admin users via generic upsert — use AdminSetupService
 
         var updated = new Models.AdminUser
@@ -43,14 +43,14 @@ public sealed class PersistentUserStore : IUserStore
             FailedLoginAttempts = existing.FailedLoginAttempts,
             LockedUntil = existing.LockedUntil,
         };
-        await _db.UpsertUserAsync(updated, ct);
+        await _db.UpsertUserAsync(updated, ct).ConfigureAwait(false);
     }
 
     public async Task<bool> RemoveAsync(string principalId, CancellationToken ct = default)
     {
-        var user = await _db.GetUserByIdAsync(principalId, ct);
+        var user = await _db.GetUserByIdAsync(principalId, ct).ConfigureAwait(false);
         if (user is null) return false;
-        await _db.DeleteUserAsync(principalId, ct);
+        await _db.DeleteUserAsync(principalId, ct).ConfigureAwait(false);
         return true;
     }
 }

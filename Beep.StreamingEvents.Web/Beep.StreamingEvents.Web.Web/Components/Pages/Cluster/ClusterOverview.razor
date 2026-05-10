@@ -1,0 +1,127 @@
+@page "/cluster"
+@layout AdminLayout
+
+<PageTitle>Clusters</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster &amp; Nodes</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Directory</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Clusters</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Pick a cluster record first. The next page owns the child workflows for cluster administration, cluster workloads, and cluster-related utilities.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="LoadOverviewAsync">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Total clusters</MudText>
+                        <MudText Typo="Typo.h6">@ClusterRows.Count</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Healthy nodes</MudText>
+                        <MudText Typo="Typo.h6">@_snapshot.HealthyNodeCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Current nodes</MudText>
+                        <MudText Typo="Typo.h6">@_snapshot.CurrentNodeCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Remote clusters</MudText>
+                        <MudText Typo="Typo.h6">@_snapshot.RemoteClusters.Count</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadOverviewAsync" />
+
+@if (_isLoading && ClusterRows.Count == 0)
+{
+    <StatCardLoadingSkeleton Cards="4" ShowAction="true" />
+}
+else
+{
+    <MudPaper Elevation="1" Class="pa-4">
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.h6">Cluster directory</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Keep the overview at the parent level. Each row opens one selected-cluster workspace where the child pages live.
+            </MudText>
+
+            <MudTable T="ClusterRecordRow"
+                      Items="@ClusterRows"
+                      Dense="true"
+                      Hover="true"
+                      Breakpoint="Breakpoint.Sm"
+                      OnRowClick="@(args => OpenCluster(args.Item))">
+                <HeaderContent>
+                    <MudTh>Cluster</MudTh>
+                    <MudTh>Scope</MudTh>
+                    <MudTh>Health</MudTh>
+                    <MudTh>Summary</MudTh>
+                    <MudTh>Detail</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Cluster">
+                        <MudStack Spacing="1">
+                            <MudText Typo="Typo.body2">@context.Title</MudText>
+                            @if (context.IsCurrent)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary">Current cluster</MudChip>
+                            }
+                        </MudStack>
+                    </MudTd>
+                    <MudTd DataLabel="Scope">@context.ScopeLabel</MudTd>
+                    <MudTd DataLabel="Health">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@context.StatusColor">@context.StatusText</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Summary">@context.Summary</MudTd>
+                    <MudTd DataLabel="Detail">@context.Detail</MudTd>
+                    <MudTd DataLabel="Open">
+                        <MudButton Variant="Variant.Text"
+                                   Color="Color.Primary"
+                                   Size="Size.Small"
+                                   Href="@context.Route"
+                                   EndIcon="@Icons.Material.Filled.ArrowForward">
+                            Open cluster
+                        </MudButton>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+                        <MudIcon Icon="@Icons.Material.Filled.Dns" Color="Color.Secondary" Size="Size.Large" />
+                        <MudText Typo="Typo.body1" Color="Color.Secondary">No clusters found.</MudText>
+                    </MudStack>
+                </NoRecordsContent>
+            </MudTable>
+        </MudStack>
+    </MudPaper>
+}

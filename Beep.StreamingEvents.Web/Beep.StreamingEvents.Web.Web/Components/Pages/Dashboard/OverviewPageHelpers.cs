@@ -6,53 +6,10 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Dashboard;
 
 public static class OverviewPageHelpers
 {
-    public const string WidgetStorageKey = "beep.dashboard.overview.widgets";
-
-    public const string PrimaryMetricsWidgetId = "traffic-snapshot";
-    public const string HealthMetricsWidgetId = "health-snapshot";
-    public const string TopologyWidgetId = "broker-topology";
-    public const string ThroughputWidgetId = "throughput-chart";
-
     public const string Range5Minutes = "5m";
     public const string Range1Hour = "1h";
     public const string Range24Hours = "24h";
     public const string Range7Days = "7d";
-
-    private static readonly IReadOnlyList<OverviewWidgetDefinition> _widgetDefinitions =
-    [
-        new()
-        {
-            Id = PrimaryMetricsWidgetId,
-            Title = "Traffic Snapshot",
-            Description = "Core volume, node, and ingress metrics for the cluster.",
-            IsVisibleByDefault = true,
-        },
-        new()
-        {
-            Id = HealthMetricsWidgetId,
-            Title = "Health Snapshot",
-            Description = "Replication, leader, and partition health indicators.",
-            IsVisibleByDefault = true,
-        },
-        new()
-        {
-            Id = TopologyWidgetId,
-            Title = "Broker Topology",
-            Description = "Broker role, status, CPU, and memory across the cluster.",
-            IsVisibleByDefault = true,
-        },
-        new()
-        {
-            Id = ThroughputWidgetId,
-            Title = "Throughput History",
-            Description = "Historical ingress and egress throughput for the selected window.",
-            IsVisibleByDefault = true,
-        }
-    ];
-
-    private static readonly IReadOnlyList<OverviewWidgetPreference> _defaultWidgetPreferences = _widgetDefinitions
-        .Select(definition => new OverviewWidgetPreference { Id = definition.Id, IsVisible = definition.IsVisibleByDefault })
-        .ToArray();
 
     private static readonly IReadOnlyList<OverviewTimeRangeOption> _timeRanges =
     [
@@ -90,108 +47,7 @@ public static class OverviewPageHelpers
         }
     ];
 
-    public static IReadOnlyList<OverviewWidgetDefinition> WidgetDefinitions => _widgetDefinitions;
-
-    public static IReadOnlyList<OverviewWidgetPreference> DefaultWidgetPreferences => _defaultWidgetPreferences;
-
     public static IReadOnlyList<OverviewTimeRangeOption> TimeRanges => _timeRanges;
-
-    public static OverviewWidgetDefinition GetWidgetDefinition(string? widgetId)
-        => _widgetDefinitions.FirstOrDefault(definition =>
-               string.Equals(definition.Id, widgetId, StringComparison.OrdinalIgnoreCase))
-           ?? _widgetDefinitions[0];
-
-    public static IReadOnlyList<OverviewWidgetPreference> NormalizeWidgetPreferences(
-        IEnumerable<OverviewWidgetPreference>? preferences)
-    {
-        var normalized = new List<OverviewWidgetPreference>(_widgetDefinitions.Count);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var preference in preferences ?? [])
-        {
-            if (string.IsNullOrWhiteSpace(preference.Id))
-                continue;
-
-            var definition = _widgetDefinitions.FirstOrDefault(candidate =>
-                string.Equals(candidate.Id, preference.Id, StringComparison.OrdinalIgnoreCase));
-
-            if (definition is null || !seen.Add(definition.Id))
-                continue;
-
-            normalized.Add(new OverviewWidgetPreference
-            {
-                Id = definition.Id,
-                IsVisible = preference.IsVisible,
-            });
-        }
-
-        foreach (var definition in _widgetDefinitions)
-        {
-            if (seen.Add(definition.Id))
-            {
-                normalized.Add(new OverviewWidgetPreference
-                {
-                    Id = definition.Id,
-                    IsVisible = definition.IsVisibleByDefault,
-                });
-            }
-        }
-
-        return normalized;
-    }
-
-    public static IReadOnlyList<OverviewWidgetPreference> MoveWidget(
-        IEnumerable<OverviewWidgetPreference>? preferences,
-        string draggedWidgetId,
-        string targetWidgetId)
-    {
-        var normalized = NormalizeWidgetPreferences(preferences).ToList();
-        var draggedIndex = normalized.FindIndex(widget => string.Equals(widget.Id, draggedWidgetId, StringComparison.OrdinalIgnoreCase));
-        var targetIndex = normalized.FindIndex(widget => string.Equals(widget.Id, targetWidgetId, StringComparison.OrdinalIgnoreCase));
-
-        if (draggedIndex < 0 || targetIndex < 0 || draggedIndex == targetIndex)
-            return normalized;
-
-        var draggedWidget = normalized[draggedIndex];
-        normalized.RemoveAt(draggedIndex);
-
-        if (draggedIndex < targetIndex)
-            targetIndex--;
-
-        normalized.Insert(targetIndex, draggedWidget);
-        return normalized;
-    }
-
-    public static IReadOnlyList<OverviewWidgetPreference> ShiftWidget(
-        IEnumerable<OverviewWidgetPreference>? preferences,
-        string widgetId,
-        int direction)
-    {
-        var normalized = NormalizeWidgetPreferences(preferences).ToList();
-        var index = normalized.FindIndex(widget => string.Equals(widget.Id, widgetId, StringComparison.OrdinalIgnoreCase));
-
-        if (index < 0)
-            return normalized;
-
-        var targetIndex = Math.Clamp(index + direction, 0, normalized.Count - 1);
-        if (targetIndex == index)
-            return normalized;
-
-        var widget = normalized[index];
-        normalized.RemoveAt(index);
-        normalized.Insert(targetIndex, widget);
-        return normalized;
-    }
-
-    public static IReadOnlyList<OverviewWidgetPreference> SetWidgetVisibility(
-        IEnumerable<OverviewWidgetPreference>? preferences,
-        string widgetId,
-        bool isVisible)
-        => NormalizeWidgetPreferences(preferences)
-            .Select(widget => string.Equals(widget.Id, widgetId, StringComparison.OrdinalIgnoreCase)
-                ? widget with { IsVisible = isVisible }
-                : widget)
-            .ToArray();
 
     public static OverviewTimeRangeOption GetTimeRangeOption(string? rangeKey)
         => _timeRanges.FirstOrDefault(range => string.Equals(range.Key, rangeKey, StringComparison.OrdinalIgnoreCase))
@@ -289,21 +145,7 @@ public static class OverviewPageHelpers
     public static string NormalizeAlertMetric(string? metric)
         => string.IsNullOrWhiteSpace(metric)
             ? string.Empty
-            : metric.Replace('.', '_').Replace(' ', '_').Trim().ToLowerInvariant();
-}
-
-public sealed record OverviewWidgetDefinition
-{
-    public string Id { get; init; } = string.Empty;
-    public string Title { get; init; } = string.Empty;
-    public string Description { get; init; } = string.Empty;
-    public bool IsVisibleByDefault { get; init; } = true;
-}
-
-public sealed record OverviewWidgetPreference
-{
-    public string Id { get; init; } = string.Empty;
-    public bool IsVisible { get; init; } = true;
+            : metric.Trim().Replace('.', '_').Replace(' ', '_').ToLowerInvariant();
 }
 
 public sealed record OverviewTimeRangeOption

@@ -33,14 +33,14 @@ public sealed partial class RestoreDialog
 
         try
         {
-            var result = await AdminClient.RestoreBackupAsync(_model);
+            var result = await AdminClient.RestoreBackupAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to start restore";
                 return;
             }
 
-            await OnClose.InvokeAsync(true);
+            await OnClose.InvokeAsync(true).ConfigureAwait(false);
         }
         finally
         {

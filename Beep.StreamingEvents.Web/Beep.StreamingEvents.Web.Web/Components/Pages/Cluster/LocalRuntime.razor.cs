@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Beep.StreamingEvents.Web.Contracts.Runtime;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using TheTechIdea.Beep.StreamandEvents;
@@ -11,9 +12,12 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster;
 
 public partial class LocalRuntime
 {
+    [SupplyParameterFromQuery(Name = "cluster")] public string? ClusterId { get; set; }
+
     [Inject] private NodeRuntimeProfileHttpClient RuntimeClient { get; set; } = default!;
 
     private static readonly IReadOnlyList<NodeRuntimeStarterProfileTemplate> _starterProfiles = NodeRuntimeStarterProfiles.List();
+    private IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.LocalRuntime();
 
     private bool _isLoading;
     private bool _isSaving;
@@ -54,9 +58,13 @@ public partial class LocalRuntime
     private bool CanExportActiveDataBeforeRestart => !string.Equals(SelectedStorageProvider, "memory", StringComparison.OrdinalIgnoreCase)
         && (!string.Equals(_loadedStorageProvider, SelectedStorageProvider, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(_loadedStorageValue, GetStorageValueForSave(), StringComparison.Ordinal));
+    private string ClusterOverviewRoute => string.IsNullOrWhiteSpace(ClusterId) ? Beep.StreamingEvents.Web.Web.Constants.NavConstants.Cluster : Beep.StreamingEvents.Web.Web.Constants.NavConstants.ClusterDetail(ClusterId);
 
-    protected override Task OnInitializedAsync()
-        => ReloadAsync();
+    protected override Task OnParametersSetAsync()
+    {
+        _breadcrumbs = BreadcrumbFactory.LocalRuntime(ClusterId);
+        return ReloadAsync();
+    }
 
     private async Task ReloadAsync()
     {
@@ -65,7 +73,7 @@ public partial class LocalRuntime
 
         try
         {
-            var response = await RuntimeClient.GetProfileAsync(GetOptionalConfigPath());
+            var response = await RuntimeClient.GetProfileAsync(GetOptionalConfigPath()).ConfigureAwait(false);
             ApplyResponse(response, Severity.Info);
 
             if (response.IsSuccess && response.Profile is not null)
@@ -87,7 +95,7 @@ public partial class LocalRuntime
             IReadOnlyList<string> additionalWarnings = Array.Empty<string>();
             if (_migrateActiveDataBeforeRestart && CanExportActiveDataBeforeRestart)
             {
-                var previewResponse = await RuntimeClient.SaveProfileAsync(BuildSaveRequest(dryRun: true));
+                var previewResponse = await RuntimeClient.SaveProfileAsync(BuildSaveRequest(dryRun: true)).ConfigureAwait(false);
                 if (!previewResponse.IsSuccess)
                 {
                     ApplyResponse(previewResponse, Severity.Error);
@@ -100,7 +108,7 @@ public partial class LocalRuntime
                     SelectedStorageProvider,
                     GetStorageValueForSave(),
                     Hot: true,
-                    ConfigPath: GetResolvedConfigPath()));
+                    ConfigPath: GetResolvedConfigPath())).ConfigureAwait(false);
 
                 if (!migrationResponse.IsSuccess)
                 {
@@ -111,7 +119,7 @@ public partial class LocalRuntime
                 additionalWarnings = CombineWarnings(additionalWarnings, migrationResponse.Warnings);
             }
 
-            var response = await RuntimeClient.SaveProfileAsync(BuildSaveRequest());
+            var response = await RuntimeClient.SaveProfileAsync(BuildSaveRequest()).ConfigureAwait(false);
             ApplyResponse(response, Severity.Success, additionalWarnings);
 
             if (response.IsSuccess && response.Profile is not null)
@@ -130,7 +138,7 @@ public partial class LocalRuntime
 
         try
         {
-            var response = await RuntimeClient.SaveProfileAsync(BuildSaveRequest(dryRun: true));
+            var response = await RuntimeClient.SaveProfileAsync(BuildSaveRequest(dryRun: true)).ConfigureAwait(false);
             ApplyResponse(response, Severity.Info);
             _previewJson = response.Profile?.PreviewJson;
         }

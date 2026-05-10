@@ -104,8 +104,7 @@ public sealed partial class StreamingAdminService
             Status      = q.Status.ToString()
         }).ToList();
 
-        return Task.FromResult(OperationResult<IReadOnlyList<ContinuousQueryDto>>.Ok(
-            (IReadOnlyList<ContinuousQueryDto>)dtos));
+        return Task.FromResult(OperationResult<IReadOnlyList<ContinuousQueryDto>>.Ok(dtos));
     }
 
     public async Task<OperationResult<bool>> DropContinuousQueryAsync(
@@ -126,6 +125,6 @@ public sealed partial class StreamingAdminService
 
         return result.IsSuccess
             ? OperationResult<bool>.Ok(true)
-            : OperationResult<bool>.Fail(result.ErrorMessage!, 404);
+            : OperationResult<bool>.NotFound(result.ErrorMessage!);
     }
 }

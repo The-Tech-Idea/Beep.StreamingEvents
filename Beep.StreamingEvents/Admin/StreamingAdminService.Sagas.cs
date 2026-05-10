@@ -43,7 +43,7 @@ public sealed partial class StreamingAdminService
         {
             _logger.LogError(ex, "Failed to list saga instances");
             return OperationResult<PagedResult<SagaInstanceDto>>.Fail(
-                $"Failed to retrieve saga instances: {ex.Message}", 500);
+                $"Failed to list saga instances: {ex.Message}", 500);
         }
     }
 
@@ -54,7 +54,7 @@ public sealed partial class StreamingAdminService
         {
             var saga = await _sagaStore.LoadAsync(sagaId, ct).ConfigureAwait(false);
             if (saga is null)
-                return OperationResult<SagaInstanceDto>.NotFound($"Saga '{sagaId}' not found");
+                return OperationResult<SagaInstanceDto>.NotFound($"Saga '{sagaId}' not found.");
 
             return OperationResult<SagaInstanceDto>.Ok(MapSaga(saga));
         }
@@ -69,7 +69,7 @@ public sealed partial class StreamingAdminService
     public Task<OperationResult<bool>> CompensateSagaAsync(
         string sagaId, CancellationToken ct = default)
         => Task.FromResult(OperationResult<bool>.Fail(
-            "Saga compensation must be triggered through the saga domain, not the admin API", 501));
+            "Saga compensation must be triggered through the saga domain, not the admin API.", 501));
 
     private static SagaInstanceDto MapSaga(SagaInstance<object> saga)
     {

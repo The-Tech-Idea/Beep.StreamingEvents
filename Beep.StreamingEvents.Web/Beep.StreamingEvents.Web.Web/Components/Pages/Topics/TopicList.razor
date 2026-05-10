@@ -1,23 +1,29 @@
-@page "/streams/topics"
+@page "/topics/inventory"
 @layout AdminLayout
 @namespace Beep.StreamingEvents.Web.Web.Components.Pages.Topics
 
 <PageTitle>Topics — Beep Streaming Admin</PageTitle>
+
+<MudBreadcrumbs Items="@Breadcrumbs" Class="mb-2" />
 
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
-                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Inventory</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Topics</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Topics are the core channels for your streaming flows. Manage topic inventory here, then move to messages,
-                    consumer groups, or schemas when you need the next layer of stream operations.
+                    Topics are the core channels for your streaming flows. Manage topic inventory and topic lifecycle here.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.ArrowBack"
+                               Href="@TopicsWorkspaceRoute">
+                        @TopicsWorkspaceLabel
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Add"
@@ -29,21 +35,6 @@
                                Disabled="@_isLoading"
                                OnClick="ReloadTopicsAsync">
                         Refresh
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Messages"
-                               StartIcon="@Icons.Material.Filled.Message">
-                        Messages
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Consumers"
-                               StartIcon="@Icons.Material.Filled.Group">
-                        Consumer groups
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Schemas"
-                               StartIcon="@Icons.Material.Filled.Schema">
-                        Schemas
                     </MudButton>
                 </MudStack>
             </MudStack>

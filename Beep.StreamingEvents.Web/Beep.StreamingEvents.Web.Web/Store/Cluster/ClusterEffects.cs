@@ -14,7 +14,7 @@ public sealed class ClusterEffects(IStreamingAdminClient client)
     [EffectMethod(typeof(LoadClusterAction))]
     public async Task HandleLoad(IDispatcher dispatcher)
     {
-        var result = await client.GetClusterSummaryAsync();
+        var result = await client.GetClusterSummaryAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadClusterSuccessAction(result.Value));
         else
@@ -40,7 +40,7 @@ public sealed class ClusterEffects(IStreamingAdminClient client)
     [EffectMethod(typeof(LoadNodesAction))]
     public async Task HandleLoadNodes(IDispatcher dispatcher)
     {
-        var result = await client.GetNodesAsync();
+        var result = await client.GetNodesAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadNodesSuccessAction(result.Value));
         else
@@ -51,7 +51,7 @@ public sealed class ClusterEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleRegisterNode(RegisterNodeAction action, IDispatcher dispatcher)
     {
-        var result = await client.AdminRegisterNodeAsync(action.Spec);
+        var result = await client.AdminRegisterNodeAsync(action.Spec).ConfigureAwait(false);
         if (result.IsSuccess)
         {
             dispatcher.Dispatch(new RegisterNodeSuccessAction());
@@ -67,7 +67,7 @@ public sealed class ClusterEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleRemoveNode(RemoveNodeAction action, IDispatcher dispatcher)
     {
-        var result = await client.AdminDecommissionLiveNodeAsync(action.NodeId);
+        var result = await client.AdminDecommissionLiveNodeAsync(action.NodeId).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new RemoveNodeSuccessAction(action.NodeId));
         else
@@ -78,7 +78,7 @@ public sealed class ClusterEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleSetNodeRole(SetNodeRoleAction action, IDispatcher dispatcher)
     {
-        var result = await client.AdminSetNodeRoleAsync(action.NodeId, action.Role);
+        var result = await client.AdminSetNodeRoleAsync(action.NodeId, action.Role).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new SetNodeRoleSuccessAction(action.NodeId, action.Role));
         else

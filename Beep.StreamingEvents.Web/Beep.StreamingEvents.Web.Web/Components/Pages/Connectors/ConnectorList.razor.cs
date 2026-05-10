@@ -5,6 +5,7 @@ using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Constants;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Beep.StreamingEvents.Web.Web.Services.PageServices;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
@@ -14,6 +15,7 @@ public partial class ConnectorList
 {
     private static readonly IReadOnlyList<TableExportColumn<ConnectorSummaryDto>> _connectorExportColumns =
         ConnectorColumnRegistry.Columns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Connectors();
 
     [Inject] private IStreamingAdminClient AdminClient    { get; set; } = default!;
     [Inject] private IDialogService         DialogService  { get; set; } = default!;
@@ -94,8 +96,15 @@ public partial class ConnectorList
         }
     }
 
-    private void ViewDetail(ConnectorSummaryDto item)
-        => Nav.NavigateTo(NavConstants.ConnectorDetail(item.Name));
+    private void ViewDetail(ConnectorSummaryDto? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        Nav.NavigateTo(NavConstants.ConnectorDetail(item.Name));
+    }
 
     private async Task Pause(string name)
     {

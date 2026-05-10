@@ -5,19 +5,26 @@
 
 <PageTitle>Backup &amp; Restore</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Storage</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Backup</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Backup &amp; Restore</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Review backup history, start new backups, and move into partition or storage administration when the issue is operational rather than recovery-focused.
+                    Review backup history, start new backups, and restore from a selected recovery point. This page owns recovery-focused storage operations.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Storage"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Storage overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Backup"
@@ -25,17 +32,8 @@
                         New backup
                     </MudButton>
                     <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Storage"
-                               StartIcon="@Icons.Material.Filled.Storage">
-                        Storage
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.StoragePartitions"
-                               StartIcon="@Icons.Material.Filled.ViewAgenda">
-                        Partitions
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
                                OnClick="Reload">
                         Refresh
                     </MudButton>
@@ -141,9 +139,9 @@ else
             </MudTd>
             <MudTd>
                 <MudIconButton Icon="@Icons.Material.Filled.Restore" Size="Size.Small" Color="Color.Primary"
-                               Title="Restore" OnClick="() => OpenRestoreDialog(context)" />
+                               title="Restore" OnClick="() => OpenRestoreDialog(context)" />
                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
-                               Title="Delete" OnClick="() => DeleteBackup(context.BackupId)" />
+                               title="Delete" OnClick="() => DeleteBackup(context.BackupId)" />
             </MudTd>
         </RowTemplate>
         <NoRecordsContent>

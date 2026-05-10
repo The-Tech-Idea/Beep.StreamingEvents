@@ -4,6 +4,8 @@
 
 <PageTitle>Function — @Name</PageTitle>
 
+<MudBreadcrumbs Items="@Breadcrumbs" Class="mb-2" />
+
 <RetryAlert Message="@_error"
             OnRetry="LoadFunctionAsync" />
 
@@ -18,12 +20,12 @@ else if (_function is { } fn)
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
                     <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                        <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                        <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small">Platform &amp; Extensions</MudChip>
                         <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Function Detail</MudChip>
                     </MudStack>
                     <MudText Typo="Typo.h4">@Name</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        Inspect streaming function runtime health, review topic bindings, and manage lifecycle actions for this processing step.
+                        Inspect streaming function runtime health and manage lifecycle actions for this processing step. This page owns function-specific operations.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                         <MudButton Variant="Variant.Outlined"
@@ -31,22 +33,6 @@ else if (_function is { } fn)
                                    StartIcon="@Icons.Material.Filled.ArrowBack">
                             All functions
                         </MudButton>
-                        @if (!string.IsNullOrWhiteSpace(fn.InputTopic))
-                        {
-                            <MudButton Variant="Variant.Outlined"
-                                       Href="@NavConstants.TopicDetail(fn.InputTopic)"
-                                       StartIcon="@Icons.Material.Filled.Input">
-                                Input topic
-                            </MudButton>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(fn.OutputTopic))
-                        {
-                            <MudButton Variant="Variant.Outlined"
-                                       Href="@NavConstants.TopicDetail(fn.OutputTopic)"
-                                       StartIcon="@Icons.Material.Filled.Output">
-                                Output topic
-                            </MudButton>
-                        }
                     </MudStack>
                 </MudStack>
             </MudItem>

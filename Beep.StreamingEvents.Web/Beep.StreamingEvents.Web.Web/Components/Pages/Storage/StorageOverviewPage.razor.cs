@@ -1,62 +1,63 @@
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
-using Beep.StreamingEvents.Web.Web.Components.Shared;
-using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
 using MudBlazor;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Storage;
 
 public sealed partial class StorageOverviewPage
 {
-    private static readonly IReadOnlyList<TableExportColumn<StorageProviderDto>> _providerExportColumns =
-        StorageColumnRegistry.ProviderColumns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Storage();
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
-    [Inject] private IJSRuntime JS { get; set; } = default!;
-    [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
     private bool _showSwitchDialog;
     private bool _showMigrationDialog;
     private bool _isLoading;
-    private bool _isExporting;
     private string? _error;
-    private string _searchText = string.Empty;
-    private string _statusFilter = string.Empty;
-    private string _typeFilter = string.Empty;
     private IReadOnlyList<StorageProviderDto> _providers = [];
     private RetentionMetricsDto? _retentionMetrics;
-
-    private IReadOnlyList<StorageProviderDto> FilteredProviders => _providers
-        .Where(MatchesProviderFilters)
-        .ToList();
-
-    private IReadOnlyList<string> AvailableStatuses => _providers
-        .Select(provider => provider.Status)
-        .Where(status => !string.IsNullOrWhiteSpace(status))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(status => status, StringComparer.OrdinalIgnoreCase)
-        .ToList();
-
-    private IReadOnlyList<string> AvailableTypes => _providers
-        .Select(provider => provider.ProviderType)
-        .Where(providerType => !string.IsNullOrWhiteSpace(providerType))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(providerType => providerType, StringComparer.OrdinalIgnoreCase)
-        .ToList();
-
-    private string ProvidersEmptyStateMessage => _providers.Count == 0
-        ? "No storage providers found."
-        : "No storage providers match the current filters.";
 
     private StorageProviderDto? _activeProvider =>
         _providers.FirstOrDefault(p => p.IsActive)
         ?? _providers.FirstOrDefault();
+    private int HealthyProviderCount => _providers.Count(provider => provider.IsHealthy);
+    private IReadOnlyList<StorageProviderDto> InventoryProviders => _providers
+        .OrderByDescending(provider => provider.IsActive)
+        .ThenBy(provider => provider.ProviderName, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    private IReadOnlyList<StorageSnapshotRow> SnapshotRows =>
+    [
+        new(
+            "Active backend",
+            _activeProvider?.ProviderName ?? "—",
+            _activeProvider is null
+                ? "No provider is configured."
+                : $"{_activeProvider.ProviderType} · {_activeProvider.Status}",
+            Color.Primary),
+        new(
+            "Capacity",
+            FormatBytes(_activeProvider?.TotalSizeBytes ?? 0),
+            $"{_activeProvider?.SegmentCount ?? 0} segment(s) on the active backend.",
+            Color.Secondary),
+        new(
+            "Providers",
+            _providers.Count.ToString("N0"),
+            $"{HealthyProviderCount} healthy provider(s) configured.",
+            HealthyProviderCount == _providers.Count && _providers.Count > 0 ? Color.Success : Color.Warning),
+        new(
+            "Retention",
+            _retentionMetrics is null ? "No snapshot" : $"{_retentionMetrics.TotalCyclesRun:N0} cycles",
+            _retentionMetrics is null
+                ? "Retention metrics are unavailable."
+                : $"{_retentionMetrics.TotalSegmentsDeleted:N0} segments deleted · {FormatBytes(_retentionMetrics.TotalBytesFreed)} freed.",
+            Color.Info)
+    ];
 
     protected override async Task OnInitializedAsync()
     {
-        await Reload();
+        await Reload().ConfigureAwait(false);
     }
 
     private async Task Reload()
@@ -69,9 +70,9 @@ public sealed partial class StorageOverviewPage
             var providersTask = AdminClient.GetStorageProvidersAsync();
             var retentionTask = AdminClient.GetRetentionMetricsAsync();
 
-            await Task.WhenAll(providersTask, retentionTask);
+            await Task.WhenAll(providersTask, retentionTask).ConfigureAwait(false);
 
-            var providersResult = await providersTask;
+            var providersResult = await providersTask.ConfigureAwait(false);
             if (!providersResult.IsSuccess || providersResult.Value is null)
             {
                 _providers = [];
@@ -82,7 +83,7 @@ public sealed partial class StorageOverviewPage
                 _providers = providersResult.Value;
             }
 
-            var retentionResult = await retentionTask;
+            var retentionResult = await retentionTask.ConfigureAwait(false);
             if (!retentionResult.IsSuccess || retentionResult.Value is null)
             {
                 _retentionMetrics = null;
@@ -105,7 +106,7 @@ public sealed partial class StorageOverviewPage
     {
         _showSwitchDialog = false;
         if (changed)
-            await Reload();
+            await Reload().ConfigureAwait(false);
     }
 
     private void OpenMigrationDialog() => _showMigrationDialog = true;
@@ -114,59 +115,7 @@ public sealed partial class StorageOverviewPage
     {
         _showMigrationDialog = false;
         if (changed)
-            await Reload();
-    }
-
-    private Task ExportProvidersCsvAsync()
-        => ExportProvidersAsync(
-            "csv",
-            "text/csv;charset=utf-8",
-            items => TableExportHelpers.ToCsv(items, _providerExportColumns),
-            count => $"Exported {count} filtered storage provider(s) as CSV.");
-
-    private Task ExportProvidersJsonAsync()
-        => ExportProvidersAsync(
-            "json",
-            "application/json;charset=utf-8",
-            items => TableExportHelpers.ToJson(items, _providerExportColumns),
-            count => $"Exported {count} filtered storage provider(s) as JSON.");
-
-    private async Task ExportProvidersAsync(
-        string extension,
-        string contentType,
-        Func<IReadOnlyList<StorageProviderDto>, string> contentFactory,
-        Func<int, string> successMessageFactory)
-    {
-        var items = FilteredProviders;
-        if (items.Count == 0)
-            return;
-
-        _isExporting = true;
-        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
-
-        try
-        {
-            var content = contentFactory(items);
-            var fileName = TableExportHelpers.BuildFileName("storage-providers", extension);
-
-            await JS.InvokeVoidAsync("fileDownloads.downloadText", fileName, content, contentType).ConfigureAwait(false);
-            Snackbar.Add(successMessageFactory(items.Count), Severity.Success);
-        }
-        catch (InvalidOperationException)
-        {
-        }
-        catch (JSDisconnectedException)
-        {
-        }
-        catch (JSException ex)
-        {
-            Snackbar.Add(ex.Message, Severity.Error);
-        }
-        finally
-        {
-            _isExporting = false;
-            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
-        }
+            await Reload().ConfigureAwait(false);
     }
 
     private static string FormatBytes(long bytes) => bytes switch
@@ -192,31 +141,10 @@ public sealed partial class StorageOverviewPage
         "LiteDB" => Color.Secondary,
         _ => Color.Default,
     };
-
-    private bool MatchesProviderFilters(StorageProviderDto provider)
-    {
-        if (!string.IsNullOrWhiteSpace(_statusFilter)
-            && !string.Equals(provider.Status, _statusFilter, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (!string.IsNullOrWhiteSpace(_typeFilter)
-            && !string.Equals(provider.ProviderType, _typeFilter, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(_searchText))
-            return true;
-
-        return Contains(provider.ProviderName, _searchText)
-            || Contains(provider.ProviderType, _searchText)
-            || Contains(provider.Status, _searchText)
-            || Contains(provider.DataDirectory, _searchText);
-    }
-
-    private static bool Contains(string? value, string searchText)
-        => !string.IsNullOrWhiteSpace(value)
-            && value.Contains(searchText, StringComparison.OrdinalIgnoreCase);
 }
+
+internal sealed record StorageSnapshotRow(
+    string Title,
+    string Value,
+    string Detail,
+    Color AccentColor);

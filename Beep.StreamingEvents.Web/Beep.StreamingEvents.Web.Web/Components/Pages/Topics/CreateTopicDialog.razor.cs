@@ -41,7 +41,7 @@ public sealed partial class CreateTopicDialog
     {
         try
         {
-            var clusterDefaultsResult = await AdminClient.GetClusterConfigAsync();
+            var clusterDefaultsResult = await AdminClient.GetClusterConfigAsync().ConfigureAwait(false);
             if (clusterDefaultsResult.IsSuccess && clusterDefaultsResult.Value is not null)
                 _clusterDefaults = clusterDefaultsResult.Value;
         }
@@ -76,7 +76,7 @@ public sealed partial class CreateTopicDialog
     private async Task Submit()
     {
         if (_form is null) return;
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_form.IsValid) return;
 
         Model.IsCompacted = _cleanupPolicy switch
@@ -99,7 +99,7 @@ public sealed partial class CreateTopicDialog
 
         try
         {
-            var result = await AdminClient.CreateTopicAsync(Model);
+            var result = await AdminClient.CreateTopicAsync(Model).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 var createdTopicName = string.IsNullOrWhiteSpace(Model.TopicName)

@@ -139,10 +139,21 @@ public partial class RegisterNodeDialog
 
     private void ApplyConfig(BeepStreamConfigFile config)
     {
-        _spec.ClusterId = config.GetString("cluster.id", _spec.ClusterId) ?? _spec.ClusterId;
-        _spec.Role = config.GetString("node.role", _spec.Role) ?? _spec.Role;
+        var clusterId = config.GetString("cluster.id");
+        _spec.ClusterId = string.IsNullOrWhiteSpace(clusterId)
+            ? _spec.ClusterId
+            : clusterId;
+
+        var role = config.GetString("node.role");
+        _spec.Role = string.IsNullOrWhiteSpace(role)
+            ? _spec.Role
+            : role;
+
         _spec.Port = config.GetInt("node.metrics.port", _spec.Port > 0 ? _spec.Port : config.GetInt("http.port"));
-        _spec.StorageProvider = config.GetString("storage.provider", _spec.StorageProvider) ?? _spec.StorageProvider;
+        var storageProvider = config.GetString("storage.provider");
+        _spec.StorageProvider = string.IsNullOrWhiteSpace(storageProvider)
+            ? _spec.StorageProvider
+            : storageProvider;
         _spec.ReplicationFactor = config.GetInt("cluster.replication.factor", _spec.ReplicationFactor);
         _spec.StorageConfig = NodeConfigPersistence.BuildStorageConfig(config, _spec.StorageProvider);
         ApplyStorageFields(_spec.StorageConfig);

@@ -5,6 +5,8 @@
 
 <PageTitle>Outbox Monitor</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
@@ -16,24 +18,19 @@
                 <MudText Typo="Typo.h4">Outbox Monitor</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
                     The outbox tracks messages waiting to be dispatched or already delivered from durable workflow state.
-                    Use it to spot backlog and pending work, then move to DLQ or sagas when failures extend past dispatch timing.
+                    Use it to spot backlog and pending work.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Reliability"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Reliability overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Warning"
                                StartIcon="@Icons.Material.Filled.Refresh"
                                OnClick="RefreshOutbox">
                         Refresh outbox
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Dlq"
-                               StartIcon="@Icons.Material.Filled.ErrorOutline">
-                        Dead letter queue
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Sagas"
-                               StartIcon="@Icons.Material.Filled.AccountTree">
-                        Sagas
                     </MudButton>
                 </MudStack>
             </MudStack>

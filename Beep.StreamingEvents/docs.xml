@@ -428,6 +428,21 @@
             one entry to this method before shipping (AR1).</para>
             </remarks>
         </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminService.GetLiveClusterAsync(System.Threading.CancellationToken)">
+            <summary>
+            Single broker describe + optional registry enrichment.
+            Throws <see cref="T:System.InvalidOperationException"/> when the broker is not connected.
+            All other exceptions propagate to callers.
+            </summary>
+        </member>
+        <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminService.EnrichWithRegistryAsync(System.Collections.Generic.IReadOnlyList{TheTechIdea.Beep.StreamandEvents.Admin.Dtos.NodeSummaryDto},System.Threading.CancellationToken)">
+            <summary>
+            Merges registry metadata into the broker-sourced node list.
+            Only human-meaningful fields (Label, Role, StorageProvider, seeds,
+            replication factor, Uptime) are taken from the registry.
+            Broker fields (NodeId, ClusterId, Host, Port, Url, Status) are never replaced.
+            </summary>
+        </member>
         <member name="M:TheTechIdea.Beep.StreamandEvents.Admin.StreamingAdminService.SetTierMigrationService(TheTechIdea.Beep.StreamandEvents.Services.ITierMigrationService)">
             <summary>
             Sets the optional tiered-storage migration service for storage admin methods.

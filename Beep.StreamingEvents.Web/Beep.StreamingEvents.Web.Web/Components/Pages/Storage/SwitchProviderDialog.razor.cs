@@ -32,7 +32,7 @@ public sealed partial class SwitchProviderDialog
             {
                 ProviderName = _targetId,
                 GracefulShutdown = _graceful,
-            });
+            }).ConfigureAwait(false);
 
             if (!result.IsSuccess)
             {
@@ -40,7 +40,7 @@ public sealed partial class SwitchProviderDialog
                 return;
             }
 
-            await OnClose.InvokeAsync(true);
+            await OnClose.InvokeAsync(true).ConfigureAwait(false);
         }
         finally
         {

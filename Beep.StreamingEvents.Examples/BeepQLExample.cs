@@ -17,6 +17,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using TheTechIdea.Beep.StreamandEvents;
 using TheTechIdea.Beep.StreamandEvents.BeepQL;
+using SyntaxParser = TheTechIdea.Beep.StreamandEvents.QuerySyntax.BeepQLParser;
+using SyntaxLexer = TheTechIdea.Beep.StreamandEvents.QuerySyntax.BeepQLLexer;
+using SyntaxSelectStatement = TheTechIdea.Beep.StreamandEvents.QuerySyntax.SelectStatement;
 
 namespace TheTechIdea.Beep.StreamandEvents.Examples
 {
@@ -29,7 +32,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             // ── 1. Lexer — tokenize a query ───────────────────────────────────
             Console.WriteLine("--- Lexer ---");
             var sql = "SELECT orderId, total FROM orders WHERE total > 100 GROUP BY customerId";
-            var lexer = new BeepQLLexer(sql);
+            var lexer = new SyntaxLexer(sql);
             var tokens = lexer.Tokenize();
 
             Console.WriteLine($"  Query: {sql}");
@@ -43,10 +46,10 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
 
             // ── 2. Parser — parse to AST ──────────────────────────────────────
             Console.WriteLine("--- Parser ---");
-            var stmt = BeepQLParser.Parse(sql);
+            var stmt = SyntaxParser.Parse(sql);
             Console.WriteLine($"  Statement type: {stmt.GetType().Name}");
 
-            if (stmt is SelectStatement select)
+            if (stmt is SyntaxSelectStatement select)
             {
                 Console.WriteLine($"  Columns:  {select.Columns.Count}");
                 Console.WriteLine($"  From:     {select.From.Source}");
@@ -57,7 +60,7 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             // ── 3. Query Planner — generate execution plan ───────────────────
             Console.WriteLine("--- Query Planner ---");
             var planner = new QueryPlanner();
-            if (stmt is SelectStatement selectStmt)
+            if (stmt is SyntaxSelectStatement selectStmt)
             {
                 var plan = planner.Plan(selectStmt);
                 Console.WriteLine($"  Plan nodes: {plan.Nodes.Count}");
@@ -133,31 +136,31 @@ namespace TheTechIdea.Beep.StreamandEvents.Examples
             var windowedSql = "SELECT customerId, SUM(total) as revenue " +
                               "FROM orders WINDOW TUMBLING(SIZE 5 MINUTES) " +
                               "GROUP BY customerId";
-            var windowedStmt = BeepQLParser.Parse(windowedSql);
+            var windowedStmt = SyntaxParser.Parse(windowedSql);
             Console.WriteLine($"  Windowed query: {windowedStmt.GetType().Name}");
 
             // Join query
             var joinSql = "SELECT o.orderId, c.name " +
                           "FROM orders o JOIN customers c ON o.customerId = c.id " +
                           "WITHIN 10 MINUTES";
-            var joinStmt = BeepQLParser.Parse(joinSql);
+            var joinStmt = SyntaxParser.Parse(joinSql);
             Console.WriteLine($"  Join query: {joinStmt.GetType().Name}");
 
             // Create stream
             var createSql = "CREATE STREAM high_value_orders AS " +
                             "SELECT * FROM orders WHERE total > 1000";
-            var createStmt = BeepQLParser.Parse(createSql);
+            var createStmt = SyntaxParser.Parse(createSql);
             Console.WriteLine($"  Create stream: {createStmt.GetType().Name}");
 
             // Create materialized view
             var mvSql = "CREATE MATERIALIZED VIEW order_counts AS " +
                         "SELECT customerId, COUNT(*) as cnt FROM orders GROUP BY customerId";
-            var mvStmt = BeepQLParser.Parse(mvSql);
+            var mvStmt = SyntaxParser.Parse(mvSql);
             Console.WriteLine($"  Materialized view: {mvStmt.GetType().Name}");
 
             // Drop
             var dropSql = "DROP STREAM high_value_orders";
-            var dropStmt = BeepQLParser.Parse(dropSql);
+            var dropStmt = SyntaxParser.Parse(dropSql);
             Console.WriteLine($"  Drop: {dropStmt.GetType().Name}\n");
 
             Console.WriteLine("=== BeepQL Query Engine Example Complete ===");

@@ -9,7 +9,7 @@ public sealed class ConsumersEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoad(LoadConsumersAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetConsumerGroupsAsync(action.Page, action.PageSize, action.Search, action.StateFilter);
+        var result = await client.GetConsumerGroupsAsync(action.Page, action.PageSize, action.Search, action.StateFilter).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadConsumersSuccessAction(result.Value));
         else
@@ -22,10 +22,10 @@ public sealed class ConsumersEffects(IStreamingAdminClient client)
         var detailTask = client.GetConsumerGroupDetailAsync(action.GroupId);
         var lagTask = client.GetConsumerGroupLagDetailAsync(action.GroupId);
 
-        await Task.WhenAll(detailTask, lagTask);
+        await Task.WhenAll(detailTask, lagTask).ConfigureAwait(false);
 
-        var detailResult = await detailTask;
-        var lagResult = await lagTask;
+        var detailResult = await detailTask.ConfigureAwait(false);
+        var lagResult = await lagTask.ConfigureAwait(false);
 
         if (detailResult.IsSuccess && detailResult.Value is not null)
         {
@@ -48,7 +48,7 @@ public sealed class ConsumersEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleResetOffset(ResetOffsetAction action, IDispatcher dispatcher)
     {
-        var result = await client.ResetOffsetAsync(action.GroupId, action.Vm);
+        var result = await client.ResetOffsetAsync(action.GroupId, action.Vm).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new ResetOffsetSuccessAction(action.GroupId));
         else
@@ -58,7 +58,7 @@ public sealed class ConsumersEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDelete(DeleteConsumerGroupAction action, IDispatcher dispatcher)
     {
-        var result = await client.DeleteConsumerGroupAsync(action.GroupId);
+        var result = await client.DeleteConsumerGroupAsync(action.GroupId).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new DeleteConsumerGroupSuccessAction(action.GroupId));
         else

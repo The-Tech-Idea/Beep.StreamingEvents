@@ -39,11 +39,11 @@ public sealed class DlqAlertBroadcaster : BackgroundService
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            var scope = _scopeFactory.CreateAsyncScope();
             try
             {
-                await Task.Delay(_interval, stoppingToken);
+                await Task.Delay(_interval, stoppingToken).ConfigureAwait(false);
 
-                await using var scope = _scopeFactory.CreateAsyncScope();
                 var adminService = scope.ServiceProvider.GetRequiredService<IStreamingAdminService>();
 
                 var dlqTopics = _coordinator.AllTopics
@@ -66,7 +66,7 @@ public sealed class DlqAlertBroadcaster : BackgroundService
                     var result = await adminService.GetDlqEntriesAsync(
                         dlqTopic,
                         new PaginationRequest { Page = 1, PageSize = 1 },
-                        stoppingToken);
+                        stoppingToken).ConfigureAwait(false);
 
                     if (!result.IsSuccess || result.Value is null)
                         continue;
@@ -91,7 +91,8 @@ public sealed class DlqAlertBroadcaster : BackgroundService
 
                     await _hub.Clients
                         .Group(HubGroupNames.DlqAlerts)
-                        .DlqAlertFiredAsync(alert, stoppingToken);
+                        .DlqAlertFiredAsync(alert, stoppingToken)
+                        .ConfigureAwait(false);
 
                     _logger.LogWarning("DLQ alert: {DlqTopic} depth={Depth} exceeds threshold={Threshold}",
                         dlqTopic, depth, DlqAlertThreshold);
@@ -104,6 +105,10 @@ public sealed class DlqAlertBroadcaster : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error broadcasting DLQ alerts.");
+            }
+            finally
+            {
+                await scope.DisposeAsync().ConfigureAwait(false);
             }
         }
 

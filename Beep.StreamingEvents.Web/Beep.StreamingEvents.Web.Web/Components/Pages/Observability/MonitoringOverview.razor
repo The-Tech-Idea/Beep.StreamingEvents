@@ -1,0 +1,111 @@
+@page "/monitoring"
+@layout AdminLayout
+
+@using Beep.StreamingEvents.Web.Web.Constants
+
+<PageTitle>Monitoring &amp; Alerts</PageTitle>
+
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
+<MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
+    <MudGrid Spacing="3">
+        <MudItem xs="12" md="7">
+            <MudStack Spacing="2">
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Monitoring &amp; Alerts</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Overview</MudChip>
+                </MudStack>
+                <MudText Typo="Typo.h4">Monitoring &amp; Alerts</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Start here when the platform feels unhealthy but the owning signal is not yet clear. This hub separates live metrics, broad observability posture, and alert-rule tuning so operators can branch into the right child page quickly.
+                </MudText>
+                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="LoadOverviewAsync">
+                        Refresh
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudItem>
+
+        <MudItem xs="12" md="5">
+            <MudGrid Spacing="2">
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Healthy nodes</MudText>
+                        <MudText Typo="Typo.h6">@_healthyNodeCount / @_nodeCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Alert rules</MudText>
+                        <MudText Typo="Typo.h6">@_alertRuleCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Muted rules</MudText>
+                        <MudText Typo="Typo.h6">@_mutedAlertRuleCount</MudText>
+                    </div>
+                </MudItem>
+                <MudItem xs="6">
+                    <div class="beep-admin-inline-stat">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Enabled capabilities</MudText>
+                        <MudText Typo="Typo.h6">@_enabledCapabilityCount / @_capabilityCount</MudText>
+                    </div>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+<RetryAlert Message="@_error"
+            OnRetry="LoadOverviewAsync" />
+
+@if (_isLoading)
+{
+    <StatCardLoadingSkeleton Cards="4" ShowAction="true" />
+}
+else
+{
+    <MudGrid Spacing="3">
+        <MudItem xs="12">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">Monitoring Services</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Start from this parent page, then open the child page that owns the monitoring question you need answered.
+                    </MudText>
+                    <MudSimpleTable Dense="true" Hover="true">
+                        <thead>
+                            <tr>
+                                <th>Child page</th>
+                                <th>Owns</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Metrics</td>
+                                <td>Live throughput, lag, and health counters behind the dashboards.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.Metrics">Open metrics</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Observability</td>
+                                <td>Node health, lag, capabilities, and live visibility signals in one place.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.Observability">Open observability</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Alert Rules</td>
+                                <td>Threshold-driven notifications and mute/reactivation policy.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.AlertRules">Open alert rules</MudButton></td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}

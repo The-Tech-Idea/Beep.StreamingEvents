@@ -1,6 +1,7 @@
 using Beep.StreamingEvents.Web.Web.Store.Query;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Fluxor;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -13,6 +14,7 @@ public partial class QueryConsolePage
 {
     private static readonly IReadOnlyList<TableExportColumn<ContinuousQueryDto>> _continuousQueryExportColumns =
         ContinuousQueryColumnRegistry.Columns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.BeepQL();
 
     [Inject] private IState<QueryState> State { get; set; } = default!;
     [Inject] private IDispatcher Dispatcher { get; set; } = default!;

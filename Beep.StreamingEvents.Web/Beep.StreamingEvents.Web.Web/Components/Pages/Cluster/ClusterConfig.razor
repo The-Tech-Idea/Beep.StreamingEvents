@@ -13,14 +13,19 @@
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster</MudChip>
-                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Configuration</MudChip>
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Cluster &amp; Nodes</MudChip>
+                    <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Cluster Config</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Cluster Configuration</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Set cluster identity, replication defaults, and shared topic defaults for the managed node set. Use Local Runtime or Nodes when the change belongs to one host instead of the shared cluster contract.
+                    Set cluster identity, replication defaults, and shared topic defaults for the managed node set. This page owns the shared cluster contract.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@ClusterOverviewRoute"
+                               StartIcon="@Icons.Material.Filled.Dashboard">
+                        Cluster overview
+                    </MudButton>
                     @if (_configSourceNode is not null)
                     {
                         <MudButton Variant="Variant.Filled"
@@ -30,21 +35,6 @@
                             Source node
                         </MudButton>
                     }
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.LocalRuntime"
-                               StartIcon="@Icons.Material.Filled.SettingsEthernet">
-                        Local runtime
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Nodes"
-                               StartIcon="@Icons.Material.Filled.Dns">
-                        Nodes
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Topics"
-                               StartIcon="@Icons.Material.Filled.Topic">
-                        Topics
-                    </MudButton>
                     <MudButton Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Refresh"
                                OnClick="LoadData"

@@ -12,13 +12,13 @@ public static class ClusterEndpoints
 {
     public static IEndpointRouteBuilder MapClusterEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Cluster).WithTags("Cluster").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Cluster).WithTags("Cluster");
 
         // ── Read ──────────────────────────────────────────────────────────────
 
-        group.MapGet("/", async (IStreamingAdminService service, CancellationToken ct) =>
+        group.MapGet("", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetClusterSummaryAsync(ct);
+            var result = await service.GetClusterSummaryAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetClusterSummary")
@@ -26,7 +26,7 @@ public static class ClusterEndpoints
 
         group.MapGet("/config", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetClusterConfigAsync(ct);
+            var result = await service.GetClusterConfigAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetClusterConfig")
@@ -34,7 +34,7 @@ public static class ClusterEndpoints
 
         group.MapPut("/config", async (ClusterConfigUpdateDto config, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.UpdateClusterConfigAsync(config, ct);
+            var result = await service.UpdateClusterConfigAsync(config, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("UpdateClusterConfig")
@@ -42,7 +42,7 @@ public static class ClusterEndpoints
 
         group.MapGet("/nodes", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetNodesAsync(ct);
+            var result = await service.GetNodesAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetNodes")
@@ -50,7 +50,7 @@ public static class ClusterEndpoints
 
         group.MapGet("/nodes/health", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetNodeHealthAsync(ct);
+            var result = await service.GetNodeHealthAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetNodeHealth")
@@ -60,7 +60,7 @@ public static class ClusterEndpoints
 
         group.MapPost("/nodes", async (NodeSpec spec, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminRegisterNodeAsync(spec, ct);
+            var result = await service.AdminRegisterNodeAsync(spec, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Created($"/cluster/nodes/{spec.NodeId}", result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -69,7 +69,7 @@ public static class ClusterEndpoints
 
         group.MapPost("/nodes/discover", async (NodeDiscoveryRequest request, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DiscoverNodesAsync(request, ct);
+            var result = await service.DiscoverNodesAsync(request, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -78,7 +78,7 @@ public static class ClusterEndpoints
 
         group.MapPut("/nodes/{nodeId}", async (string nodeId, NodeSpec spec, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminUpdateNodeAsync(nodeId, spec, ct);
+            var result = await service.AdminUpdateNodeAsync(nodeId, spec, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -87,7 +87,7 @@ public static class ClusterEndpoints
 
         group.MapDelete("/nodes/{nodeId}", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminRemoveNodeAsync(nodeId, ct);
+            var result = await service.AdminRemoveNodeAsync(nodeId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -96,7 +96,7 @@ public static class ClusterEndpoints
 
         group.MapPost("/nodes/{nodeId}/live/decommission", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminDecommissionLiveNodeAsync(nodeId, ct);
+            var result = await service.AdminDecommissionLiveNodeAsync(nodeId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -105,7 +105,7 @@ public static class ClusterEndpoints
 
         group.MapPost("/nodes/{nodeId}/live/restart", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminRestartLiveNodeAsync(nodeId, ct);
+            var result = await service.AdminRestartLiveNodeAsync(nodeId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -114,7 +114,7 @@ public static class ClusterEndpoints
 
         group.MapPost("/nodes/{nodeId}/live/reassign-partitions", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminReassignNodePartitionsAsync(nodeId, ct);
+            var result = await service.AdminReassignNodePartitionsAsync(nodeId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -123,7 +123,7 @@ public static class ClusterEndpoints
 
         group.MapPatch("/nodes/{nodeId}/role", async (string nodeId, RoleUpdateRequest req, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminSetNodeRoleAsync(nodeId, req.Role, ct);
+            var result = await service.AdminSetNodeRoleAsync(nodeId, req.Role, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -134,7 +134,7 @@ public static class ClusterEndpoints
         {
             var storageConfig = req.StorageConfig?.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase)
                                 ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var result = await service.AdminSetNodeStorageAsync(nodeId, req.Provider, storageConfig, ct);
+            var result = await service.AdminSetNodeStorageAsync(nodeId, req.Provider, storageConfig, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -147,7 +147,7 @@ public static class ClusterEndpoints
                 .Where(seed => !string.IsNullOrWhiteSpace(seed))
                 .Select(seed => seed.Trim())
                 .ToArray();
-            var result = await service.AdminAssignNodeToClusterAsync(nodeId, seeds, req.ReplicationFactor, ct);
+            var result = await service.AdminAssignNodeToClusterAsync(nodeId, seeds, req.ReplicationFactor, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -156,7 +156,7 @@ public static class ClusterEndpoints
 
         group.MapDelete("/nodes/{nodeId}/cluster", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminRemoveNodeFromClusterAsync(nodeId, ct);
+            var result = await service.AdminRemoveNodeFromClusterAsync(nodeId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -165,7 +165,7 @@ public static class ClusterEndpoints
 
         group.MapGet("/nodes/{nodeId}/config", async (string nodeId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminGetNodeConfigAsync(nodeId, ct);
+            var result = await service.AdminGetNodeConfigAsync(nodeId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -174,7 +174,7 @@ public static class ClusterEndpoints
 
         group.MapPut("/nodes/{nodeId}/config", async (string nodeId, BeepStreamConfigFile config, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminSaveNodeConfigAsync(nodeId, config, ct);
+            var result = await service.AdminSaveNodeConfigAsync(nodeId, config, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -183,7 +183,7 @@ public static class ClusterEndpoints
 
         group.MapPost("/clusters", async (ClusterSpec spec, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AdminCreateClusterAsync(spec, ct);
+            var result = await service.AdminCreateClusterAsync(spec, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
@@ -194,7 +194,7 @@ public static class ClusterEndpoints
 
         group.MapPost("/topics/seed", async (SeedTopicsRequest req, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.SeedTopicsAsync(req.Topics, req.PartitionCount, ct);
+            var result = await service.SeedTopicsAsync(req.Topics, req.PartitionCount, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value)
                                     : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })

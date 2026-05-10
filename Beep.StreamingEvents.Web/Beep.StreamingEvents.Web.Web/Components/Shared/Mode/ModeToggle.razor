@@ -8,8 +8,7 @@
            ValueChanged="OnModeChanged"
            Color="Color.Primary"
            Size="Size.Small"
-           Label="Beginner"
-           UnCheckedLabel="Advanced"
+           Label="@(ModeState.CurrentMode == UIMode.Beginner ? "Beginner" : "Advanced")"
            Disabled="@ModeState.IsLoading" />
 
 @code {

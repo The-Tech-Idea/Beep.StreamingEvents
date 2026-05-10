@@ -13,9 +13,9 @@ public sealed partial class StreamingAdminService
 {
     // ── Optional Phase 9 services ─────────────────────────────────────────
 
-    private IStreamRateLimiter        _rateLimiter;
-    private QuotaEnforcementService   _quotaService;
-    private IMessageScheduler         _scheduler;
+    private IStreamRateLimiter?        _rateLimiter;
+    private QuotaEnforcementService?   _quotaService;
+    private IMessageScheduler?         _scheduler;
 
     /// <summary>Wire rate-limiting, quota, and scheduling services.</summary>
     /// <remarks>
@@ -47,7 +47,7 @@ public sealed partial class StreamingAdminService
         var config = _rateLimiter.GetConfig(clientId, topic);
         if (config is null)
             return Task.FromResult(OperationResult<RateLimitConfigDto>.NotFound(
-                $"No rate limit for client '{clientId}' on topic '{topic}'."));
+                $"Rate limit for client '{clientId}' on topic '{topic}' not found."));
 
         return Task.FromResult(OperationResult<RateLimitConfigDto>.Ok(new RateLimitConfigDto
         {
@@ -112,7 +112,7 @@ public sealed partial class StreamingAdminService
         var quota = _quotaService.GetQuota(tenantId);
         if (quota is null)
             return Task.FromResult(OperationResult<TenantQuotaDto>.NotFound(
-                $"No quota defined for tenant '{tenantId}'."));
+                $"Tenant quota '{tenantId}' not found."));
 
         return Task.FromResult(OperationResult<TenantQuotaDto>.Ok(MapQuotaDto(quota)));
     }
@@ -172,8 +172,7 @@ public sealed partial class StreamingAdminService
             return OperationResult<IReadOnlyList<ScheduledMessageDto>>.Fail("Scheduler not configured.", 501);
 
         var pending = await _scheduler.ListPendingAsync(topic, ct).ConfigureAwait(false);
-        IReadOnlyList<ScheduledMessageDto> dtos = pending.Select(MapScheduledDto).ToList();
-        return OperationResult<IReadOnlyList<ScheduledMessageDto>>.Ok(dtos);
+        return OperationResult<IReadOnlyList<ScheduledMessageDto>>.Ok(pending.Select(MapScheduledDto).ToList());
     }
 
     public async Task<OperationResult<bool>> CancelScheduledMessageAsync(
@@ -185,7 +184,7 @@ public sealed partial class StreamingAdminService
         var cancelled = await _scheduler.CancelAsync(scheduleId, ct).ConfigureAwait(false);
         return cancelled
             ? OperationResult<bool>.Ok(true)
-            : OperationResult<bool>.NotFound($"Scheduled message '{scheduleId}' not found or already delivered.");
+            : OperationResult<bool>.NotFound($"Scheduled message '{scheduleId}' not found.");
     }
 
     // ── Mappers ───────────────────────────────────────────────────────────

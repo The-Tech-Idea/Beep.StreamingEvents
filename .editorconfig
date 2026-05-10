@@ -4,3 +4,8 @@ root = true
 # Library code must always use ConfigureAwait(false) to avoid deadlocks
 # in sync-over-async hosts (WPF, WinForms, legacy ASP.NET).
 dotnet_diagnostic.CA2007.severity = warning
+
+[Beep.StreamingEvents.Web/Beep.StreamingEvents.Web.Web/**/*.cs]
+# Blazor UI code intentionally resumes on the renderer/circuit context for
+# navigation, JS interop, component lifecycle, and state dispatch.
+dotnet_diagnostic.CA2007.severity = none

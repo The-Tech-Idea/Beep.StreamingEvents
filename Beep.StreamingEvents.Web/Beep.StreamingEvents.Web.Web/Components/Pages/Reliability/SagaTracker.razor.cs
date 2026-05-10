@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Beep.StreamingEvents.Web.Web.Store.Reliability;
 using Fluxor;
 using Fluxor.Blazor.Web.Components;
@@ -14,6 +15,7 @@ public sealed partial class SagaTracker : FluxorComponent
 {
     private static readonly IReadOnlyList<TableExportColumn<SagaInstanceDto>> _sagaExportColumns =
         SagaColumnRegistry.Columns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Sagas();
 
     [Inject] private IState<ReliabilityState> _state { get; set; } = default!;
     [Inject] private IDispatcher Dispatcher { get; set; } = default!;
@@ -64,7 +66,7 @@ public sealed partial class SagaTracker : FluxorComponent
         _compensateSaga = saga;
         StateHasChanged();
 
-        var result = await _compensateBox!.ShowAsync();
+        var result = await _compensateBox!.ShowAsync().ConfigureAwait(false);
         if (result == true)
         {
             if (!Guid.TryParse(saga.SagaId, out var sagaGuid))

@@ -10,11 +10,13 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster;
 
 public sealed partial class ClusterConfig
 {
+    [SupplyParameterFromQuery(Name = "cluster")] public string? ClusterId { get; set; }
+
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
-    private readonly List<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.ClusterConfig();
+    private List<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.ClusterConfig();
 
     private ClusterSummaryDto? _summary;
     private List<NodeSummaryDto> _nodes = [];
@@ -71,6 +73,7 @@ public sealed partial class ClusterConfig
     private string ManagedNodeSummary => _clusterConfig is null
         ? "No managed node configs"
         : $"{_clusterConfig.ManagedNodeCount} managed node config(s)";
+    private string ClusterOverviewRoute => string.IsNullOrWhiteSpace(ClusterId) ? NavConstants.Cluster : NavConstants.ClusterDetail(ClusterId);
 
     private int ManagedNodeLimit => Math.Max(1, _clusterConfig?.ManagedNodeCount ?? _nodes.Count);
     private string? DraftValidationError => GetDraftValidationError();
@@ -96,9 +99,10 @@ public sealed partial class ClusterConfig
         _ => string.Join(", ", _distinctStorageProviders.Take(3)) + ", ..."
     };
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        await LoadData();
+        _breadcrumbs = BreadcrumbFactory.ClusterConfig(ClusterId);
+        await LoadData().ConfigureAwait(false);
     }
 
     private async Task LoadData()
@@ -121,11 +125,11 @@ public sealed partial class ClusterConfig
             var nodesTask = AdminClient.GetNodesAsync();
             var clusterConfigTask = AdminClient.GetClusterConfigAsync();
 
-            await Task.WhenAll(summaryTask, nodesTask, clusterConfigTask);
+            await Task.WhenAll(summaryTask, nodesTask, clusterConfigTask).ConfigureAwait(false);
 
-            var summaryResult = await summaryTask;
-            var nodesResult = await nodesTask;
-            var clusterConfigResult = await clusterConfigTask;
+            var summaryResult = await summaryTask.ConfigureAwait(false);
+            var nodesResult = await nodesTask.ConfigureAwait(false);
+            var clusterConfigResult = await clusterConfigTask.ConfigureAwait(false);
             var errors = new List<string>();
 
             if (summaryResult.IsSuccess && summaryResult.Value is not null)
@@ -159,7 +163,7 @@ public sealed partial class ClusterConfig
             _configSourceNode = ResolveConfigSourceNode();
             if (!string.IsNullOrWhiteSpace(sourceNodeId))
             {
-                var configResult = await AdminClient.AdminGetNodeConfigAsync(sourceNodeId);
+                var configResult = await AdminClient.AdminGetNodeConfigAsync(sourceNodeId).ConfigureAwait(false);
                 if (configResult.IsSuccess && configResult.Value is not null)
                 {
                     _sourceConfig = configResult.Value;
@@ -256,7 +260,7 @@ public sealed partial class ClusterConfig
 
         try
         {
-            var result = await AdminClient.UpdateClusterConfigAsync(BuildClusterConfigUpdate());
+            var result = await AdminClient.UpdateClusterConfigAsync(BuildClusterConfigUpdate()).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _saveError = result.ErrorMessage ?? "Failed to save cluster settings.";
@@ -264,7 +268,7 @@ public sealed partial class ClusterConfig
             }
 
             Snackbar.Add($"Cluster settings saved across {result.Value.ManagedNodeCount} node config(s).", Severity.Success);
-            await LoadData();
+            await LoadData().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -378,6 +382,6 @@ public sealed partial class ClusterConfig
         if (string.IsNullOrWhiteSpace(sourceNodeId))
             return;
 
-        Nav.NavigateTo(NavConstants.NodeDetail(sourceNodeId));
+        Nav.NavigateTo(NavConstants.NodeDetail(sourceNodeId, ClusterId));
     }
 }

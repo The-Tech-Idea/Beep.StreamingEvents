@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -17,7 +16,7 @@ public sealed partial class StreamingAdminService
     {
         if (_replicationManager is null)
             return OperationResult<IsrStatusDto>.Fail(
-                "Replication manager is not configured", 501);
+                "Replication manager not configured.", 501);
 
         try
         {
@@ -66,7 +65,7 @@ public sealed partial class StreamingAdminService
     {
         if (_replicationManager is null)
             return OperationResult<TopicPartitionIsrDto>.Fail(
-                "Replication manager is not configured", 501);
+                "Replication manager not configured.", 501);
 
         try
         {
@@ -93,7 +92,7 @@ public sealed partial class StreamingAdminService
         {
             _logger.LogError(ex, "Failed to get ISR for {Topic}/{Partition}", topic, partition);
             return OperationResult<TopicPartitionIsrDto>.Fail(
-                $"Failed to get partition ISR: {ex.Message}", 500);
+                $"Failed to get ISR: {ex.Message}", 500);
         }
     }
 }

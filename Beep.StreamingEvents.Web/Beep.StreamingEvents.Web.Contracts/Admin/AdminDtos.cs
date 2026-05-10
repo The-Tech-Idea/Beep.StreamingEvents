@@ -3,6 +3,7 @@ namespace Beep.StreamingEvents.Web.Contracts.Admin;
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
 public sealed record SetupStatusResponse(bool IsComplete);
+public sealed record SetupSummaryResponse(bool IsComplete, string DbProvider, string? DbPath, string AuthMode, string AdminEmail);
 
 public sealed record Step1Request(string DbProvider, string? DbPath);
 public sealed record Step2Request(string AdminEmail, string AdminDisplayName, string AdminPassword);

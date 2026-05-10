@@ -9,7 +9,7 @@ public sealed class ReliabilityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadDlq(LoadDlqAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetDlqEntriesAsync(action.Page, action.PageSize);
+        var result = await client.GetDlqEntriesAsync(action.Page, action.PageSize).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadDlqSuccessAction(result.Value));
         else
@@ -19,7 +19,7 @@ public sealed class ReliabilityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleReplay(ReplayDlqEntryAction action, IDispatcher dispatcher)
     {
-        var result = await client.ReplayDlqEntryAsync(action.EntryId);
+        var result = await client.ReplayDlqEntryAsync(action.EntryId).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new ReplayDlqEntrySuccessAction(action.EntryId));
         else
@@ -29,7 +29,7 @@ public sealed class ReliabilityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandlePurgeDlq(PurgeDlqAction action, IDispatcher dispatcher)
     {
-        var result = await client.PurgeDlqAsync();
+        var result = await client.PurgeDlqAsync().ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new PurgeDlqSuccessAction());
         else
@@ -39,7 +39,7 @@ public sealed class ReliabilityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadSagas(LoadSagasAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetSagaInstancesAsync(action.Page, action.PageSize);
+        var result = await client.GetSagaInstancesAsync(action.Page, action.PageSize).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadSagasSuccessAction(result.Value));
         else
@@ -49,7 +49,7 @@ public sealed class ReliabilityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadSagaDetail(LoadSagaDetailAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetSagaDetailAsync(action.SagaId);
+        var result = await client.GetSagaDetailAsync(action.SagaId).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadSagaDetailSuccessAction(result.Value));
         else
@@ -59,7 +59,7 @@ public sealed class ReliabilityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleCompensateSaga(CompensateSagaAction action, IDispatcher dispatcher)
     {
-        var result = await client.CompensateSagaAsync(action.SagaId);
+        var result = await client.CompensateSagaAsync(action.SagaId).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new CompensateSagaSuccessAction(action.SagaId));
         else
@@ -69,7 +69,7 @@ public sealed class ReliabilityEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadOutbox(LoadOutboxAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetOutboxEntriesAsync(action.Page, action.PageSize);
+        var result = await client.GetOutboxEntriesAsync(action.Page, action.PageSize).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadOutboxSuccessAction(result.Value));
         else

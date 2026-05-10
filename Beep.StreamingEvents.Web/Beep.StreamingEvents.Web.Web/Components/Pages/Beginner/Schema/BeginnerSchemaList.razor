@@ -1,19 +1,19 @@
 @page "/beginner/schemas"
+@page "/beginner/clusters/{ClusterId}/schemas"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
-@using Beep.StreamingEvents.Web.Web.Services.UX
-@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
-@inject IStreamingAdminClient AdminClient
-@inject IUIModeService ModeService
-@inject NavigationManager Nav
+@using Beep.StreamingEvents.Web.Web.Constants
+@inherits Beep.StreamingEvents.Web.Web.Components.Shared.Beginner.BeginnerClusterScopedComponentBase
 
 <div class="beep-beginner-home">
     <MudPaper Elevation="0" Class="beep-beginner-hero mb-6">
         <MudGrid Spacing="4">
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
-                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Schemas</MudChip>
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Schemas</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">@ClusterDisplayName</MudChip>
+                    </MudStack>
                     <MudText Typo="Typo.h3">Schemas are optional when you start</MudText>
                     <MudText Typo="Typo.body1" Color="Color.Secondary">
                         Use schemas when you want strict message validation and versioning. If you are still proving the basic flow,
@@ -21,7 +21,7 @@
                     </MudText>
                     <MudStack Row="true" Spacing="2" Class="mt-2 beep-beginner-hero-actions">
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OpenRecommendedActionAsync">
-                            @RecommendedActionText
+                            @RecommendedStep.ActionText
                         </MudButton>
                         <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Schemas)">
                             Open advanced registry
@@ -42,13 +42,13 @@
                     else
                     {
                         <MudText Typo="Typo.caption" Class="beep-kicker">Recommended next step</MudText>
-                        <MudChip T="string" Color="@RecommendedColor" Variant="Variant.Outlined" Size="Size.Small" Class="mt-3">
-                            @RecommendedLabel
+                        <MudChip T="string" Color="@RecommendedStep.Color" Variant="Variant.Outlined" Size="Size.Small" Class="mt-3">
+                            @RecommendedStep.Label
                         </MudChip>
-                        <MudText Typo="Typo.h5" Class="mt-3 mb-1">@RecommendedTitle</MudText>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">@RecommendedDescription</MudText>
-                        <MudButton Variant="Variant.Filled" Color="@RecommendedColor" Class="mt-4" OnClick="OpenRecommendedActionAsync">
-                            @RecommendedActionText
+                        <MudText Typo="Typo.h5" Class="mt-3 mb-1">@RecommendedStep.Title</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@RecommendedStep.Description</MudText>
+                        <MudButton Variant="Variant.Filled" Color="@RecommendedStep.Color" Class="mt-4" OnClick="OpenRecommendedActionAsync">
+                            @RecommendedStep.ActionText
                         </MudButton>
                     }
                 </MudPaper>
@@ -58,7 +58,7 @@
 
     @if (_error is not null)
     {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadSchemas">Retry</MudLink></MudAlert>
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadSchemasAsync">Retry</MudLink></MudAlert>
     }
 
     @if (_loading)
@@ -67,7 +67,7 @@
             @for (int i = 0; i < 3; i++)
             {
                 <MudItem xs="12" sm="6" md="4">
-                    <MudSkeleton Width="100%" Height="96px" AnimationType="AnimationType.Wave" />
+                    <MudSkeleton Width="100%" Height="96px" Animation="Animation.Wave" />
                 </MudItem>
             }
         </MudGrid>
@@ -79,10 +79,10 @@
                 <SimpleMetricCard Label="Schemas registered" Value="@_schemas.Count.ToString()" StatusColor="Color.Primary" HelpText="Schemas define and validate message formats" />
             </MudItem>
             <MudItem xs="12" sm="6" md="4">
-                <SimpleMetricCard Label="Latest version" Value="@(_latestVersion > 0 ? $"v{_latestVersion}" : "Not started")" StatusColor="Color.Info" HelpText="The highest schema version currently registered" />
+                <SimpleMetricCard Label="Latest version" Value="@(ViewState.LatestVersion > 0 ? $"v{ViewState.LatestVersion}" : "Not started")" StatusColor="Color.Info" HelpText="The highest schema version currently registered" />
             </MudItem>
             <MudItem xs="12" sm="6" md="4">
-                <SimpleMetricCard Label="Schema status" Value="@SchemaStatus" StatusColor="@RecommendedColor" HelpText="Schemas are optional early, but useful when you need stricter contracts" />
+                <SimpleMetricCard Label="Schema status" Value="@ViewState.SchemaStatus" StatusColor="@RecommendedStep.Color" HelpText="Schemas are optional early, but useful when you need stricter contracts" />
             </MudItem>
         </MudGrid>
     }
@@ -103,8 +103,8 @@
                         That is okay while you are learning the basics. You can keep going without schemas and add them later when you need stronger contracts.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Justify="Justify.Center" Class="beep-beginner-collection-actions">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
-                            Continue with beginner home
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ClusterWorkspaceRoute">
+                            Continue with cluster page
                         </MudButton>
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Schemas)">
                             Open advanced registry
@@ -116,7 +116,7 @@
             {
                 @for (int i = 0; i < 3; i++)
                 {
-                    <MudSkeleton Width="100%" Height="112px" Class="mb-3" AnimationType="AnimationType.Wave" />
+                    <MudSkeleton Width="100%" Height="112px" Class="mb-3" Animation="Animation.Wave" />
                 }
             }
             else
@@ -129,7 +129,7 @@
                                 <MudStack Spacing="2">
                                     <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
                                         <MudText Typo="Typo.h6">@schema.Subject</MudText>
-                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">v@schema.Version</MudChip>
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">v@(schema.Version)</MudChip>
                                     </MudStack>
                                     <MudText Typo="Typo.body2" Color="Color.Secondary">
                                         @schema.Format schema. Use advanced details when you need the full definition or compatibility checks.
@@ -159,8 +159,8 @@
                     <MudText Typo="Typo.body2">Skip them for now if you are still proving the basic flow.</MudText>
                 </MudStack>
                 <MudStack Spacing="2" Class="mt-4">
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
-                        Back to beginner home
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ClusterWorkspaceRoute">
+                        Back to cluster page
                     </MudButton>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Schemas)">
                         Open advanced registry
@@ -170,59 +170,3 @@
         </MudItem>
     </MudGrid>
 </div>
-
-@code {
-    private List<SchemaDto> _schemas = [];
-    private bool _loading;
-    private string? _error;
-    private int _latestVersion;
-
-    protected override async Task OnInitializedAsync() => await LoadSchemas();
-
-    private async Task LoadSchemas()
-    {
-        _loading = true;
-        _error = null;
-        try
-        {
-            var result = await AdminClient.GetSchemasAsync(page: 1, pageSize: 100);
-            _schemas = result.IsSuccess ? result.Value.Items.ToList() : [];
-            _latestVersion = 0;
-            foreach (var schema in _schemas)
-            {
-                if (schema.Version > _latestVersion)
-                {
-                    _latestVersion = schema.Version;
-                }
-            }
-        }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _loading = false; }
-    }
-
-    private string RecommendedLabel => _schemas.Count == 0 ? "Optional" : "Advanced later";
-    private string RecommendedTitle => _schemas.Count == 0 ? "You can skip schemas for now" : "Your schemas are already active";
-    private string RecommendedDescription => _schemas.Count == 0
-        ? "If you are still learning the basic message flow, it is fine to continue without schemas and add them later."
-        : "You already have schemas registered. Use the advanced registry when you need to inspect definitions or manage versions.";
-    private string RecommendedActionText => _schemas.Count == 0 ? "Back to beginner home" : "Open advanced registry";
-    private string SchemaStatus => _schemas.Count == 0 ? "Optional" : "Active";
-    private Color RecommendedColor => _schemas.Count == 0 ? Color.Secondary : Color.Info;
-
-    private async Task OpenRecommendedActionAsync()
-    {
-        if (_schemas.Count == 0)
-        {
-            Nav.NavigateTo(NavConstants.BeginnerHome);
-            return;
-        }
-
-        await OpenAdvancedAsync(NavConstants.Schemas);
-    }
-
-    private async Task OpenAdvancedAsync(string route)
-    {
-        await ModeService.SetModeAsync(UIMode.Advanced);
-        Nav.NavigateTo(route);
-    }
-}

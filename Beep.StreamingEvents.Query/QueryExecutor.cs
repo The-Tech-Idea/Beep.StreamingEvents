@@ -15,6 +15,24 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using TheTechIdea.Beep.StreamandEvents.Functions;
+using TheTechIdea.Beep.StreamandEvents.QuerySyntax;
+using FunctionWindowType = TheTechIdea.Beep.StreamandEvents.WindowType;
+using SyntaxAggregateExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.AggregateExpression;
+using SyntaxBinaryExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.BinaryExpression;
+using SyntaxColumnRefExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.ColumnRefExpression;
+using SyntaxCreateMaterializedViewStatement = TheTechIdea.Beep.StreamandEvents.QuerySyntax.CreateMaterializedViewStatement;
+using SyntaxCreateStreamStatement = TheTechIdea.Beep.StreamandEvents.QuerySyntax.CreateStreamStatement;
+using SyntaxDropStatement = TheTechIdea.Beep.StreamandEvents.QuerySyntax.DropStatement;
+using SyntaxExplainStatement = TheTechIdea.Beep.StreamandEvents.QuerySyntax.ExplainStatement;
+using SyntaxExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.Expression;
+using SyntaxLiteralExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.LiteralExpression;
+using SyntaxParseException = TheTechIdea.Beep.StreamandEvents.QuerySyntax.BeepQLParseException;
+using SyntaxParser = TheTechIdea.Beep.StreamandEvents.QuerySyntax.BeepQLParser;
+using SyntaxSelectStatement = TheTechIdea.Beep.StreamandEvents.QuerySyntax.SelectStatement;
+using SyntaxStatement = TheTechIdea.Beep.StreamandEvents.QuerySyntax.BeepQLStatement;
+using SyntaxUnaryExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.UnaryExpression;
+using SyntaxWildcardExpression = TheTechIdea.Beep.StreamandEvents.QuerySyntax.WildcardExpression;
+using SyntaxWindowKind = TheTechIdea.Beep.StreamandEvents.QuerySyntax.WindowKind;
 
 namespace TheTechIdea.Beep.StreamandEvents.BeepQL;
 
@@ -75,12 +93,12 @@ public sealed class QueryExecutor : IQueryExecutor
     /// <summary>Parse and execute a BeepQL string.</summary>
     public Task<QueryResult> ExecuteAsync(string ql, CancellationToken ct = default)
     {
-        BeepQLStatement stmt;
+        SyntaxStatement stmt;
         try
         {
-            stmt = BeepQLParser.Parse(ql);
+            stmt = SyntaxParser.Parse(ql);
         }
-        catch (BeepQLParseException ex)
+        catch (SyntaxParseException ex)
         {
             return Task.FromResult(new QueryResult { ErrorMessage = ex.Message });
         }
@@ -90,29 +108,29 @@ public sealed class QueryExecutor : IQueryExecutor
     /// <summary>Return the execution plan without running the query.</summary>
     public ExecutionPlan Explain(string ql)
     {
-        var stmt = BeepQLParser.Parse(ql);
-        if (stmt is ExplainStatement ex)
+        var stmt = SyntaxParser.Parse(ql);
+        if (stmt is SyntaxExplainStatement ex)
             return _planner.Plan(ex.Query);
-        if (stmt is SelectStatement sel)
+        if (stmt is SyntaxSelectStatement sel)
             return _planner.Plan(sel);
         return new ExecutionPlan();
     }
 
     // ─── Execute (statement) ────────────────────────────────────────────
 
-    private async Task<QueryResult> ExecuteStatementAsync(BeepQLStatement stmt, string qlText, CancellationToken ct)
+    private async Task<QueryResult> ExecuteStatementAsync(SyntaxStatement stmt, string qlText, CancellationToken ct)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
 
         // Dependency guards — return structured errors instead of NullReferenceException
-        if (stmt is CreateStreamStatement or CreateMaterializedViewStatement && _functionManager is null)
+        if (stmt is SyntaxCreateStreamStatement or SyntaxCreateMaterializedViewStatement && _functionManager is null)
             return new QueryResult
             {
                 ErrorMessage = "QueryExecutor requires a FunctionManager to execute CREATE STREAM / CREATE MATERIALIZED VIEW statements.",
                 ErrorCode = "QE-001"
             };
 
-        if (stmt is SelectStatement selGuard && selGuard.EmitChanges && _storageProvider is null)
+        if (stmt is SyntaxSelectStatement selGuard && selGuard.EmitChanges && _storageProvider is null)
             return new QueryResult
             {
                 ErrorMessage = "QueryExecutor requires a StorageProvider for push queries.",
@@ -123,11 +141,11 @@ public sealed class QueryExecutor : IQueryExecutor
         {
             QueryResult result = stmt switch
             {
-                SelectStatement sel      => await ExecuteSelectAsync(sel, ct).ConfigureAwait(false),
-                CreateStreamStatement cs => await ExecuteCreateStreamAsync(cs, qlText, ct).ConfigureAwait(false),
-                CreateMaterializedViewStatement cmv => await ExecuteCreateViewAsync(cmv, qlText, ct).ConfigureAwait(false),
-                DropStatement drop       => await ExecuteDropAsync(drop, ct).ConfigureAwait(false),
-                ExplainStatement explain => ExecuteExplain(explain),
+                SyntaxSelectStatement sel => await ExecuteSelectAsync(sel, ct).ConfigureAwait(false),
+                SyntaxCreateStreamStatement cs => await ExecuteCreateStreamAsync(cs, qlText, ct).ConfigureAwait(false),
+                SyntaxCreateMaterializedViewStatement cmv => await ExecuteCreateViewAsync(cmv, qlText, ct).ConfigureAwait(false),
+                SyntaxDropStatement drop => await ExecuteDropAsync(drop, ct).ConfigureAwait(false),
+                SyntaxExplainStatement explain => ExecuteExplain(explain),
                 _ => new QueryResult { ErrorMessage = $"Unsupported statement type: {stmt.GetType().Name}" }
             };
             result.ElapsedMs = sw.ElapsedMilliseconds;
@@ -141,7 +159,7 @@ public sealed class QueryExecutor : IQueryExecutor
 
     // ─── SELECT ─────────────────────────────────────────────────────────
 
-    private async Task<QueryResult> ExecuteSelectAsync(SelectStatement sel, CancellationToken ct)
+    private async Task<QueryResult> ExecuteSelectAsync(SyntaxSelectStatement sel, CancellationToken ct)
     {
         string source = sel.From.Source;
 
@@ -198,8 +216,8 @@ public sealed class QueryExecutor : IQueryExecutor
         string ql,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
-        var stmt = BeepQLParser.Parse(ql);
-        if (stmt is not SelectStatement sel || !sel.EmitChanges)
+        var stmt = SyntaxParser.Parse(ql);
+        if (stmt is not SyntaxSelectStatement sel || !sel.EmitChanges)
             throw new InvalidOperationException("Only SELECT ... EMIT CHANGES is supported for push queries.");
 
         if (_storageProvider is null)
@@ -232,7 +250,7 @@ public sealed class QueryExecutor : IQueryExecutor
 
     // ─── CREATE STREAM ──────────────────────────────────────────────────
 
-    private async Task<QueryResult> ExecuteCreateStreamAsync(CreateStreamStatement cs, string qlText, CancellationToken ct)
+    private async Task<QueryResult> ExecuteCreateStreamAsync(SyntaxCreateStreamStatement cs, string qlText, CancellationToken ct)
     {
         if (_functionManager is null)
             return new QueryResult { ErrorMessage = "CREATE STREAM requires FunctionManager to be configured." };
@@ -284,7 +302,7 @@ public sealed class QueryExecutor : IQueryExecutor
 
     // ─── CREATE MATERIALIZED VIEW ───────────────────────────────────────
 
-    private async Task<QueryResult> ExecuteCreateViewAsync(CreateMaterializedViewStatement cmv, string qlText, CancellationToken ct)
+    private async Task<QueryResult> ExecuteCreateViewAsync(SyntaxCreateMaterializedViewStatement cmv, string qlText, CancellationToken ct)
     {
         if (_functionManager is null)
             return new QueryResult { ErrorMessage = "CREATE MATERIALIZED VIEW requires FunctionManager to be configured." };
@@ -319,12 +337,12 @@ public sealed class QueryExecutor : IQueryExecutor
             {
                 Type = sel.Window.Kind switch
                 {
-                    WindowKind.Tumbling => WindowType.Tumbling,
-                    WindowKind.Hopping  => WindowType.Hopping,
-                    WindowKind.Session  => WindowType.Session,
-                    WindowKind.Sliding  => throw new NotSupportedException(
+                    SyntaxWindowKind.Tumbling => FunctionWindowType.Tumbling,
+                    SyntaxWindowKind.Hopping  => FunctionWindowType.Hopping,
+                    SyntaxWindowKind.Session  => FunctionWindowType.Session,
+                    SyntaxWindowKind.Sliding  => throw new NotSupportedException(
                         "SLIDING windows are not yet implemented. Use HOPPING with a slide interval instead."),
-                    _                   => WindowType.Tumbling
+                    _                   => FunctionWindowType.Tumbling
                 },
                 Size  = sel.Window.Size,
                 Slide = sel.Window.Advance,
@@ -357,7 +375,7 @@ public sealed class QueryExecutor : IQueryExecutor
 
     // ─── DROP ───────────────────────────────────────────────────────────
 
-    private async Task<QueryResult> ExecuteDropAsync(DropStatement drop, CancellationToken ct)
+    private async Task<QueryResult> ExecuteDropAsync(SyntaxDropStatement drop, CancellationToken ct)
     {
         if (!_continuousQueries.TryRemove(drop.Name, out var info))
             return new QueryResult { ErrorMessage = $"'{drop.Name}' not found." };
@@ -380,7 +398,7 @@ public sealed class QueryExecutor : IQueryExecutor
 
     // ─── EXPLAIN ────────────────────────────────────────────────────────
 
-    private QueryResult ExecuteExplain(ExplainStatement explain)
+    private QueryResult ExecuteExplain(SyntaxExplainStatement explain)
     {
         var plan = _planner.Plan(explain.Query);
         var rows = plan.Nodes.Select((n, i) =>
@@ -411,26 +429,26 @@ public sealed class QueryExecutor : IQueryExecutor
 
     // ─── Filter evaluation (expression interpreter) ─────────────────────
 
-    internal static bool EvaluateFilter(QueryRow row, Expression expr)
+    internal static bool EvaluateFilter(QueryRow row, SyntaxExpression expr)
     {
         var result = EvaluateExpression(row, expr);
         return result is true or (> 0.0);
     }
 
-    internal static object? EvaluateExpression(QueryRow row, Expression expr)
+    internal static object? EvaluateExpression(QueryRow row, SyntaxExpression expr)
     {
         switch (expr)
         {
-            case LiteralExpression lit:
+            case SyntaxLiteralExpression lit:
                 return lit.Value;
 
-            case ColumnRefExpression col:
+            case SyntaxColumnRefExpression col:
                 return row[col.ColumnName];
 
-            case WildcardExpression:
+            case SyntaxWildcardExpression:
                 return true;
 
-            case UnaryExpression un:
+            case SyntaxUnaryExpression un:
                 var operand = EvaluateExpression(row, un.Operand);
                 return un.Operator switch
                 {
@@ -439,7 +457,7 @@ public sealed class QueryExecutor : IQueryExecutor
                     _ => null
                 };
 
-            case BinaryExpression bin:
+            case SyntaxBinaryExpression bin:
                 var l = EvaluateExpression(row, bin.Left);
                 var r = EvaluateExpression(row, bin.Right);
                 return EvaluateBinaryOp(bin.Operator, l, r);
@@ -537,22 +555,22 @@ public sealed class QueryExecutor : IQueryExecutor
         _ => val
     };
 
-    private static QueryRow ProjectRow(QueryRow source, SelectStatement sel)
+    private static QueryRow ProjectRow(QueryRow source, SyntaxSelectStatement sel)
     {
         // SELECT *
-        if (sel.Columns.Count == 1 && sel.Columns[0].Expression is WildcardExpression w && w.TableAlias is null)
+        if (sel.Columns.Count == 1 && sel.Columns[0].Expression is SyntaxWildcardExpression w && w.TableAlias is null)
             return source;
 
         var projected = new QueryRow();
         foreach (var col in sel.Columns)
         {
             string name = col.Alias ?? col.Expression.ToString() ?? "?";
-            if (col.Expression is WildcardExpression)
+            if (col.Expression is SyntaxWildcardExpression)
             {
                 foreach (var kvp in source.Values)
                     projected.Values[kvp.Key] = kvp.Value;
             }
-            else if (col.Expression is ColumnRefExpression cref)
+            else if (col.Expression is SyntaxColumnRefExpression cref)
             {
                 projected[name] = source[cref.ColumnName];
             }
@@ -601,24 +619,24 @@ public sealed class QueryExecutor : IQueryExecutor
         return System.Text.RegularExpressions.Regex.IsMatch(value, regex, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
-    private static bool ContainsAggregate(Expression expr) => expr switch
+    private static bool ContainsAggregate(SyntaxExpression expr) => expr switch
     {
-        AggregateExpression => true,
-        BinaryExpression b  => ContainsAggregate(b.Left) || ContainsAggregate(b.Right),
-        UnaryExpression u   => ContainsAggregate(u.Operand),
+        SyntaxAggregateExpression => true,
+        SyntaxBinaryExpression b  => ContainsAggregate(b.Left) || ContainsAggregate(b.Right),
+        SyntaxUnaryExpression u   => ContainsAggregate(u.Operand),
         _ => false
     };
 
-    private static void CollectAggregateStrings(Expression expr, List<string> result)
+    private static void CollectAggregateStrings(SyntaxExpression expr, List<string> result)
     {
         switch (expr)
         {
-            case AggregateExpression a: result.Add(a.ToString()); break;
-            case BinaryExpression b:
+            case SyntaxAggregateExpression a: result.Add(a.ToString()); break;
+            case SyntaxBinaryExpression b:
                 CollectAggregateStrings(b.Left, result);
                 CollectAggregateStrings(b.Right, result);
                 break;
-            case UnaryExpression u:
+            case SyntaxUnaryExpression u:
                 CollectAggregateStrings(u.Operand, result);
                 break;
         }

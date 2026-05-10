@@ -1,6 +1,6 @@
 @using Beep.StreamingEvents.Web.Web.Components.Shared.Actions
 @using MudBlazor
-<MudPaper Elevation="@_elevation" Class="pa-4 beginner-task-card" OnClick="@HandleClick">
+<MudPaper Elevation="@_elevation" Class="pa-4 beginner-task-card" @onclick="HandleClick">
     <MudStack Spacing="3">
         <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
             <div class="beginner-task-card-icon">

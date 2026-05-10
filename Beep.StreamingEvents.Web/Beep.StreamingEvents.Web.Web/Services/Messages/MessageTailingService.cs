@@ -105,10 +105,10 @@ public sealed class MessageTailingService : IMessageTailingService
 
         try
         {
-            while (await timer.WaitForNextTickAsync(ct))
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
                 if (_onTick is not null)
-                    await _onTick();
+                    await _onTick().ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

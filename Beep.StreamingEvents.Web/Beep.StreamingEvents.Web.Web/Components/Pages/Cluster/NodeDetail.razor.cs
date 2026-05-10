@@ -2,6 +2,7 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using TheTechIdea.Beep.StreamandEvents.Admin.Security;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Constants;
+using Beep.StreamingEvents.Web.Web.Services.Cluster;
 using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -12,8 +13,10 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Cluster;
 public sealed partial class NodeDetail
 {
     [Parameter] public string NodeId { get; set; } = string.Empty;
+    [SupplyParameterFromQuery(Name = "cluster")] public string? ClusterId { get; set; }
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+    [Inject] private IClusterNodeDomainService NodeDomainService { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
@@ -34,7 +37,7 @@ public sealed partial class NodeDetail
     private string? _healthWarning;
     private string? _partitionWarning;
     private string? _loadedNodeId;
-    private List<HostedPartitionRow> _hostedPartitions = [];
+    private List<ClusterHostedPartitionRow> _hostedPartitions = [];
     private IReadOnlyList<AuditLogEntryDto> _recentActivity = [];
     private int _activityPage = 1;
     private int _activityTotalCount;
@@ -66,7 +69,7 @@ public sealed partial class NodeDetail
     private int ReplicaPartitionCount => _hostedPartitions.Count(row => !row.IsLeader);
     private int LaggingReplicaCount => _hostedPartitions.Count(row => !row.IsLeader && !row.IsInSync);
     private string RuntimeStatusLabel => !string.IsNullOrWhiteSpace(_nodeHealth?.Status) ? _nodeHealth!.Status : _node?.Status ?? "Unknown";
-    private string StorageLocationSummary => GetStorageLocationSummary(_node?.StorageProvider, _config);
+    private string StorageLocationSummary => NodeDomainService.GetStorageLocationSummary(_node?.StorageProvider, _config);
     private string LastHealthSampleLabel => _nodeHealth is null ? "—" : _nodeHealth.Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
     private string RecentActivitySummary => _activityTotalCount switch
     {
@@ -76,6 +79,7 @@ public sealed partial class NodeDetail
         1 => "1 matching activity entry",
         _ => $"{_activityTotalCount:N0} matching activity entries",
     };
+    private string NodesRoute => NavConstants.NodesForCluster(ClusterId);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -83,8 +87,8 @@ public sealed partial class NodeDetail
             return;
 
         _loadedNodeId = NodeId;
-        _breadcrumbs = BreadcrumbFactory.NodeDetail(NodeId);
-        await LoadNodeAsync();
+        _breadcrumbs = BreadcrumbFactory.NodeDetail(NodeId, ClusterId);
+        await LoadNodeAsync().ConfigureAwait(false);
     }
 
     private async Task LoadNodeAsync()
@@ -107,7 +111,7 @@ public sealed partial class NodeDetail
         _recentActivity = [];
         try
         {
-            var nodesResult = await AdminClient.GetNodesAsync();
+            var nodesResult = await AdminClient.GetNodesAsync().ConfigureAwait(false);
             if (nodesResult.IsSuccess && nodesResult.Value is not null)
                 _node = nodesResult.Value.FirstOrDefault(n => n.NodeId == NodeId);
 
@@ -117,11 +121,11 @@ public sealed partial class NodeDetail
                 return;
             }
 
-            var configResult = await AdminClient.AdminGetNodeConfigAsync(NodeId);
+            var configResult = await AdminClient.AdminGetNodeConfigAsync(NodeId).ConfigureAwait(false);
             if (configResult.IsSuccess && configResult.Value is not null)
                 _config = configResult.Value;
 
-            var nodeHealthResult = await AdminClient.GetNodeHealthAsync();
+            var nodeHealthResult = await AdminClient.GetNodeHealthAsync().ConfigureAwait(false);
             if (nodeHealthResult.IsSuccess && nodeHealthResult.Value is not null)
             {
                 _nodeHealth = nodeHealthResult.Value
@@ -135,8 +139,8 @@ public sealed partial class NodeDetail
                 _healthWarning = nodeHealthResult.ErrorMessage ?? "Runtime health data could not be loaded for this node.";
             }
 
-            await LoadHostedPartitionsAsync();
-            await LoadRecentActivityAsync();
+            await LoadHostedPartitionsAsync().ConfigureAwait(false);
+            await LoadRecentActivityAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -151,21 +155,12 @@ public sealed partial class NodeDetail
     private void StartConfigEdit()
     {
         var config = _config ?? new BeepStreamConfigFile();
-        var defaultProvider = string.IsNullOrWhiteSpace(_node?.StorageProvider) ? "memory" : _node!.StorageProvider;
+        var editState = NodeDomainService.CreateEditState(config, _node?.StorageProvider, _node?.ReplicationFactor ?? 1);
 
-        _editProvider = (config.GetString("storage.provider", defaultProvider) ?? defaultProvider).Trim().ToLowerInvariant();
-        _editReplicationFactor = config.GetInt("cluster.replication.factor", Math.Max(1, _node?.ReplicationFactor ?? 1));
-        _editSeeds = new List<string>(config.GetStringList("cluster.seeds"));
-        _editStorageValue = _editProvider switch
-        {
-            "file" => config.GetString("storage.file.data.dir", "./beep-data") ?? "./beep-data",
-            "sqlite" => config.GetString("storage.sqlite.connection.string", string.Empty) ?? string.Empty,
-            "litedb" => config.GetString("storage.litedb.connection.string", string.Empty) ?? string.Empty,
-            "postgres" => config.GetString("storage.postgres.connection.string", string.Empty) ?? string.Empty,
-            "sqlserver" => config.GetString("storage.sqlserver.connection.string", string.Empty) ?? string.Empty,
-            "redis" => config.GetString("storage.redis.connection.string", string.Empty) ?? string.Empty,
-            _ => string.Empty,
-        };
+        _editProvider = editState.Provider;
+        _editReplicationFactor = editState.ReplicationFactor;
+        _editSeeds = editState.Seeds.ToList();
+        _editStorageValue = editState.StorageValue;
         _editNewSeed = string.Empty;
         _configSaveError = null;
         _isEditingConfig = true;
@@ -201,7 +196,7 @@ public sealed partial class NodeDetail
         try
         {
             var updatedConfig = BuildEditedConfig();
-            var saveResult = await AdminClient.AdminSaveNodeConfigAsync(NodeId, updatedConfig);
+            var saveResult = await AdminClient.AdminSaveNodeConfigAsync(NodeId, updatedConfig).ConfigureAwait(false);
             if (!saveResult.IsSuccess)
             {
                 _configSaveError = saveResult.ErrorMessage ?? "Failed to save node configuration.";
@@ -230,92 +225,16 @@ public sealed partial class NodeDetail
     }
 
     private BeepStreamConfigFile BuildEditedConfig()
-    {
-        var config = _config?.Clone() ?? new BeepStreamConfigFile();
-        config.SetNormalized("nodeId", NodeId);
-
-        var storageValue = EditUsesDataDirectory
-            ? string.IsNullOrWhiteSpace(_editStorageValue) ? "./beep-data" : _editStorageValue.Trim()
-            : EditUsesConnectionString && !string.IsNullOrWhiteSpace(_editStorageValue)
-                ? _editStorageValue.Trim()
-                : null;
-
-        config.SetStorageProviderConfiguration(_editProvider, storageValue);
-
-        if (_editSeeds.Count > 0)
-        {
-            config.Set("cluster.enabled", true);
-            config.Set("cluster.seeds", string.Join(",", _editSeeds));
-            config.Set("cluster.replication.factor", Math.Max(1, _editReplicationFactor));
-        }
-        else
-        {
-            config.Set("cluster.enabled", false);
-            config.Remove("cluster.seeds");
-            config.Remove("cluster.replication.factor");
-        }
-
-        return config;
-    }
+        => NodeDomainService.BuildEditedConfig(
+            _config,
+            NodeId,
+            new ClusterNodeEditState(_editProvider, _editStorageValue, _editSeeds, _editReplicationFactor));
 
     private async Task LoadHostedPartitionsAsync()
     {
-        _hostedPartitions = [];
-        _partitionWarning = null;
-
-        var topicsResult = await AdminClient.GetTopicsAsync(page: 1, pageSize: 500);
-        if (!topicsResult.IsSuccess || topicsResult.Value is null)
-        {
-            _partitionWarning = topicsResult.ErrorMessage ?? "Failed to load topic metadata for hosted partitions.";
-            return;
-        }
-
-        var topicNames = topicsResult.Value.Items
-            .Select(topic => topic.Name)
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        if (topicNames.Length == 0)
-            return;
-
-        var detailResults = await Task.WhenAll(topicNames.Select(topicName => AdminClient.GetTopicDetailAsync(topicName)));
-        var rows = new List<HostedPartitionRow>();
-
-        foreach (var detailResult in detailResults.Where(result => result.IsSuccess && result.Value is not null))
-        {
-            foreach (var partition in detailResult.Value!.Partitions)
-            {
-                var isLeader = string.Equals(partition.LeaderNodeId, NodeId, StringComparison.OrdinalIgnoreCase);
-                var isReplica = partition.ReplicaNodeIds.Contains(NodeId, StringComparer.OrdinalIgnoreCase);
-                if (!isLeader && !isReplica)
-                    continue;
-
-                rows.Add(new HostedPartitionRow
-                {
-                    TopicName = detailResult.Value.Name,
-                    PartitionId = partition.PartitionId,
-                    LeaderNodeId = partition.LeaderNodeId,
-                    ReplicaNodeIds = partition.ReplicaNodeIds,
-                    InSyncReplicaIds = partition.InSyncReplicaIds,
-                    MessageCount = partition.MessageCount,
-                    IsLeader = isLeader,
-                    IsInSync = isLeader || partition.InSyncReplicaIds.Contains(NodeId, StringComparer.OrdinalIgnoreCase),
-                });
-            }
-        }
-
-        var failedTopics = detailResults.Count(result => !result.IsSuccess || result.Value is null);
-        if (failedTopics > 0)
-            _partitionWarning = $"Hosted partition details could not be loaded for {failedTopics} topic(s).";
-
-        _hostedPartitions = rows
-            .OrderBy(row => row.TopicName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(row => row.PartitionId)
-            .ToList();
-
-        if (_hostedPartitions.Count == 0 && (_node?.AssignedPartitionCount ?? 0) > 0 && string.IsNullOrWhiteSpace(_partitionWarning))
-            _partitionWarning = "This node reports assigned partitions, but detailed placement metadata was unavailable from the topic endpoints.";
+        var result = await NodeDomainService.LoadHostedPartitionsAsync(NodeId, _node?.AssignedPartitionCount ?? 0).ConfigureAwait(false);
+        _hostedPartitions = result.Rows.ToList();
+        _partitionWarning = result.Warning;
     }
 
     private async Task LoadRecentActivityAsync(int page = 1)
@@ -329,9 +248,9 @@ public sealed partial class NodeDetail
             var activityTask = AdminClient.GetAuditLogsAsync(filter, page, ActivityPageSize);
             var countTask = AdminClient.GetAuditLogTotalCountAsync(filter);
 
-            await Task.WhenAll(activityTask, countTask);
+            await Task.WhenAll(activityTask, countTask).ConfigureAwait(false);
 
-            var result = await activityTask;
+            var result = await activityTask.ConfigureAwait(false);
 
             if (!result.IsSuccess || result.Value is null)
             {
@@ -346,7 +265,7 @@ public sealed partial class NodeDetail
                 .ToList();
             _activityPage = page;
 
-            var countResult = await countTask;
+            var countResult = await countTask.ConfigureAwait(false);
             _activityTotalCount = countResult.IsSuccess
                 ? countResult.Value
                 : ((page - 1) * ActivityPageSize) + _recentActivity.Count;
@@ -371,7 +290,7 @@ public sealed partial class NodeDetail
         _activityFilter.Principal = null;
         _activityFilter.Action = null;
         _activityFilter.Result = null;
-        await LoadRecentActivityAsync(1);
+        await LoadRecentActivityAsync(1).ConfigureAwait(false);
     }
 
     private Task RefreshRecentActivityAsync()
@@ -395,19 +314,8 @@ public sealed partial class NodeDetail
     private static string? NormalizeAuditFilter(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static string FormatUptime(TimeSpan? uptime)
-    {
-        if (uptime is null)
-            return "—";
-
-        if (uptime.Value.TotalDays >= 1)
-            return $"{(int)uptime.Value.TotalDays}d {uptime.Value.Hours}h";
-
-        if (uptime.Value.TotalHours >= 1)
-            return $"{(int)uptime.Value.TotalHours}h {uptime.Value.Minutes}m";
-
-        return $"{uptime.Value.Minutes}m {uptime.Value.Seconds}s";
-    }
+    private string FormatUptime(TimeSpan? uptime)
+        => NodeDomainService.FormatUptime(uptime, includeSecondsForShortDuration: true);
 
     private static string FormatPercent(double? percent) =>
         percent.HasValue ? $"{percent.Value:F0}%" : "—";
@@ -452,36 +360,24 @@ public sealed partial class NodeDetail
     private static bool HasAdvancedInlineSettings(BeepStreamConfigFile? config)
         => RemoteNodeConfigEditScope.HasUnmanagedKeys(config, RemoteNodeConfigEditScope.InlineManagedKeys);
 
-    private static string GetInlineEditWarning(BeepStreamConfigFile? config)
-        => RemoteNodeConfigEditScope.BuildWarningMessage(
-            config,
-            RemoteNodeConfigEditScope.InlineManagedKeys,
-            "This quick editor only updates storage and cluster seed settings for the selected registered node.");
+    private string GetInlineEditWarning(BeepStreamConfigFile? config)
+        => NodeDomainService.GetInlineEditWarning(config);
 
-    private static string[] GetClusterSeeds(BeepStreamConfigFile? config)
-        => config?.GetStringList("cluster.seeds") ?? Array.Empty<string>();
-
-    private static string GetStorageLocationSummary(string? storageProvider, BeepStreamConfigFile? config)
-        => storageProvider?.ToLowerInvariant() switch
-        {
-            "file" => config?.GetString("storage.file.data.dir") ?? "Not configured",
-            "memory" => "No persisted storage location",
-            "sqlite" or "litedb" or "postgres" or "sqlserver" or "redis" => "Configured through the persisted node config",
-            _ => "Storage target unavailable",
-        };
+    private string[] GetClusterSeeds(BeepStreamConfigFile? config)
+        => NodeDomainService.GetClusterSeeds(config);
 
     private void NavigateToTopic(string topicName)
         => Nav.NavigateTo(NavConstants.TopicDetail(topicName));
 
     private async Task RestartNode()
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Restart Node", $"Are you sure you want to restart node '{NodeId}'?", yesText: "Restart", cancelText: "Cancel");
+        var confirmed = await DialogService.ShowMessageBoxAsync("Restart Node", $"Are you sure you want to restart node '{NodeId}'?", yesText: "Restart", cancelText: "Cancel").ConfigureAwait(false);
         if (confirmed != true) return;
 
         _isWorking = true;
         try
         {
-            var result = await AdminClient.AdminRestartLiveNodeAsync(NodeId);
+            var result = await AdminClient.AdminRestartLiveNodeAsync(NodeId).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 Snackbar.Add($"Node {NodeId} restart initiated", Severity.Success);
@@ -507,18 +403,18 @@ public sealed partial class NodeDetail
             "Reassign Partitions",
             $"This triggers a cluster-wide rebalance and may move partitions across multiple nodes while targeting node '{NodeId}'. Continue?",
             yesText: "Reassign",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
         if (confirmed != true) return;
 
         _isWorking = true;
         try
         {
-            var result = await AdminClient.AdminReassignNodePartitionsAsync(NodeId);
+            var result = await AdminClient.AdminReassignNodePartitionsAsync(NodeId).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 Snackbar.Add($"Partition reassignment completed for node {NodeId}", Severity.Success);
-                await LoadHostedPartitionsAsync();
-                await LoadRecentActivityAsync();
+                await LoadHostedPartitionsAsync().ConfigureAwait(false);
+                await LoadRecentActivityAsync().ConfigureAwait(false);
             }
             else
             {
@@ -537,13 +433,13 @@ public sealed partial class NodeDetail
 
     private async Task ConfirmDecommission()
     {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Decommission Node", $"This will permanently remove node '{NodeId}'. This cannot be undone.", yesText: "Decommission", cancelText: "Cancel");
+        var confirmed = await DialogService.ShowMessageBoxAsync("Decommission Node", $"This will permanently remove node '{NodeId}'. This cannot be undone.", yesText: "Decommission", cancelText: "Cancel").ConfigureAwait(false);
         if (confirmed != true) return;
 
         _isWorking = true;
         try
         {
-            var result = await AdminClient.AdminDecommissionLiveNodeAsync(NodeId);
+            var result = await AdminClient.AdminDecommissionLiveNodeAsync(NodeId).ConfigureAwait(false);
             if (result.IsSuccess)
             {
                 Snackbar.Add($"Node {NodeId} decommissioned", Severity.Success);
@@ -562,19 +458,11 @@ public sealed partial class NodeDetail
         }
     }
 
-    private static Color GetStatusColor(string? status) => status switch
-    {
-        "Running" or "RUNNING" => Color.Success,
-        "Degraded" or "DEGRADED" => Color.Warning,
-        _ => Color.Error
-    };
+    private Color GetStatusColor(string? status)
+        => NodeDomainService.GetStatusColor(status);
 
-    private static Color GetRoleColor(string? role) => role switch
-    {
-        "ControllerBroker" => Color.Warning,
-        "Broker" => Color.Primary,
-        _ => Color.Info
-    };
+    private Color GetRoleColor(string? role)
+        => NodeDomainService.GetRoleColor(role);
 
     private static Color GetLoadColor(double? percent) => percent switch
     {
@@ -592,39 +480,9 @@ public sealed partial class NodeDetail
         _ => Color.Default,
     };
 
-    private static string GetPartitionHealthLabel(HostedPartitionRow row)
-    {
-        if (!row.IsLeader && !row.IsInSync)
-            return "Out of sync";
+    private string GetPartitionHealthLabel(ClusterHostedPartitionRow row)
+        => NodeDomainService.GetPartitionHealthLabel(row);
 
-        if (row.IsUnderReplicated)
-            return "Under-replicated";
-
-        return "Healthy";
-    }
-
-    private static Color GetPartitionHealthColor(HostedPartitionRow row)
-    {
-        if (!row.IsLeader && !row.IsInSync)
-            return Color.Error;
-
-        if (row.IsUnderReplicated)
-            return Color.Warning;
-
-        return Color.Success;
-    }
-
-    private sealed class HostedPartitionRow
-    {
-        public string TopicName { get; init; } = string.Empty;
-        public int PartitionId { get; init; }
-        public string LeaderNodeId { get; init; } = string.Empty;
-        public IReadOnlyList<string> ReplicaNodeIds { get; init; } = [];
-        public IReadOnlyList<string> InSyncReplicaIds { get; init; } = [];
-        public long MessageCount { get; init; }
-        public bool IsLeader { get; init; }
-        public bool IsInSync { get; init; }
-        public bool IsUnderReplicated => ReplicaNodeIds.Count > InSyncReplicaIds.Count;
-        public string RoleLabel => IsLeader ? "Leader" : "Replica";
-    }
+    private Color GetPartitionHealthColor(ClusterHostedPartitionRow row)
+        => NodeDomainService.GetPartitionHealthColor(row);
 }

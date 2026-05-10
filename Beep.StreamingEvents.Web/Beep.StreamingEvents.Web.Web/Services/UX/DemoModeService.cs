@@ -1,9 +1,13 @@
+using System.Text.Json;
+using Microsoft.JSInterop;
+
 namespace Beep.StreamingEvents.Web.Web.Services.UX;
 
 public interface IDemoModeService : IControllableService
 {
     bool IsDemoMode { get; }
     string? ActiveScenario { get; }
+    Task LoadStateAsync(CancellationToken ct = default);
 
     // Shims: domain-friendly names that map to IControllableService verbs.
     Task EnableDemoAsync(string scenario = "default", CancellationToken ct = default);
@@ -13,8 +17,14 @@ public interface IDemoModeService : IControllableService
 
 public sealed class DemoModeService : IDemoModeService
 {
+    private const string StorageKey = "beep-demo-mode";
+
+    private readonly IJSRuntime _js;
     private bool _isDemoMode;
     private string? _activeScenario;
+    private bool _stateLoaded;
+
+    public DemoModeService(IJSRuntime js) => _js = js;
 
     // ── IControllableService ───────────────────────────────────────────────
     public ServiceState State { get; private set; } = ServiceState.Stopped;
@@ -36,25 +46,95 @@ public sealed class DemoModeService : IDemoModeService
     public bool IsDemoMode => _isDemoMode;
     public string? ActiveScenario => _activeScenario;
 
+    public async Task LoadStateAsync(CancellationToken ct = default)
+    {
+        if (_stateLoaded)
+        {
+            return;
+        }
+
+        try
+        {
+            var stored = await _js.InvokeAsync<string?>("localStorage.getItem", StorageKey).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(stored))
+            {
+                var snapshot = JsonSerializer.Deserialize<DemoModeSnapshot>(stored);
+                ApplyState(snapshot?.IsDemoMode ?? false, snapshot?.ActiveScenario, raiseEvent: false);
+            }
+            else
+            {
+                ApplyState(false, null, raiseEvent: false);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSDisconnectedException or JSException)
+        {
+            ApplyState(false, null, raiseEvent: false);
+        }
+        finally
+        {
+            _stateLoaded = true;
+        }
+    }
+
     public Task EnableDemoAsync(string scenario = "default", CancellationToken ct = default)
     {
-        _isDemoMode = true;
-        _activeScenario = scenario;
-        SetState(ServiceState.Running);
-        return Task.CompletedTask;
+        ApplyState(true, scenario, raiseEvent: true);
+        return PersistAsync();
     }
 
     public Task DisableDemoAsync(CancellationToken ct = default)
     {
-        _isDemoMode = false;
-        _activeScenario = null;
-        SetState(ServiceState.Stopped);
-        return Task.CompletedTask;
+        ApplyState(false, null, raiseEvent: true);
+        return PersistAsync();
     }
 
     public Task ResetDemoAsync(CancellationToken ct = default)
     {
-        _activeScenario = "default";
-        return Task.CompletedTask;
+        ApplyState(_isDemoMode, "default", raiseEvent: _isDemoMode);
+        return PersistAsync();
     }
+
+    private void ApplyState(bool isDemoMode, string? activeScenario, bool raiseEvent)
+    {
+        _isDemoMode = isDemoMode;
+        _activeScenario = isDemoMode ? activeScenario ?? "default" : null;
+
+        var nextState = isDemoMode ? ServiceState.Running : ServiceState.Stopped;
+        if (State != nextState)
+        {
+            if (raiseEvent)
+            {
+                SetState(nextState);
+            }
+            else
+            {
+                State = nextState;
+            }
+        }
+    }
+
+    private async Task PersistAsync()
+    {
+        _stateLoaded = true;
+
+        try
+        {
+            var payload = JsonSerializer.Serialize(new DemoModeSnapshot
+            {
+                IsDemoMode = _isDemoMode,
+                ActiveScenario = _activeScenario,
+            });
+
+            await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, payload).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSDisconnectedException or JSException)
+        {
+        }
+    }
+}
+
+internal sealed record DemoModeSnapshot
+{
+    public bool IsDemoMode { get; init; }
+    public string? ActiveScenario { get; init; }
 }

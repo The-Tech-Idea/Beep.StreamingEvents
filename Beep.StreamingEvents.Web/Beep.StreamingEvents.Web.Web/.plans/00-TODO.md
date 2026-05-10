@@ -1,6 +1,6 @@
 # Web Refactor — Master TODO Tracker
 
-> Last updated: 2026-05-04
+> Last updated: 2026-05-05
 >
 > **Three goals driving this refactor:**
 > 1. Razor page code-behinds contain only UI triggers and service/dispatcher calls — all domain logic lives in dedicated C# service classes.
@@ -177,6 +177,28 @@
 
 ---
 
+## Phase 10 — UX: Settings Persistence + Dashboard Hub Simplification
+> Full spec: [phase-10-settings-persistence-and-dashboard-hubs.md](phase-10-settings-persistence-and-dashboard-hubs.md)
+
+| # | Task | Status |
+|---|------|--------|
+| 10.1 | Persist beginner demo-mode state in browser storage | ✅ |
+| 10.2 | Bind `BeginnerSettings` mode and status copy to saved state | ✅ |
+| 10.3 | Reload persisted demo state in `DemoModeBanner` | ✅ |
+| 10.4 | Replace widget-heavy dashboard landing page with cluster snapshot + node inventory + workspace links | ✅ |
+| 10.5 | Focused web-project build validation | ✅ |
+| 10.6 | Browser review of settings persistence and dashboard drill-down flow | ☐ |
+| 10.7 | Review remaining top-level overview pages for any still-dense layouts | ✅ |
+| 10.8 | Trim dense child overview pages (`Security`, `Storage`) into snapshot-first hubs | ✅ |
+| 10.9 | Browser review of updated security/storage drill-down flow | ☐ |
+| 10.10 | Remove unused dashboard widget-preference runtime after hub simplification | ✅ |
+| 10.11 | Trim busy second-tier monitoring operator pages (`Metrics`, `Observability`) into snapshot-first layouts | ✅ |
+| 10.12 | Browser review of updated monitoring operator flow and collapsed detail sections | ☐ |
+| 10.13 | Trim busy cluster detail route (`NodeDetail`) into snapshot-first layout with collapsible operator sections | ✅ |
+| 10.14 | Browser review of updated node-detail flow and collapsed cluster sections | ☐ |
+
+---
+
 ## Change log
 | Date | Who | Change |
 |------|-----|--------|
@@ -185,3 +207,8 @@
 | 2026-05-03 | Copilot | Added Phase 8 to capture mode-aware routing, guided beginner pages, and advanced shell organization work already completed |
 | 2026-05-03 | Copilot | Added Phase 9 to capture the remaining advanced landing/detail page consistency pass and its validation status |
 | 2026-05-04 | Copilot | Recorded completion of setup wizard steps 2–4 polish, local review fallback, and soft-fail setup/auth transport handling |
+| 2026-05-05 | Copilot | Added Phase 10 for settings persistence and dashboard hub simplification, with browser-review follow-up left open |
+| 2026-05-05 | Copilot | Recorded the follow-up trim of Security and Storage landing pages after reviewing the remaining overview routes |
+| 2026-05-05 | Copilot | Removed the dead dashboard widget-preference service, DI registration, and helper models after the overview hub rewrite |
+| 2026-05-05 | Copilot | Trimmed the Metrics and Observability operator pages so heavy detail now sits behind expandable sections instead of loading all at once |
+| 2026-05-05 | Copilot | Trimmed the Node Detail cluster page so config, storage, activity, and partition detail sit behind expandable sections below a node snapshot |

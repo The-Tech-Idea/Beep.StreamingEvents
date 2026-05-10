@@ -53,7 +53,7 @@ public sealed partial class StreamingAdminService
             CreateCapability(
                 key: "consumer-groups",
                 displayName: "Consumer Groups",
-                availability: _consumerService.HasLagCalculator ? "Restricted" : "Restricted",
+                availability: "Restricted",
                 isEnabled: true,
                 detail: _consumerService.HasLagCalculator
                     ? "Read and reset flows are available; delete remains unsupported by the broker client. Per-partition lag detail is enabled."
@@ -93,7 +93,7 @@ public sealed partial class StreamingAdminService
                 key: "metric-history-lineage-alerts",
                 displayName: "Metric History, Lineage, And Alerts",
                 availability: "Optional",
-                isEnabled: _metricHistory != null || _lineageTracker != null || _alertManager != null,
+                isEnabled: _metricHistory is not null || _lineageTracker is not null || _alertManager is not null,
                 detail: BuildObservabilityDetail(),
                 evaluatedAt: evaluatedAt),
             CreateCapability(
@@ -183,7 +183,7 @@ public sealed partial class StreamingAdminService
                 key: "rate-limit-quota-scheduling",
                 displayName: "Rate Limiting, Quotas, And Scheduling",
                 availability: "Optional",
-                isEnabled: _rateLimiter != null || _quotaService != null || _scheduler != null,
+                isEnabled: _rateLimiter is not null || _quotaService is not null || _scheduler is not null,
                 detail: BuildRateQuotaSchedulingDetail(),
                 evaluatedAt: evaluatedAt),
             CreateCapability(
@@ -199,7 +199,7 @@ public sealed partial class StreamingAdminService
                 key: "kv-object-store",
                 displayName: "KV And Object Store",
                 availability: "Optional",
-                isEnabled: _kvBroker != null && _kvSerializer != null,
+                isEnabled: _kvBroker is not null && _kvSerializer is not null,
                 detail: BuildKvObjectStoreDetail(),
                 evaluatedAt: evaluatedAt),
             CreateCapability(
@@ -224,7 +224,7 @@ public sealed partial class StreamingAdminService
                 isEnabled: _nodeAdminManager is not null,
                 detail: _nodeAdminManager is not null
                     ? "Node registration, removal, and rolling restart operations are enabled."
-                    : "NodeAdminManager is not configured; node admin operations return 503.",
+                    : "Node admin manager is not configured; node admin operations return 501.",
                 evaluatedAt: evaluatedAt)
         ];
 
@@ -251,12 +251,12 @@ public sealed partial class StreamingAdminService
     private string BuildObservabilityDetail()
     {
         var enabled = new List<string>();
-        if (_metricHistory != null) enabled.Add("metric history");
-        if (_lineageTracker != null) enabled.Add("lineage");
-        if (_alertManager != null) enabled.Add("alerts");
-        if (_playground != null) enabled.Add("playground");
-        if (_configValidator != null) enabled.Add("config validation");
-        if (_migrationAssistant != null) enabled.Add("migration assistant");
+        if (_metricHistory is not null) enabled.Add("metric history");
+        if (_lineageTracker is not null) enabled.Add("lineage");
+        if (_alertManager is not null) enabled.Add("alerts");
+        if (_playground is not null) enabled.Add("playground");
+        if (_configValidator is not null) enabled.Add("config validation");
+        if (_migrationAssistant is not null) enabled.Add("migration assistant");
 
         return enabled.Count > 0
             ? $"Enabled: {string.Join(", ", enabled)}."
@@ -266,10 +266,10 @@ public sealed partial class StreamingAdminService
     private string BuildGeoReplicationDetail()
     {
         var enabled = new List<string>();
-        if (_clusterRegistry != null) enabled.Add("cluster registry");
-        if (_geoReplicationManager != null) enabled.Add("policy manager");
-        if (_clusterFailoverManager != null) enabled.Add("failover manager");
-        if (_replicationMonitor != null) enabled.Add("replication monitor");
+        if (_clusterRegistry is not null) enabled.Add("cluster registry");
+        if (_geoReplicationManager is not null) enabled.Add("policy manager");
+        if (_clusterFailoverManager is not null) enabled.Add("failover manager");
+        if (_replicationMonitor is not null) enabled.Add("replication monitor");
 
         return enabled.Count == 4
             ? "Remote clusters, policies, status, and failover controls are enabled."
@@ -281,9 +281,9 @@ public sealed partial class StreamingAdminService
     private string BuildRateQuotaSchedulingDetail()
     {
         var enabled = new List<string>();
-        if (_rateLimiter != null) enabled.Add("rate limiting");
-        if (_quotaService != null) enabled.Add("quotas");
-        if (_scheduler != null) enabled.Add("scheduling");
+        if (_rateLimiter is not null) enabled.Add("rate limiting");
+        if (_quotaService is not null) enabled.Add("quotas");
+        if (_scheduler is not null) enabled.Add("scheduling");
 
         return enabled.Count > 0
             ? $"Enabled: {string.Join(", ", enabled)}."
@@ -292,10 +292,10 @@ public sealed partial class StreamingAdminService
 
     private string BuildKvObjectStoreDetail()
     {
-        if (_kvBroker == null || _kvSerializer == null)
+        if (_kvBroker is null || _kvSerializer is null)
             return "KV broker and serializer are not configured.";
 
-        return _kvPayloadStore != null
+        return _kvPayloadStore is not null
             ? "KV buckets and object-store buckets are enabled."
             : "KV buckets are enabled; object-store buckets require a payload store.";
     }

@@ -20,6 +20,6 @@ public sealed partial class StreamingHub : Hub<IStreamingHubClient>
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         // Framework removes the connection from all groups automatically on disconnect.
-        await base.OnDisconnectedAsync(exception);
+        await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
 }

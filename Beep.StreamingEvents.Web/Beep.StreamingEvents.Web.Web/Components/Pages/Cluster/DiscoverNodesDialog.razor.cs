@@ -33,7 +33,7 @@ public partial class DiscoverNodesDialog
 
     private async Task Discover()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_form.IsValid)
             return;
 
@@ -53,7 +53,7 @@ public partial class DiscoverNodesDialog
         _isBusy = true;
         try
         {
-            var result = await AdminClient.DiscoverNodesAsync(_request);
+            var result = await AdminClient.DiscoverNodesAsync(_request).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _error = result.ErrorMessage ?? "Discovery failed.";
@@ -102,7 +102,7 @@ public partial class DiscoverNodesDialog
                 RegisterDiscovered = true,
             };
 
-            var result = await AdminClient.DiscoverNodesAsync(request);
+            var result = await AdminClient.DiscoverNodesAsync(request).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _error = result.ErrorMessage ?? "Failed to add selected nodes.";
@@ -147,7 +147,7 @@ public partial class DiscoverNodesDialog
             "Remove Registered Nodes",
             confirmationMessage,
             yesText: "Remove",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
 
         if (confirmed != true)
             return;
@@ -161,7 +161,7 @@ public partial class DiscoverNodesDialog
         {
             foreach (var node in toRemove)
             {
-                var result = await AdminClient.AdminRemoveNodeAsync(node.NodeId);
+                var result = await AdminClient.AdminRemoveNodeAsync(node.NodeId).ConfigureAwait(false);
                 if (result.IsSuccess)
                 {
                     removed++;

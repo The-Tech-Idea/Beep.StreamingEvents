@@ -33,7 +33,7 @@ public sealed class TopicImportCommand : AsyncCommand<TopicImportCommand.Setting
         {
             if (settings.Stdin || settings.File is null)
             {
-                var text = await System.Console.In.ReadToEndAsync(cancellationToken);
+                var text = await System.Console.In.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
                 def = text.TrimStart().StartsWith("{")
                     ? TopicDefinitionFile.FromJson(text)
                     : TopicDefinitionFile.FromYaml(text);
@@ -67,7 +67,7 @@ public sealed class TopicImportCommand : AsyncCommand<TopicImportCommand.Setting
                 {
                     try
                     {
-                        var exists = await storage.TopicExistsAsync(entry.Name, cancellationToken);
+                        var exists = await storage.TopicExistsAsync(entry.Name, cancellationToken).ConfigureAwait(false);
                         if (exists && !settings.Overwrite)
                         {
                             skipped++;
@@ -75,13 +75,13 @@ public sealed class TopicImportCommand : AsyncCommand<TopicImportCommand.Setting
                         else
                         {
                             if (exists)
-                                await storage.DeleteTopicAsync(entry.Name, cancellationToken);
+                                await storage.DeleteTopicAsync(entry.Name, cancellationToken).ConfigureAwait(false);
 
                             await storage.CreateTopicAsync(
                                 entry.Name,
                                 entry.Partitions,
                                 entry.ToStorageConfig(),
-                                cancellationToken);
+                                cancellationToken).ConfigureAwait(false);
                             created++;
                         }
                     }
@@ -93,7 +93,7 @@ public sealed class TopicImportCommand : AsyncCommand<TopicImportCommand.Setting
 
                     task.Increment(1);
                 }
-            });
+            }).ConfigureAwait(false);
 
         AnsiConsole.MarkupLine(
             $"\n[green]✓[/] Import complete — created: {created}, skipped: {skipped}, failed: {failed}");

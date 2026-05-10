@@ -8,7 +8,7 @@ public sealed class GeoReplicationEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadClusters(LoadClustersAction _, IDispatcher dispatcher)
     {
-        var result = await client.ListRemoteClustersAsync();
+        var result = await client.ListRemoteClustersAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadClustersSuccessAction(result.Value));
         else
@@ -18,7 +18,7 @@ public sealed class GeoReplicationEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleRegister(RegisterClusterAction action, IDispatcher dispatcher)
     {
-        var result = await client.RegisterClusterAsync(action.Vm);
+        var result = await client.RegisterClusterAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
         {
             dispatcher.Dispatch(new RegisterClusterSuccessAction(result.Value));
@@ -31,7 +31,7 @@ public sealed class GeoReplicationEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleRemove(RemoveClusterAction action, IDispatcher dispatcher)
     {
-        var result = await client.RemoveClusterAsync(action.ClusterId);
+        var result = await client.RemoveClusterAsync(action.ClusterId).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new RemoveClusterSuccessAction(action.ClusterId));
         else
@@ -41,7 +41,7 @@ public sealed class GeoReplicationEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadPolicies(LoadPoliciesAction _, IDispatcher dispatcher)
     {
-        var result = await client.ListReplicationPoliciesAsync();
+        var result = await client.ListReplicationPoliciesAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadPoliciesSuccessAction(result.Value));
         else
@@ -51,7 +51,7 @@ public sealed class GeoReplicationEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleCreatePolicy(CreatePolicyAction action, IDispatcher dispatcher)
     {
-        var result = await client.CreateReplicationPolicyAsync(action.Vm);
+        var result = await client.CreateReplicationPolicyAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
         {
             dispatcher.Dispatch(new CreatePolicySuccessAction(result.Value));
@@ -64,7 +64,7 @@ public sealed class GeoReplicationEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDeletePolicy(DeletePolicyAction action, IDispatcher dispatcher)
     {
-        var result = await client.DeleteReplicationPolicyAsync(action.PolicyName);
+        var result = await client.DeleteReplicationPolicyAsync(action.PolicyName).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new DeletePolicySuccessAction(action.PolicyName));
         else
@@ -74,7 +74,7 @@ public sealed class GeoReplicationEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadStatus(LoadPolicyStatusAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetReplicationStatusAsync(action.PolicyName);
+        var result = await client.GetReplicationStatusAsync(action.PolicyName).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadPolicyStatusSuccessAction(result.Value));
         else
@@ -84,7 +84,7 @@ public sealed class GeoReplicationEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandlePause(PausePolicyAction action, IDispatcher dispatcher)
     {
-        var result = await client.PauseReplicationAsync(action.PolicyName);
+        var result = await client.PauseReplicationAsync(action.PolicyName).ConfigureAwait(false);
         if (result.IsSuccess)
         {
             dispatcher.Dispatch(new PolicyActionSuccessAction(action.PolicyName));
@@ -97,7 +97,7 @@ public sealed class GeoReplicationEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleResume(ResumePolicyAction action, IDispatcher dispatcher)
     {
-        var result = await client.ResumeReplicationAsync(action.PolicyName);
+        var result = await client.ResumeReplicationAsync(action.PolicyName).ConfigureAwait(false);
         if (result.IsSuccess)
         {
             dispatcher.Dispatch(new PolicyActionSuccessAction(action.PolicyName));

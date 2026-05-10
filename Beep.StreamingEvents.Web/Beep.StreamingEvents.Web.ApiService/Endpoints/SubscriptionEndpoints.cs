@@ -8,13 +8,13 @@ public static class SubscriptionEndpoints
 {
     public static IEndpointRouteBuilder MapSubscriptionEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Subscriptions).WithTags("Subscriptions").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Subscriptions).WithTags("Subscriptions");
 
         // ── List subscriptions (optionally filtered by topic) ───────────────
 
-        group.MapGet("/", async (string? topic, IStreamingAdminService service, CancellationToken ct) =>
+        group.MapGet("", async (string? topic, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ListSubscriptionsAsync(topic, ct);
+            var result = await service.ListSubscriptionsAsync(topic, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ListSubscriptions")
@@ -24,7 +24,7 @@ public static class SubscriptionEndpoints
 
         group.MapGet("/{topic}/{subscriptionName}", async (string topic, string subscriptionName, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetSubscriptionDetailAsync(topic, subscriptionName, ct);
+            var result = await service.GetSubscriptionDetailAsync(topic, subscriptionName, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetSubscriptionDetail")
@@ -32,9 +32,9 @@ public static class SubscriptionEndpoints
 
         // ── Create subscription ─────────────────────────────────────────────
 
-        group.MapPost("/", async (CreateSubscriptionViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        group.MapPost("", async (CreateSubscriptionViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.CreateSubscriptionAsync(vm, ct);
+            var result = await service.CreateSubscriptionAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Created($"{ApiRouteConstants.Subscriptions}/{vm.Topic}/{vm.SubscriptionName}", result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -46,7 +46,7 @@ public static class SubscriptionEndpoints
 
         group.MapDelete("/{topic}/{subscriptionName}", async (string topic, string subscriptionName, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DeleteSubscriptionAsync(topic, subscriptionName, ct);
+            var result = await service.DeleteSubscriptionAsync(topic, subscriptionName, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("DeleteSubscription")
@@ -58,7 +58,7 @@ public static class SubscriptionEndpoints
             string topic, string subscriptionName, string consumerId,
             IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DisconnectConsumerAsync(topic, subscriptionName, consumerId, ct);
+            var result = await service.DisconnectConsumerAsync(topic, subscriptionName, consumerId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok() : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("DisconnectConsumer")

@@ -1,12 +1,9 @@
 @page "/beginner/create-topic"
+@page "/beginner/clusters/{ClusterId}/create-topic"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
 @using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
-@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
-@inject IStreamingAdminClient AdminClient
-@inject NavigationManager Nav
-@inject ISnackbar Snackbar
+@inherits Beep.StreamingEvents.Web.Web.Components.Shared.Beginner.BeginnerClusterScopedComponentBase
 
 <WizardBase Title="Create Topic"
             Steps="@_steps"
@@ -23,12 +20,27 @@
         <WizardStep Title="Purpose & Naming" Description="What will you use this topic for?">
             <MudGrid Spacing="3">
                 <MudItem xs="12">
+                    <MudPaper Elevation="0" Class="beep-beginner-callout">
+                        <MudStack Spacing="1">
+                            <MudText Typo="Typo.subtitle2">Need full topic controls?</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                Switch to the advanced Topics page when you need partitions, retention, or other topic-level policies beyond the beginner flow.
+                            </MudText>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Class="align-self-start" OnClick="()=>OpenAdvancedAsync(NavConstants.Topics)">
+                                Open advanced topics
+                            </MudButton>
+                        </MudStack>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12">
                     <MudText Typo="Typo.subtitle1" Class="mb-2">Choose a purpose:</MudText>
                     <MudGrid Spacing="2">
                         @foreach (var purpose in _purposes)
                         {
                             <MudItem xs="12" sm="6">
-                                <MudPaper Elevation="@(_purpose == purpose.Id ? 3 : 1)" Class="pa-3" Style="cursor:pointer" OnClick="@(() => { _purpose = purpose.Id; ApplyPurposeDefaults(); })">
+                                <MudPaper Elevation="@(_purpose == purpose.Id ? 3 : 1)"
+                                          Class="pa-3 cursor-pointer"
+                                          @onclick="@(() => SelectPurpose(purpose.Id))">
                                     <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
                                         <MudIcon Icon="@purpose.Icon" Color="@(_purpose == purpose.Id ? Color.Primary : Color.Secondary)" />
                                         <MudStack Spacing="0">
@@ -116,97 +128,3 @@
         </WizardStep>
     }
 </WizardBase>
-
-@code {
-    private readonly List<string> _steps = new() { "Purpose & Naming", "Configuration", "Review & Create" };
-    private int _currentStep;
-    private readonly HashSet<int> _completedSteps = new();
-    private string? _error;
-    private string _topicName = "";
-    private string? _description;
-    private string _purpose = "events";
-    private int _partitions = 3;
-    private string _retention = "7d";
-    private int _replication = 1;
-    private bool _enableSchema;
-
-    private bool _isValid => _currentStep switch
-    {
-        0 => !string.IsNullOrWhiteSpace(_topicName) && IsValidTopicName(_topicName),
-        1 => _partitions >= 1 && _partitions <= 12,
-        2 => true,
-        _ => false
-    };
-
-    private static readonly List<PurposeOption> _purposes = new()
-    {
-        new("events", "Simple Events", "Notifications, logs, basic events", Icons.Material.Filled.Notifications, 1, "7d"),
-        new("orders", "Order Processing", "Business transactions, orders", Icons.Material.Filled.ShoppingCart, 4, "30d"),
-        new("iot", "IoT Data Stream", "Sensor data, telemetry, analytics", Icons.Material.Filled.SensorWindow, 8, "30d"),
-        new("custom", "Custom", "I know exactly what I need", Icons.Material.Filled.Tune, 3, "7d")
-    };
-
-    private async Task OnStepChanged(int newStep)
-    {
-        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
-        _currentStep = newStep;
-        _error = null;
-    }
-
-    private async Task OnCreate()
-    {
-        _error = null;
-        try
-        {
-            var vm = new TopicCreateViewModel
-            {
-                TopicName = _topicName.Trim(),
-                PartitionCount = _partitions,
-                ReplicationFactor = _replication,
-                RetentionMs = ParseRetentionToMs(_retention),
-                Config = new Dictionary<string, string>
-                {
-                    ["beep.ui.purpose"] = _purpose,
-                    ["beep.ui.schema_validation"] = _enableSchema.ToString().ToLowerInvariant()
-                }
-            };
-
-            var result = await AdminClient.CreateTopicAsync(vm);
-            if (result.IsSuccess)
-            {
-                Snackbar.Add($"Topic '{_topicName}' created successfully!", Severity.Success);
-                Nav.NavigateTo(NavConstants.BeginnerMyTopics);
-            }
-            else
-            {
-                _error = result.ErrorMessage ?? "Failed to create topic";
-            }
-        }
-        catch (Exception ex)
-        {
-            _error = $"Error: {ex.Message}";
-        }
-    }
-
-    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerHome);
-    private void ApplyPurposeDefaults()
-    {
-        var p = _purposes.FirstOrDefault(x => x.Id == _purpose);
-        if (p != null) { _partitions = p.DefaultPartitions; _retention = p.DefaultRetention; }
-    }
-
-    private static bool IsValidTopicName(string name) =>
-        !string.IsNullOrWhiteSpace(name) && System.Text.RegularExpressions.Regex.IsMatch(name, @"^[a-zA-Z0-9_-]+$");
-
-    private static long? ParseRetentionToMs(string retention) => retention switch
-    {
-        "1h" => 3_600_000,
-        "1d" => 86_400_000,
-        "7d" => 604_800_000,
-        "30d" => 2_592_000_000,
-        "90d" => 7_776_000_000,
-        _ => 604_800_000
-    };
-
-    private record PurposeOption(string Id, string Name, string Description, string Icon, int DefaultPartitions, string DefaultRetention);
-}

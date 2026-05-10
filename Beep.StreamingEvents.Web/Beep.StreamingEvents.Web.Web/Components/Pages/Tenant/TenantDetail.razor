@@ -23,32 +23,32 @@ else if (Tenant is null && string.IsNullOrWhiteSpace(_error))
         Back to Tenants
     </MudButton>
 }
-else
+else if (Tenant is { } tenant)
 {
     <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
         <MudGrid Spacing="3">
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
                     <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                        <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                        <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Governance</MudChip>
                         <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Tenant Detail</MudChip>
-                        <MudChip T="string" Color="@StatusColor(Tenant.IsActive)" Size="Size.Small">
-                            @(Tenant.IsActive ? "Active" : "Suspended")
+                        <MudChip T="string" Color="@StatusColor(tenant.IsActive)" Size="Size.Small">
+                            @(tenant.IsActive ? "Active" : "Suspended")
                         </MudChip>
                     </MudStack>
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                         <MudAvatar Color="MudBlazor.Color.Primary" Size="Size.Large">
-                            @Tenant.Name[0]
+                            @tenant.Name[0]
                         </MudAvatar>
                         <MudStack Spacing="0">
-                            <MudText Typo="Typo.h4">@Tenant.Name</MudText>
+                            <MudText Typo="Typo.h4">@tenant.Name</MudText>
                             <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">
-                                Namespace: @Tenant.Namespace
+                                Namespace: @tenant.Namespace
                             </MudText>
                         </MudStack>
                     </MudStack>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        Review one tenant’s quota, throughput, and assigned topics. Use this page when the question is tenant-specific rather than platform-wide governance.
+                        Review one tenant’s quota, throughput, and assigned topics. This page owns tenant-specific governance work.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
                         <MudButton Variant="Variant.Filled"
@@ -59,23 +59,8 @@ else
                         </MudButton>
                         <MudButton Variant="Variant.Outlined"
                                    Href="@NavConstants.Tenants"
-                                   StartIcon="@Icons.Material.Filled.Business">
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
                             All tenants
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.RateLimits"
-                                   StartIcon="@Icons.Material.Filled.Speed">
-                            Rate limits
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Storage"
-                                   StartIcon="@Icons.Material.Filled.Storage">
-                            Storage
-                        </MudButton>
-                        <MudButton Variant="Variant.Outlined"
-                                   Href="@NavConstants.Security"
-                                   StartIcon="@Icons.Material.Filled.Lock">
-                            Security
                         </MudButton>
                     </MudStack>
                 </MudStack>
@@ -86,25 +71,25 @@ else
                     <MudItem xs="6">
                         <div class="beep-admin-inline-stat">
                             <MudText Typo="Typo.caption" Color="Color.Secondary">Namespace</MudText>
-                            <MudText Typo="Typo.h6">@Tenant.Namespace</MudText>
+                            <MudText Typo="Typo.h6">@tenant.Namespace</MudText>
                         </div>
                     </MudItem>
                     <MudItem xs="6">
                         <div class="beep-admin-inline-stat">
                             <MudText Typo="Typo.caption" Color="Color.Secondary">Topics</MudText>
-                            <MudText Typo="Typo.h6">@Tenant.AssignedTopicCount</MudText>
+                            <MudText Typo="Typo.h6">@tenant.AssignedTopicCount</MudText>
                         </div>
                     </MudItem>
                     <MudItem xs="6">
                         <div class="beep-admin-inline-stat">
                             <MudText Typo="Typo.caption" Color="Color.Secondary">Quota</MudText>
-                            <MudText Typo="Typo.h6">@FormatBytes(Tenant.QuotaBytesPerSec)</MudText>
+                            <MudText Typo="Typo.h6">@FormatBytes(tenant.QuotaBytesPerSec)</MudText>
                         </div>
                     </MudItem>
                     <MudItem xs="6">
                         <div class="beep-admin-inline-stat">
                             <MudText Typo="Typo.caption" Color="Color.Secondary">Current usage</MudText>
-                            <MudText Typo="Typo.h6">@FormatBytes(Tenant.CurrentUsageBytesPerSec)</MudText>
+                            <MudText Typo="Typo.h6">@FormatBytes(tenant.CurrentUsageBytesPerSec)</MudText>
                         </div>
                     </MudItem>
                 </MudGrid>
@@ -117,27 +102,27 @@ else
         <MudItem xs="12" sm="6" md="3">
             <MudPaper Class="pa-4" Elevation="1">
                 <MudText Typo="Typo.overline" Color="MudBlazor.Color.Secondary">Topics</MudText>
-                <MudText Typo="Typo.h4">@Tenant.AssignedTopicCount</MudText>
+                <MudText Typo="Typo.h4">@tenant.AssignedTopicCount</MudText>
             </MudPaper>
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
             <MudPaper Class="pa-4" Elevation="1">
                 <MudText Typo="Typo.overline" Color="MudBlazor.Color.Secondary">Quota</MudText>
-                <MudText Typo="Typo.h6">@FormatBytes(Tenant.QuotaBytesPerSec)</MudText>
+                <MudText Typo="Typo.h6">@FormatBytes(tenant.QuotaBytesPerSec)</MudText>
             </MudPaper>
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
             <MudPaper Class="pa-4" Elevation="1">
                 <MudText Typo="Typo.overline" Color="MudBlazor.Color.Secondary">Current Usage</MudText>
-                <MudText Typo="Typo.h6">@FormatBytes(Tenant.CurrentUsageBytesPerSec)</MudText>
+                <MudText Typo="Typo.h6">@FormatBytes(tenant.CurrentUsageBytesPerSec)</MudText>
             </MudPaper>
         </MudItem>
         <MudItem xs="12" sm="6" md="3">
             <MudPaper Class="pa-4" Elevation="1">
                 <MudText Typo="Typo.overline" Color="MudBlazor.Color.Secondary">Throughput Used</MudText>
                 @{
-                    var pct = Tenant.QuotaBytesPerSec > 0
-                        ? (double)Tenant.CurrentUsageBytesPerSec / Tenant.QuotaBytesPerSec * 100
+                    var pct = tenant.QuotaBytesPerSec > 0
+                        ? (double)tenant.CurrentUsageBytesPerSec / tenant.QuotaBytesPerSec * 100
                         : 0;
                 }
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
@@ -149,17 +134,14 @@ else
     </MudGrid>
 
     <!-- Tabs -->
-    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
+    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pa-4">
         <MudTabPanel Text="Quotas" Icon="@Icons.Material.Filled.Speed">
-            <TenantQuotaEditor Tenant="@Tenant" />
+            <TenantQuotaEditor Tenant="@tenant" />
         </MudTabPanel>
         <MudTabPanel Text="Topics" Icon="@Icons.Material.Filled.Topic">
             <MudText Typo="Typo.body2" Color="MudBlazor.Color.Secondary">
-                Topic management for this tenant is available on the Topics page.
+                Assigned topic count is shown in the tenant summary. Topic-level management is intentionally kept outside this tenant detail page.
             </MudText>
-            <MudButton Href="@NavConstants.Topics" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.OpenInNew" Class="mt-2">
-                Go to Topics
-            </MudButton>
         </MudTabPanel>
         <MudTabPanel Text="Info" Icon="@Icons.Material.Filled.Info">
             <MudSimpleTable Bordered="false" Dense="true" Class="mt-2">
@@ -170,13 +152,13 @@ else
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td>Tenant ID</td><td>@Tenant.TenantId</td></tr>
-                    <tr><td>Name</td><td>@Tenant.Name</td></tr>
-                    <tr><td>Namespace</td><td>@Tenant.Namespace</td></tr>
-                    <tr><td>Active</td><td>@Tenant.IsActive</td></tr>
-                    <tr><td>Assigned Topics</td><td>@Tenant.AssignedTopicCount</td></tr>
-                    <tr><td>Quota</td><td>@FormatBytes(Tenant.QuotaBytesPerSec)</td></tr>
-                    <tr><td>Current Usage</td><td>@FormatBytes(Tenant.CurrentUsageBytesPerSec)</td></tr>
+                    <tr><td>Tenant ID</td><td>@tenant.TenantId</td></tr>
+                    <tr><td>Name</td><td>@tenant.Name</td></tr>
+                    <tr><td>Namespace</td><td>@tenant.Namespace</td></tr>
+                    <tr><td>Active</td><td>@tenant.IsActive</td></tr>
+                    <tr><td>Assigned Topics</td><td>@tenant.AssignedTopicCount</td></tr>
+                    <tr><td>Quota</td><td>@FormatBytes(tenant.QuotaBytesPerSec)</td></tr>
+                    <tr><td>Current Usage</td><td>@FormatBytes(tenant.CurrentUsageBytesPerSec)</td></tr>
                 </tbody>
             </MudSimpleTable>
         </MudTabPanel>
@@ -184,6 +166,6 @@ else
 
     @if (_showEdit)
     {
-        <CreateTenantDialog EditingTenant="@Tenant" OnClose="CloseEdit" />
+        <CreateTenantDialog EditingTenant="@tenant" OnClose="CloseEdit" />
     }
 }

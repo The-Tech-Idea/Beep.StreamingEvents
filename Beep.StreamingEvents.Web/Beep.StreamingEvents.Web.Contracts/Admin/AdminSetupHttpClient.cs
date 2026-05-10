@@ -36,6 +36,22 @@ public sealed class AdminSetupHttpClient
         }
     }
 
+    public async Task<SetupSummaryResponse?> GetSummaryAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<SetupSummaryResponse>("/api/admin/setup/summary", ct);
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Returns null on success, or an error list on failure.</summary>
     public async Task<string[]?> PostStep1Async(Step1Request dto, CancellationToken ct = default)
         => await PostStepAsync("/api/admin/setup/step1", dto, ct);

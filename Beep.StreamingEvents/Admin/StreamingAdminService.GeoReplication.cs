@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using TheTechIdea.Beep.StreamandEvents.GeoReplication;
 
@@ -255,6 +254,6 @@ public sealed partial class StreamingAdminService
         var success = await _clusterFailoverManager.TriggerFailoverAsync(policyName, ct).ConfigureAwait(false);
         return success
             ? OperationResult<bool>.Ok(true)
-            : OperationResult<bool>.NotFound($"Policy '{policyName}' not found or failover failed.");
+            : OperationResult<bool>.NotFound($"Policy '{policyName}' not found.");
     }
 }

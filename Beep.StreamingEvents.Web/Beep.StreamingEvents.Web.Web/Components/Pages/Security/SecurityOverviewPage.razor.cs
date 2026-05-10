@@ -1,15 +1,17 @@
-using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Constants;
+using Beep.StreamingEvents.Web.Web.Services.Security;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
-using TheTechIdea.Beep.StreamandEvents.Admin.Security;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Security;
 
 public sealed partial class SecurityOverviewPage : ComponentBase
 {
-    [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+    [Inject] private ISecurityOverviewPageService PageService { get; set; } = default!;
+    [Inject] private ISecurityOverviewDomainService DomainService { get; set; } = default!;
+
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Security();
 
     private bool _isLoading;
     private string? _error;
@@ -20,18 +22,27 @@ public sealed partial class SecurityOverviewPage : ComponentBase
     private int _totalKeyCount;
     private int _auditCount;
     private DateTimeOffset? _recentAuditEntry;
-    private string _authProvider = "Not configured";
-    private string _authStatus = "Checking...";
-    private Color _authColor = Color.Default;
+    private SecurityOverviewViewState _viewState = new(
+        AuthProvider: "Not configured",
+        AuthStatus: "Checking...",
+        AuthColor: Color.Default,
+        RecentAuditLabel: "Checking...");
 
-    private void GoToUsers() => Nav.NavigateTo(NavConstants.SecurityUsers);
-    private void GoToApiKeys() => Nav.NavigateTo(NavConstants.SecurityApiKeys);
-    private void GoToAuditLog() => Nav.NavigateTo(NavConstants.SecurityAudit);
-    private void GoToAuthConfig() => Nav.NavigateTo(NavConstants.SecurityAuth);
+    private string _authProvider => _viewState.AuthProvider;
+    private string _authStatus => _viewState.AuthStatus;
+    private Color _authColor => _viewState.AuthColor;
+    private string RecentAuditLabel => _viewState.RecentAuditLabel;
+    private IReadOnlyList<SecuritySnapshotRow> SnapshotRows =>
+    [
+        new("Users & roles", $"{_userCount} users · {_roleCount} roles", "Identity ownership and access assignments.", NavConstants.SecurityUsers, "Open users", Color.Primary),
+        new("API keys", $"{_activeKeyCount} active · {_totalKeyCount} total", "Machine-to-machine access and key lifecycle.", NavConstants.SecurityApiKeys, "Open keys", Color.Warning),
+        new("Audit visibility", _auditCount.ToString("N0"), RecentAuditLabel, NavConstants.SecurityAudit, "Open audit", Color.Info),
+        new("Auth configuration", _authProvider, _authStatus, NavConstants.SecurityAuth, "Open auth config", _authColor)
+    ];
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadOverviewAsync();
+        await LoadOverviewAsync().ConfigureAwait(false);
     }
 
     private async Task LoadOverviewAsync()
@@ -41,93 +52,33 @@ public sealed partial class SecurityOverviewPage : ComponentBase
 
         try
         {
-            await Task.WhenAll(
-                LoadUserStatsAsync(),
-                LoadApiKeyStatsAsync(),
-                LoadAuditStatsAsync(),
-                LoadAuthConfigAsync());
+            var snapshot = await PageService.LoadSnapshotAsync().ConfigureAwait(false);
+            _userCount = snapshot.UserCount;
+            _roleCount = snapshot.RoleCount;
+            _activeKeyCount = snapshot.ActiveKeyCount;
+            _totalKeyCount = snapshot.TotalKeyCount;
+            _auditCount = snapshot.AuditCount;
+            _recentAuditEntry = snapshot.RecentAuditEntry;
+            _viewState = DomainService.BuildViewState(snapshot, loadFailed: false);
         }
         catch (Exception ex)
         {
             _error = ex.Message;
+            _viewState = DomainService.BuildViewState(
+                new SecurityOverviewSnapshot(0, 0, 0, 0, 0, null, null, null, true),
+                loadFailed: true);
         }
         finally
         {
             _isLoading = false;
         }
     }
-
-    private async Task LoadUserStatsAsync()
-    {
-        try
-        {
-            var usersResult = await AdminClient.GetUsersAsync();
-            if (usersResult.IsSuccess && usersResult.Value is not null)
-            {
-                _userCount = usersResult.Value.Count;
-                _roleCount = usersResult.Value
-                    .SelectMany(user => user.Roles)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Count();
-            }
-        }
-        catch { /* API may not exist yet */ }
-    }
-
-    private async Task LoadApiKeyStatsAsync()
-    {
-        try
-        {
-            var result = await AdminClient.GetApiKeysAsync();
-            if (result.IsSuccess && result.Value is not null)
-            {
-                _totalKeyCount = result.Value.Count;
-                _activeKeyCount = result.Value.Count(key => string.Equals(key.Status, "Active", StringComparison.OrdinalIgnoreCase));
-            }
-        }
-        catch { /* API may not exist yet */ }
-    }
-
-    private async Task LoadAuditStatsAsync()
-    {
-        try
-        {
-            var totalCountTask = AdminClient.GetAuditLogTotalCountAsync(new AuditLogFilter());
-            var entriesTask = AdminClient.GetAuditLogsAsync(new AuditLogFilter(), 1, 1);
-
-            await Task.WhenAll(totalCountTask, entriesTask);
-
-            if (totalCountTask.Result.IsSuccess)
-                _auditCount = totalCountTask.Result.Value;
-
-            if (entriesTask.Result.IsSuccess && entriesTask.Result.Value is { Count: > 0 })
-                _recentAuditEntry = entriesTask.Result.Value[0].Timestamp;
-        }
-        catch { /* API may not exist yet */ }
-    }
-
-    private async Task LoadAuthConfigAsync()
-    {
-        try
-        {
-            var result = await AdminClient.GetAuthConfigAsync();
-            if (result.IsSuccess && result.Value is not null)
-            {
-                _authProvider = string.IsNullOrWhiteSpace(result.Value.Mode) ? "Configured" : result.Value.Mode;
-                var isDisabled = string.Equals(result.Value.Mode, AuthMode.Disabled, StringComparison.OrdinalIgnoreCase);
-                _authStatus = isDisabled
-                    ? "Disabled"
-                    : string.IsNullOrWhiteSpace(result.Value.Authority)
-                        ? "Configured locally"
-                        : "External authority configured";
-                _authColor = isDisabled ? Color.Warning : Color.Success;
-            }
-        }
-        catch
-        {
-            _authProvider = "Unknown";
-            _authStatus = "Could not load";
-            _authColor = Color.Error;
-        }
-    }
 }
+
+internal sealed record SecuritySnapshotRow(
+    string Title,
+    string Value,
+    string Detail,
+    string Route,
+    string ActionText,
+    Color AccentColor);

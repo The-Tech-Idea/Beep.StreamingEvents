@@ -20,15 +20,15 @@ public sealed partial class StreamingAdminHttpClient
     {
         try
         {
-            var response = await _http.PatchAsync($"/api/v1/alerts/{ruleId}/mute", null, ct);
+            var response = await _http.PatchAsync($"/api/v1/alerts/{ruleId}/mute", null, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                var err = await response.Content.ReadAsStringAsync(ct);
+                var err = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 return OperationResult<AlertRuleDto>.Fail(
                     string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase ?? "Error" : err,
                     (int)response.StatusCode);
             }
-            var data = await response.Content.ReadFromJsonAsync<AlertRuleDto>(ct);
+            var data = await response.Content.ReadFromJsonAsync<AlertRuleDto>(ct).ConfigureAwait(false);
             return data is null
                 ? OperationResult<AlertRuleDto>.Fail("Empty response", 204)
                 : OperationResult<AlertRuleDto>.Ok(data);

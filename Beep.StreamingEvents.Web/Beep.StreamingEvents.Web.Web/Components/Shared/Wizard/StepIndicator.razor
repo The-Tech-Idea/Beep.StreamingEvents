@@ -9,7 +9,7 @@
 
         @if (i > 0)
         {
-            <MudDivider Style="width:40px;margin:12px 4px" Color="@(isCompleted ? Color.Success : Color.Default)" />
+            <MudDivider Style="@(isCompleted ? "width:40px;margin:12px 4px;border-color:var(--mud-palette-success)" : "width:40px;margin:12px 4px")" />
         }
 
         <MudStack Spacing="0" AlignItems="AlignItems.Center">

@@ -1,12 +1,25 @@
 @page "/beginner/query"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
-@inject IStreamingAdminClient AdminClient
-@inject NavigationManager Nav
+@using Beep.StreamingEvents.Web.Web.Constants
 
 <MudText Typo="Typo.h4" Class="mb-2">Search Your Data</MudText>
 <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Find and filter messages across your topics.</MudText>
+
+<MudPaper Elevation="0" Class="beep-beginner-callout mb-4">
+    <MudStack Spacing="1">
+        <MudText Typo="Typo.overline" Color="Color.Info">Advanced query tools</MudText>
+        <MudText Typo="Typo.h6">Need the full BeepQL console?</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">
+            Switch to advanced BeepQL when you need explain plans, continuous queries, or deeper query debugging across the platform workspace.
+        </MudText>
+        <MudStack Row="true" Spacing="2" Class="mt-1">
+            <MudButton Variant="Variant.Outlined" Color="Color.Info" OnClick="OpenAdvancedQueryAsync">
+                Open advanced BeepQL console
+            </MudButton>
+        </MudStack>
+    </MudStack>
+</MudPaper>
 
 <MudPaper Elevation="2" Class="pa-4 mb-4">
     <MudText Typo="Typo.h6" Class="mb-3">Query Builder</MudText>
@@ -83,50 +96,4 @@ else if (!string.IsNullOrEmpty(_generatedQuery))
         <MudText Typo="Typo.h6" Class="mt-4">No results found</MudText>
         <MudText Typo="Typo.body2" Color="Color.Secondary">Try adjusting your query criteria</MudText>
     </MudPaper>
-}
-
-@code {
-    private string _query = "find";
-    private string _topic = "";
-    private string _filterField = "";
-    private string _filterOp = "=";
-    private string _filterValue = "";
-    private string _generatedQuery = "";
-    private bool _showCode;
-    private bool _running;
-    private List<string> _results = [];
-    private List<TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicSummaryDto> _topics = new();
-
-    protected override async Task OnInitializedAsync()
-    {
-        try
-        {
-            var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100);
-            if (result.IsSuccess) _topics = result.Value.Items.ToList();
-        }
-        catch { }
-    }
-
-    private void OnQueryChanged(string value) { _query = value; }
-
-    private void RunQuery()
-    {
-        if (string.IsNullOrWhiteSpace(_topic)) return;
-
-        _generatedQuery = BuildQuery();
-        _running = true;
-        _results = [];
-
-        // Simulate query execution
-        _results.Add($"Query executed on topic '{_topic}'");
-        _running = false;
-    }
-
-    private string BuildQuery() => _query switch
-    {
-        "find" => $"FROM {_topic} SELECT *",
-        "count" => $"FROM {_topic} SELECT COUNT(*)",
-        "filter" => $"FROM {_topic} SELECT * WHERE {_filterField} {_filterOp} '{_filterValue}'",
-        _ => ""
-    };
 }

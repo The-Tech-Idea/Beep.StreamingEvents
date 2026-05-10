@@ -1,22 +1,35 @@
-@page "/streams/schemas"
+@page "/topics/schemas"
 @layout AdminLayout
 @using Beep.StreamingEvents.Web.Web.Constants
 
-<PageTitle>Schema Registry</PageTitle>
+<PageTitle>@(string.IsNullOrWhiteSpace(TopicName) ? "Schema Registry" : $"{TopicName} Schema Registry")</PageTitle>
+
+<MudBreadcrumbs Items="@Breadcrumbs" Class="mb-2" />
 
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Streams</MudChip>
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Topics</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Schema Registry</MudChip>
+                    @if (!string.IsNullOrWhiteSpace(TopicName))
+                    {
+                        <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">@TopicName</MudChip>
+                    }
                 </MudStack>
                 <MudText Typo="Typo.h4">Schema Registry</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Manage schema subjects, track compatibility posture, and move into topic or message pages when the issue belongs to payload flow instead of schema governance.
+                    @(string.IsNullOrWhiteSpace(TopicName)
+                        ? "Manage schema subjects and track compatibility posture. This page owns schema registration and schema-governance review."
+                        : $"Manage schema subjects that match '{TopicName}' and track compatibility posture for that topic.")
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@TopicServicesRoute"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        @(string.IsNullOrWhiteSpace(TopicName) ? TopicsWorkspaceLabel : "Topic services")
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Add"
@@ -27,16 +40,6 @@
                                StartIcon="@Icons.Material.Filled.Refresh"
                                OnClick="LoadSchemasAsync">
                         Refresh
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Topics"
-                               StartIcon="@Icons.Material.Filled.Topic">
-                        Topics
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Messages"
-                               StartIcon="@Icons.Material.Filled.Mail">
-                        Messages
                     </MudButton>
                 </MudStack>
             </MudStack>
@@ -126,7 +129,7 @@ else
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="Subject">
-                <MudLink Href="@NavConstants.SchemaDetail(context.Subject)"
+                <MudLink Href="@NavConstants.SchemaDetail(context.Subject, TopicName, ClusterId)"
                          Typo="Typo.body2">@context.Subject</MudLink>
             </MudTd>
             <MudTd DataLabel="Versions">
@@ -141,15 +144,17 @@ else
             <MudTd DataLabel="Registered">@context.LastRegistered.ToLocalTime().ToString("g")</MudTd>
             <MudTd>
                 <MudStack Row="true" Spacing="1">
-                    <MudIconButton Icon="@Icons.Material.Filled.Visibility"
-                                   Size="Size.Small"
-                                   Title="View"
-                                   Href="@NavConstants.SchemaDetail(context.Subject)" />
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete"
-                                   Size="Size.Small"
-                                   Color="Color.Error"
-                                   Title="Delete latest"
-                                   OnClick="@(() => PromptDelete(context))" />
+                    <MudTooltip Text="View">
+                        <MudIconButton Icon="@Icons.Material.Filled.Visibility"
+                                       Size="Size.Small"
+                                       Href="@NavConstants.SchemaDetail(context.Subject, TopicName, ClusterId)" />
+                    </MudTooltip>
+                    <MudTooltip Text="Delete latest">
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                       Size="Size.Small"
+                                       Color="Color.Error"
+                                       OnClick="@(() => PromptDelete(context))" />
+                    </MudTooltip>
                 </MudStack>
             </MudTd>
         </RowTemplate>

@@ -6,19 +6,26 @@
 
 <PageTitle>BeepQL Console</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform &amp; Extensions</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">BeepQL</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">BeepQL Console</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Use BeepQL for ad hoc reads, explain plans, and continuous query management. This is the platform workbench when you need direct query control instead of guided administration screens.
+                    Use BeepQL for ad hoc reads, explain plans, and continuous query management. This is the platform workbench when you need direct query control.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Platform"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Platform overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.PlayArrow"
@@ -30,21 +37,6 @@
                                StartIcon="@Icons.Material.Filled.Refresh"
                                OnClick="RetryCurrentTab">
                         Refresh current view
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Metrics"
-                               StartIcon="@Icons.Material.Filled.BarChart">
-                        Metrics
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Functions"
-                               StartIcon="@Icons.Material.Filled.Functions">
-                        Functions
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Connectors"
-                               StartIcon="@Icons.Material.Filled.Cable">
-                        Connectors
                     </MudButton>
                 </MudStack>
             </MudStack>

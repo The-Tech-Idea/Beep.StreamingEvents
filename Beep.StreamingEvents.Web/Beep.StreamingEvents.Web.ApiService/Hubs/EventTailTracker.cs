@@ -102,7 +102,7 @@ public sealed class EventTailTracker : IEventTailTracker, IDisposable
 
             try
             {
-                await foreach (var received in _coordinator.StreamAsync<string>(sub, channelCapacity: 128, cts.Token))
+                await foreach (var received in _coordinator.StreamAsync<string>(sub, channelCapacity: 128, cts.Token).ConfigureAwait(false))
                 {
                     var entry = new EventTailEntryViewModel
                     {
@@ -118,7 +118,7 @@ public sealed class EventTailTracker : IEventTailTracker, IDisposable
                             : DateTimeOffset.UtcNow,
                     };
 
-                    await _hub.Clients.Group(groupName).EventReceivedAsync(entry, cts.Token);
+                    await _hub.Clients.Group(groupName).EventReceivedAsync(entry, cts.Token).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)

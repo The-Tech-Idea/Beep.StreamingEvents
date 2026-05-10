@@ -26,7 +26,7 @@ public sealed class ApiKeyAuthenticationHandler(
         if (string.IsNullOrWhiteSpace(rawKey))
             return AuthenticateResult.NoResult();
 
-        var record = await apiKeyStore.ValidateAsync(rawKey, Context.RequestAborted);
+        var record = await apiKeyStore.ValidateAsync(rawKey, Context.RequestAborted).ConfigureAwait(false);
         if (record is null)
             return AuthenticateResult.Fail("Invalid or revoked API key");
 

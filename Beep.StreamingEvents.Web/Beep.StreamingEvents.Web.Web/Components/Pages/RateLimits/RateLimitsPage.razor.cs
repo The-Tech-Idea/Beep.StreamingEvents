@@ -1,4 +1,5 @@
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
@@ -7,6 +8,8 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.RateLimits;
 
 public partial class RateLimitsPage
 {
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.RateLimits();
+
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
@@ -52,7 +55,7 @@ public partial class RateLimitsPage
 
         try
         {
-            var result = await AdminClient.GetRateLimitAsync(_clientId.Trim(), _rlTopic.Trim());
+            var result = await AdminClient.GetRateLimitAsync(_clientId.Trim(), _rlTopic.Trim()).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _selectedLimit = null;
@@ -77,10 +80,10 @@ public partial class RateLimitsPage
             parameters.Add(x => x.InitialTopic, _rlTopic.Trim());
 
         var dialog = await DialogService.ShowAsync<SetRateLimitDialog>("Set Rate Limit", parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
-        var result = await dialog.Result;
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }).ConfigureAwait(false);
+        var result = await dialog.Result.ConfigureAwait(false);
         if (result is { Canceled: false } && !string.IsNullOrWhiteSpace(_clientId) && !string.IsNullOrWhiteSpace(_rlTopic))
-            await LookupRateLimit();
+            await LookupRateLimit().ConfigureAwait(false);
     }
 
     private async Task RemoveRateLimit()
@@ -94,12 +97,12 @@ public partial class RateLimitsPage
             "Remove Rate Limit",
             $"Are you sure you want to remove the rate limit for client '{clientId}' on topic '{topic}'?",
             yesText: "Remove",
-            cancelText: "Cancel");
+            cancelText: "Cancel").ConfigureAwait(false);
 
         if (confirmed != true)
             return;
 
-        var result = await AdminClient.RemoveRateLimitAsync(clientId, topic);
+        var result = await AdminClient.RemoveRateLimitAsync(clientId, topic).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to remove rate limit";
@@ -122,7 +125,7 @@ public partial class RateLimitsPage
 
         try
         {
-            var result = await AdminClient.GetTenantQuotaAsync(_tenantId.Trim());
+            var result = await AdminClient.GetTenantQuotaAsync(_tenantId.Trim()).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _selectedQuota = null;
@@ -145,10 +148,10 @@ public partial class RateLimitsPage
             parameters.Add(x => x.InitialTenantId, _tenantId.Trim());
 
         var dialog = await DialogService.ShowAsync<SetTenantQuotaDialog>("Set Tenant Quota", parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
-        var result = await dialog.Result;
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true }).ConfigureAwait(false);
+        var result = await dialog.Result.ConfigureAwait(false);
         if (result is { Canceled: false } && !string.IsNullOrWhiteSpace(_tenantId))
-            await LookupQuota();
+            await LookupQuota().ConfigureAwait(false);
     }
 
     private async Task LookupUsage()
@@ -161,7 +164,7 @@ public partial class RateLimitsPage
 
         try
         {
-            var result = await AdminClient.GetTenantUsageAsync(_tenantId.Trim());
+            var result = await AdminClient.GetTenantUsageAsync(_tenantId.Trim()).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _selectedUsage = null;
@@ -189,7 +192,7 @@ public partial class RateLimitsPage
 
         try
         {
-            var result = await AdminClient.ListScheduledMessagesAsync(_schedTopic.Trim());
+            var result = await AdminClient.ListScheduledMessagesAsync(_schedTopic.Trim()).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _scheduledMessages = [];
@@ -215,12 +218,12 @@ public partial class RateLimitsPage
             "Cancel Scheduled Message",
             $"Are you sure you want to cancel scheduled message '{trimmedScheduleId}'?",
             yesText: "Cancel Message",
-            cancelText: "Keep");
+            cancelText: "Keep").ConfigureAwait(false);
 
         if (confirmed != true)
             return;
 
-        var result = await AdminClient.CancelScheduledMessageAsync(trimmedScheduleId);
+        var result = await AdminClient.CancelScheduledMessageAsync(trimmedScheduleId).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             _error = result.ErrorMessage ?? "Failed to cancel scheduled message";
@@ -229,7 +232,7 @@ public partial class RateLimitsPage
 
         Snackbar.Add("Scheduled message canceled.", Severity.Info);
         if (!string.IsNullOrWhiteSpace(_schedTopic))
-            await LookupScheduled();
+            await LookupScheduled().ConfigureAwait(false);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

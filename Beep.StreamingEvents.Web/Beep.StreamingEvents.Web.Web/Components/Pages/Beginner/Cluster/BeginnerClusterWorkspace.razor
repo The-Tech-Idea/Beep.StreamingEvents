@@ -1,0 +1,103 @@
+@page "/beginner/clusters/{ClusterId}"
+@layout Layout.BeginnerLayout
+@rendermode InteractiveServer
+@using Beep.StreamingEvents.Web.Web.Constants
+
+<PageTitle>Cluster workspace</PageTitle>
+
+<div class="beep-beginner-home">
+    <MudPaper Elevation="0" Class="beep-beginner-hero mb-6">
+        <MudStack Spacing="2">
+            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Simple View</MudChip>
+                @if (SelectedCluster is not null)
+                {
+                    <MudChip T="string" Color="@SelectedCluster.StatusColor" Variant="Variant.Outlined" Size="Size.Small">@SelectedCluster.ScopeLabel</MudChip>
+                }
+            </MudStack>
+
+            <MudText Typo="Typo.h4">@(SelectedCluster?.Title ?? "Cluster workspace")</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Open the child page that owns the work. This page is the cluster parent; topics, messages, consumers, and reliability belong to the child pages.
+            </MudText>
+
+            <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@NavConstants.BeginnerHome">
+                    Back to clusters
+                </MudButton>
+                @if (SelectedCluster is not null && !SelectedCluster.IsCurrent)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>OpenRouteAsync(NavConstants.GeoReplication, true)">
+                        Open geo-replication
+                    </MudButton>
+                }
+            </MudStack>
+
+            @if (!string.IsNullOrWhiteSpace(_loadError))
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">
+                    @_loadError
+                </MudAlert>
+            }
+        </MudStack>
+    </MudPaper>
+
+    @if (_loading)
+    {
+        <MudSkeleton Width="100%" Height="260px" Animation="Animation.Wave" />
+    }
+    else if (SelectedCluster is null)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+            This cluster is not available. Go back to the cluster overview and pick another row.
+        </MudAlert>
+    }
+    else
+    {
+        <MudPaper Elevation="0" Class="pa-4 mb-6">
+            <MudStack Spacing="1">
+                <MudText Typo="Typo.h6">Cluster summary</MudText>
+                <MudText Typo="Typo.body2">@SelectedCluster.Summary</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@SelectedCluster.Detail</MudText>
+            </MudStack>
+        </MudPaper>
+
+        <MudPaper Elevation="0" Class="pa-4 mb-6">
+            <MudStack Spacing="2">
+                <MudText Typo="Typo.h5">Cluster child pages</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Pick the child page that owns the task. The cluster page routes you into the correct page without mixing all actions into one overview.
+                </MudText>
+
+                <MudTable T="BeginnerClusterChildPageRow"
+                          Items="@ChildPageRows"
+                          Dense="true"
+                          Hover="true"
+                          Breakpoint="Breakpoint.Sm">
+                    <HeaderContent>
+                        <MudTh>Child page</MudTh>
+                        <MudTh>Owns</MudTh>
+                        <MudTh>Common actions</MudTh>
+                        <MudTh></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Child page">
+                            <MudText Typo="Typo.body2">@context.Title</MudText>
+                        </MudTd>
+                        <MudTd DataLabel="Owns">@context.Description</MudTd>
+                        <MudTd DataLabel="Common actions">@context.Examples</MudTd>
+                        <MudTd DataLabel="Open">
+                            <MudButton Variant="Variant.Text"
+                                       Color="Color.Primary"
+                                       Size="Size.Small"
+                                       OnClick="@(() => OpenChildPageAsync(context))"
+                                       EndIcon="@Icons.Material.Filled.ArrowForward">
+                                @context.ActionText
+                            </MudButton>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudStack>
+        </MudPaper>
+    }
+</div>

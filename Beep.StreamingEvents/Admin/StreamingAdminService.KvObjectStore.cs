@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
@@ -13,9 +12,9 @@ namespace TheTechIdea.Beep.StreamandEvents.Admin;
 public sealed partial class StreamingAdminService
 {
     // ── Optional KV / Object Store services ──────────────────────────────────
-    private IBrokerAdapter   _kvBroker;
-    private IEventSerializer _kvSerializer;
-    private IPayloadStore    _kvPayloadStore;
+    private IBrokerAdapter?   _kvBroker;
+    private IEventSerializer? _kvSerializer;
+    private IPayloadStore?    _kvPayloadStore;
 
     private readonly ConcurrentDictionary<string, KvBucketConfig>     _kvBuckets  = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ObjectBucketConfig> _objBuckets = new(StringComparer.OrdinalIgnoreCase);
@@ -26,7 +25,7 @@ public sealed partial class StreamingAdminService
     public void SetKvObjectStoreServices(
         IBrokerAdapter   broker,
         IEventSerializer serializer,
-        IPayloadStore    payloadStore = null)
+        IPayloadStore?   payloadStore = null)
     {
         _kvBroker       = broker;
         _kvSerializer   = serializer;
@@ -39,21 +38,24 @@ public sealed partial class StreamingAdminService
 
     public async Task<OperationResult<IReadOnlyList<KvBucketSummaryDto>>> ListKvBucketsAsync(CancellationToken ct = default)
     {
-        if (_kvBroker is null)
+        if (_kvBroker is null || _kvSerializer is null)
             return OperationResult<IReadOnlyList<KvBucketSummaryDto>>.Fail("KV store not configured.", 501);
 
         var results = new List<KvBucketSummaryDto>();
         foreach (var cfg in _kvBuckets.Values)
         {
-            await using var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, cfg);
-            var status = await store.StatusAsync(ct).ConfigureAwait(false);
-            results.Add(new KvBucketSummaryDto
+            var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, cfg);
+            await using (store.ConfigureAwait(false))
             {
-                BucketName     = cfg.BucketName,
-                KeyCount       = status.KeyCount,
-                TotalRevisions = status.TotalRevisions,
-                SizeBytes      = status.SizeBytes
-            });
+                var status = await store.StatusAsync(ct).ConfigureAwait(false);
+                results.Add(new KvBucketSummaryDto
+                {
+                    BucketName     = cfg.BucketName,
+                    KeyCount       = status.KeyCount,
+                    TotalRevisions = status.TotalRevisions,
+                    SizeBytes      = status.SizeBytes
+                });
+            }
         }
 
         return OperationResult<IReadOnlyList<KvBucketSummaryDto>>.Ok(results);
@@ -108,26 +110,29 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<KvBucketDetailDto>> GetKvBucketStatusAsync(
         string bucketName, CancellationToken ct = default)
     {
-        if (_kvBroker is null)
+        if (_kvBroker is null || _kvSerializer is null)
             return OperationResult<KvBucketDetailDto>.Fail("KV store not configured.", 501);
 
         if (!_kvBuckets.TryGetValue(bucketName, out var config))
             return OperationResult<KvBucketDetailDto>.NotFound($"KV bucket '{bucketName}' not found.");
 
-        await using var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, config);
-        var status = await store.StatusAsync(ct).ConfigureAwait(false);
-
-        return OperationResult<KvBucketDetailDto>.Ok(new KvBucketDetailDto
+        var store = new BeepKeyValueStore<object>(_kvBroker, _kvSerializer, config);
+        await using (store.ConfigureAwait(false))
         {
-            BucketName         = config.BucketName,
-            MaxHistoryPerKey   = config.MaxHistoryPerKey,
-            TtlSeconds         = config.TTL?.TotalSeconds,
-            MaxBucketSizeBytes = config.MaxBucketSizeBytes,
-            MaxKeys            = config.MaxKeys,
-            KeyCount           = status.KeyCount,
-            TotalRevisions     = status.TotalRevisions,
-            SizeBytes          = status.SizeBytes
-        });
+            var status = await store.StatusAsync(ct).ConfigureAwait(false);
+
+            return OperationResult<KvBucketDetailDto>.Ok(new KvBucketDetailDto
+            {
+                BucketName         = config.BucketName,
+                MaxHistoryPerKey   = config.MaxHistoryPerKey,
+                TtlSeconds         = config.TTL?.TotalSeconds,
+                MaxBucketSizeBytes = config.MaxBucketSizeBytes,
+                MaxKeys            = config.MaxKeys,
+                KeyCount           = status.KeyCount,
+                TotalRevisions     = status.TotalRevisions,
+                SizeBytes          = status.SizeBytes
+            });
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -136,20 +141,23 @@ public sealed partial class StreamingAdminService
 
     public async Task<OperationResult<IReadOnlyList<ObjectBucketSummaryDto>>> ListObjectBucketsAsync(CancellationToken ct = default)
     {
-        if (_kvBroker is null || _kvPayloadStore is null)
+        if (_kvBroker is null || _kvSerializer is null || _kvPayloadStore is null)
             return OperationResult<IReadOnlyList<ObjectBucketSummaryDto>>.Fail("Object store not configured.", 501);
 
         var results = new List<ObjectBucketSummaryDto>();
         foreach (var cfg in _objBuckets.Values)
         {
-            await using var store = CreateObjectStore(cfg);
-            var status = await store.StatusAsync(ct).ConfigureAwait(false);
-            results.Add(new ObjectBucketSummaryDto
+            var store = CreateObjectStore(cfg);
+            await using (store.ConfigureAwait(false))
             {
-                BucketName     = cfg.BucketName,
-                ObjectCount    = status.ObjectCount,
-                TotalSizeBytes = status.TotalSizeBytes
-            });
+                var status = await store.StatusAsync(ct).ConfigureAwait(false);
+                results.Add(new ObjectBucketSummaryDto
+                {
+                    BucketName     = cfg.BucketName,
+                    ObjectCount    = status.ObjectCount,
+                    TotalSizeBytes = status.TotalSizeBytes
+                });
+            }
         }
 
         return OperationResult<IReadOnlyList<ObjectBucketSummaryDto>>.Ok(results);
@@ -199,23 +207,26 @@ public sealed partial class StreamingAdminService
     public async Task<OperationResult<ObjectBucketDetailDto>> GetObjectBucketStatusAsync(
         string bucketName, CancellationToken ct = default)
     {
-        if (_kvBroker is null || _kvPayloadStore is null)
+        if (_kvBroker is null || _kvSerializer is null || _kvPayloadStore is null)
             return OperationResult<ObjectBucketDetailDto>.Fail("Object store not configured.", 501);
 
         if (!_objBuckets.TryGetValue(bucketName, out var config))
             return OperationResult<ObjectBucketDetailDto>.NotFound($"Object bucket '{bucketName}' not found.");
 
-        await using var store = CreateObjectStore(config);
-        var status = await store.StatusAsync(ct).ConfigureAwait(false);
-
-        return OperationResult<ObjectBucketDetailDto>.Ok(new ObjectBucketDetailDto
+        var store = CreateObjectStore(config);
+        await using (store.ConfigureAwait(false))
         {
-            BucketName            = config.BucketName,
-            DefaultChunkSizeBytes = config.DefaultChunkSizeBytes,
-            MaxObjectSizeBytes    = config.MaxObjectSizeBytes,
-            ObjectCount           = status.ObjectCount,
-            TotalSizeBytes        = status.TotalSizeBytes
-        });
+            var status = await store.StatusAsync(ct).ConfigureAwait(false);
+
+            return OperationResult<ObjectBucketDetailDto>.Ok(new ObjectBucketDetailDto
+            {
+                BucketName            = config.BucketName,
+                DefaultChunkSizeBytes = config.DefaultChunkSizeBytes,
+                MaxObjectSizeBytes    = config.MaxObjectSizeBytes,
+                ObjectCount           = status.ObjectCount,
+                TotalSizeBytes        = status.TotalSizeBytes
+            });
+        }
     }
 
     private IBeepObjectStore CreateObjectStore(ObjectBucketConfig config)

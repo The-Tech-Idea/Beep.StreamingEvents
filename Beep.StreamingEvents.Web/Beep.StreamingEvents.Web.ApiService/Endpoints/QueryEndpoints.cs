@@ -9,13 +9,13 @@ public static class QueryEndpoints
     public static IEndpointRouteBuilder MapQueryEndpoints(this IEndpointRouteBuilder app)
     {
         var query = app.MapGroup(ApiRouteConstants.Query)
-            .WithTags("BeepQL Query Engine").WithOpenApi();
+            .WithTags("BeepQL Query Engine");
 
         // ── Execute query ───────────────────────────────────────────────────
 
-        query.MapPost("/", async (ExecuteQueryViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        query.MapPost("", async (ExecuteQueryViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ExecuteQueryAsync(vm.Ql, ct);
+            var result = await service.ExecuteQueryAsync(vm.Ql, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Ok(result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -27,7 +27,7 @@ public static class QueryEndpoints
 
         query.MapPost("/explain", async (ExecuteQueryViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ExplainQueryAsync(vm.Ql, ct);
+            var result = await service.ExplainQueryAsync(vm.Ql, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Ok(result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -39,7 +39,7 @@ public static class QueryEndpoints
 
         query.MapGet("/continuous", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ListContinuousQueriesAsync(ct);
+            var result = await service.ListContinuousQueriesAsync(ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Ok(result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -51,7 +51,7 @@ public static class QueryEndpoints
 
         query.MapDelete("/continuous/{name}", async (string name, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.DropContinuousQueryAsync(name, ct);
+            var result = await service.DropContinuousQueryAsync(name, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Ok(result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);

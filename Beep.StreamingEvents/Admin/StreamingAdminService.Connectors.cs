@@ -13,51 +13,39 @@ public sealed partial class StreamingAdminService
 {
     // ─── Phase 4b – Connectors ──────────────────────────────────────────────
 
-    public async Task<OperationResult<IReadOnlyList<ConnectorSummaryDto>>> ListConnectorsAsync(
+    public Task<OperationResult<IReadOnlyList<ConnectorSummaryDto>>> ListConnectorsAsync(
         CancellationToken ct = default)
     {
         if (_connectorManager is null)
-            return OperationResult<IReadOnlyList<ConnectorSummaryDto>>.Fail(
-                "Connector framework is not configured", 501);
+            return Task.FromResult(OperationResult<IReadOnlyList<ConnectorSummaryDto>>.Fail(
+                "Connector framework not configured.", 501));
 
         try
         {
             var states = _connectorManager.ListConnectors();
-            var dtos = states.Select(s => new ConnectorSummaryDto
-            {
-                Name             = s.Name,
-                Type             = s.Type,
-                Direction        = s.Direction,
-                Topic            = s.Topic,
-                Status           = s.Status.ToString(),
-                TaskCount        = s.TaskCount,
-                RecordsProcessed = s.RecordsProcessed,
-                RecordsFailed    = s.RecordsFailed,
-                StartedAt        = s.StartedAt,
-                LastActivity     = s.LastActivity,
-            }).ToList();
+            var dtos = states.Select(MapConnectorSummary).ToList();
 
-            return OperationResult<IReadOnlyList<ConnectorSummaryDto>>.Ok(dtos);
+            return Task.FromResult(OperationResult<IReadOnlyList<ConnectorSummaryDto>>.Ok(dtos));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to list connectors");
-            return OperationResult<IReadOnlyList<ConnectorSummaryDto>>.Fail(
-                $"Failed to list connectors: {ex.Message}", 500);
+            return Task.FromResult(OperationResult<IReadOnlyList<ConnectorSummaryDto>>.Fail(
+                $"Failed to list connectors: {ex.Message}", 500));
         }
     }
 
-    public async Task<OperationResult<ConnectorDetailDto>> GetConnectorStatusAsync(
+    public Task<OperationResult<ConnectorDetailDto>> GetConnectorStatusAsync(
         string connectorName, CancellationToken ct = default)
     {
         if (_connectorManager is null)
-            return OperationResult<ConnectorDetailDto>.Fail("Connector framework is not configured", 501);
+            return Task.FromResult(OperationResult<ConnectorDetailDto>.Fail("Connector framework not configured.", 501));
 
         try
         {
             var state = _connectorManager.GetConnectorState(connectorName);
             if (state is null)
-                return OperationResult<ConnectorDetailDto>.Fail($"Connector '{connectorName}' not found", 404);
+                return Task.FromResult(OperationResult<ConnectorDetailDto>.NotFound($"Connector '{connectorName}' not found."));
 
             var dto = new ConnectorDetailDto
             {
@@ -80,13 +68,13 @@ public sealed partial class StreamingAdminService
                 LastAssignedPartition = state.LastAssignedPartition,
             };
 
-            return OperationResult<ConnectorDetailDto>.Ok(dto);
+            return Task.FromResult(OperationResult<ConnectorDetailDto>.Ok(dto));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to get connector status for {Name}", connectorName);
-            return OperationResult<ConnectorDetailDto>.Fail(
-                $"Failed to get connector status: {ex.Message}", 500);
+            return Task.FromResult(OperationResult<ConnectorDetailDto>.Fail(
+                $"Failed to get connector status: {ex.Message}", 500));
         }
     }
 
@@ -94,7 +82,7 @@ public sealed partial class StreamingAdminService
         CreateConnectorViewModel vm, CancellationToken ct = default)
     {
         if (_connectorManager is null)
-            return OperationResult<ConnectorSummaryDto>.Fail("Connector framework is not configured", 501);
+            return OperationResult<ConnectorSummaryDto>.Fail("Connector framework not configured.", 501);
 
         try
         {
@@ -110,21 +98,7 @@ public sealed partial class StreamingAdminService
             await _connectorManager.DeployAsync(config, ct).ConfigureAwait(false);
 
             var state = _connectorManager.GetConnectorState(vm.ConnectorName);
-            var dto = new ConnectorSummaryDto
-            {
-                Name             = state!.Name,
-                Type             = state.Type,
-                Direction        = state.Direction,
-                Topic            = state.Topic,
-                Status           = state.Status.ToString(),
-                TaskCount        = state.TaskCount,
-                RecordsProcessed = state.RecordsProcessed,
-                RecordsFailed    = state.RecordsFailed,
-                StartedAt        = state.StartedAt,
-                LastActivity     = state.LastActivity,
-            };
-
-            return OperationResult<ConnectorSummaryDto>.Ok(dto);
+            return OperationResult<ConnectorSummaryDto>.Ok(MapConnectorSummary(state!));
         }
         catch (Exception ex)
         {
@@ -138,7 +112,7 @@ public sealed partial class StreamingAdminService
         string connectorName, CancellationToken ct = default)
     {
         if (_connectorManager is null)
-            return OperationResult<bool>.Fail("Connector framework is not configured", 501);
+            return OperationResult<bool>.Fail("Connector framework not configured.", 501);
 
         try
         {
@@ -156,7 +130,7 @@ public sealed partial class StreamingAdminService
         string connectorName, CancellationToken ct = default)
     {
         if (_connectorManager is null)
-            return OperationResult<bool>.Fail("Connector framework is not configured", 501);
+            return OperationResult<bool>.Fail("Connector framework not configured.", 501);
 
         try
         {
@@ -174,7 +148,7 @@ public sealed partial class StreamingAdminService
         string connectorName, CancellationToken ct = default)
     {
         if (_connectorManager is null)
-            return OperationResult<bool>.Fail("Connector framework is not configured", 501);
+            return OperationResult<bool>.Fail("Connector framework not configured.", 501);
 
         try
         {
@@ -192,7 +166,7 @@ public sealed partial class StreamingAdminService
         string connectorName, CancellationToken ct = default)
     {
         if (_connectorManager is null)
-            return OperationResult<bool>.Fail("Connector framework is not configured", 501);
+            return OperationResult<bool>.Fail("Connector framework not configured.", 501);
 
         try
         {
@@ -211,7 +185,7 @@ public sealed partial class StreamingAdminService
     {
         if (_connectorManager is null)
             return Task.FromResult(OperationResult<IReadOnlyList<ConnectorTypeDto>>.Fail(
-                "Connector framework is not configured", 501));
+                "Connector framework not configured.", 501));
 
         try
         {
@@ -223,8 +197,7 @@ public sealed partial class StreamingAdminService
                 Description = t.Description,
             }).ToList();
 
-            return Task.FromResult(OperationResult<IReadOnlyList<ConnectorTypeDto>>.Ok(
-                (IReadOnlyList<ConnectorTypeDto>)dtos));
+            return Task.FromResult(OperationResult<IReadOnlyList<ConnectorTypeDto>>.Ok(dtos));
         }
         catch (Exception ex)
         {
@@ -241,7 +214,7 @@ public sealed partial class StreamingAdminService
     {
         if (_connectorManager is null)
             return OperationResult<ConnectorHealthDto>.Fail(
-                "Connector framework is not configured", 501);
+                "Connector framework not configured.", 501);
 
         try
         {
@@ -283,4 +256,18 @@ public sealed partial class StreamingAdminService
                 $"Failed to get connector health: {ex.Message}", 500);
         }
     }
+
+    private static ConnectorSummaryDto MapConnectorSummary(ConnectorState s) => new()
+    {
+        Name             = s.Name,
+        Type             = s.Type,
+        Direction        = s.Direction,
+        Topic            = s.Topic,
+        Status           = s.Status.ToString(),
+        TaskCount        = s.TaskCount,
+        RecordsProcessed = s.RecordsProcessed,
+        RecordsFailed    = s.RecordsFailed,
+        StartedAt        = s.StartedAt,
+        LastActivity     = s.LastActivity,
+    };
 }

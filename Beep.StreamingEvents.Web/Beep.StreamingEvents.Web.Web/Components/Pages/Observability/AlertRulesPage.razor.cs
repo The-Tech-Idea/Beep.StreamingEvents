@@ -4,6 +4,7 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using MudBlazor;
 
 namespace Beep.StreamingEvents.Web.Web.Components.Pages.Observability;
@@ -12,6 +13,7 @@ public sealed partial class AlertRulesPage
 {
     private const string ActiveStatusValue = "Active";
     private const string MutedStatusValue = "Muted";
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.AlertRules();
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
@@ -44,7 +46,7 @@ public sealed partial class AlertRulesPage
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadAlertRulesAsync();
+        await LoadAlertRulesAsync().ConfigureAwait(false);
     }
 
     private void OpenCreate() => _showCreate = true;
@@ -55,13 +57,13 @@ public sealed partial class AlertRulesPage
         if (saved)
         {
             Snackbar.Add("Alert rule created.", Severity.Success);
-            await LoadAlertRulesAsync();
+            await LoadAlertRulesAsync().ConfigureAwait(false);
         }
     }
 
     private async Task ToggleMute(AlertRuleDto rule)
     {
-        var result = await AdminClient.ToggleAlertMuteAsync(rule.RuleId);
+        var result = await AdminClient.ToggleAlertMuteAsync(rule.RuleId).ConfigureAwait(false);
         if (!result.IsSuccess || result.Value is null)
         {
             _error = result.ErrorMessage ?? "Failed to update alert rule";
@@ -82,7 +84,7 @@ public sealed partial class AlertRulesPage
 
         try
         {
-            var result = await AdminClient.GetAlertRulesAsync();
+            var result = await AdminClient.GetAlertRulesAsync().ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _alertRules = [];

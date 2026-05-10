@@ -7,19 +7,26 @@
 
 <PageTitle>Alert Rules</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Monitoring</MudChip>
+                    <MudChip T="string" Color="Color.Info" Variant="Variant.Outlined" Size="Size.Small">Monitoring &amp; Alerts</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Alert Rules</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Alert Rules</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Manage operational thresholds, mute noisy rules, and align alerts with the observability views they support.
+                    Manage operational thresholds and mute noisy rules. This page owns alert policy and threshold tuning.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Monitoring"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Monitoring overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="MudBlazor.Color.Primary"
                                StartIcon="@Icons.Material.Filled.Add"
@@ -27,14 +34,10 @@
                         Add rule
                     </MudButton>
                     <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Observability"
-                               StartIcon="@Icons.Material.Filled.Visibility">
-                        Observability
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Metrics"
-                               StartIcon="@Icons.Material.Filled.BarChart">
-                        Metrics
+                               StartIcon="@Icons.Material.Filled.Refresh"
+                               Disabled="@_isLoading"
+                               OnClick="LoadAlertRulesAsync">
+                        Refresh
                     </MudButton>
                 </MudStack>
             </MudStack>
@@ -157,11 +160,12 @@ else
                 @(context.LastFired.HasValue ? context.LastFired.Value.ToLocalTime().ToString("g") : "Never")
             </MudTd>
             <MudTd DataLabel="Actions">
-                <MudIconButton Icon="@(context.IsMuted ? Icons.Material.Filled.VolumeOff : Icons.Material.Filled.VolumeUp)"
-                               Size="Size.Small"
-                               Color="MudBlazor.Color.Primary"
-                               OnClick="@(() => ToggleMute(context))"
-                               Title="@(context.IsMuted ? "Unmute" : "Mute")" />
+                <MudTooltip Text="@(context.IsMuted ? "Unmute" : "Mute")">
+                    <MudIconButton Icon="@(context.IsMuted ? Icons.Material.Filled.VolumeOff : Icons.Material.Filled.VolumeUp)"
+                                   Size="Size.Small"
+                                   Color="MudBlazor.Color.Primary"
+                                   OnClick="@(() => ToggleMute(context))" />
+                </MudTooltip>
             </MudTd>
         </RowTemplate>
         <NoRecordsContent>

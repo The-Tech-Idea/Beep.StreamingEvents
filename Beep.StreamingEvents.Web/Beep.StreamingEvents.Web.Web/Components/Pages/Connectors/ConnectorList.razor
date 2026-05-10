@@ -4,20 +4,26 @@
 
 <PageTitle>Connectors — Beep Streaming Admin</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform</MudChip>
+                    <MudChip T="string" Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small">Platform &amp; Extensions</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Connectors</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Connectors</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Secondary">
-                    Connectors move data between Beep Streaming and external systems. Use this page to review deployment health,
-                    direction, and throughput before moving into functions, query tooling, or geo-replication.
+                    Connectors move data between Beep Streaming and external systems. Use this page when you need ingestion or egress integrations.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.Platform"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Platform overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Add"
@@ -29,21 +35,6 @@
                                Disabled="@_isLoading"
                                OnClick="LoadConnectorsAsync">
                         Refresh
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Functions"
-                               StartIcon="@Icons.Material.Filled.Functions">
-                        Functions
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Query"
-                               StartIcon="@Icons.Material.Filled.Terminal">
-                        BeepQL
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.GeoReplication"
-                               StartIcon="@Icons.Material.Filled.Public">
-                        Geo-replication
                     </MudButton>
                 </MudStack>
             </MudStack>
@@ -85,7 +76,7 @@
             OnRetry="LoadConnectorsAsync" />
 
 <MudPaper Class="pa-4 mb-4" Elevation="1">
-    <MudGrid Spacing="2" AlignItems="AlignItems.Center">
+    <MudGrid Spacing="2" Class="align-center">
         <MudItem xs="12" md="6">
             <MudTextField @bind-Value="_searchText"
                           Placeholder="Search connectors by name, topic, type, or status..."
@@ -122,6 +113,19 @@
         <TableExportActions OnExportCsv="ExportConnectorsCsvAsync"
                             OnExportJson="ExportConnectorsJsonAsync"
                             Disabled="@(_isLoading || ExportService.IsExporting || FilteredItems.Count == 0)" />
+    </MudStack>
+</MudPaper>
+
+<MudPaper Elevation="1" Class="pa-4 mb-4">
+    <MudStack Spacing="2">
+        <MudText Typo="Typo.h6">Connector Posture</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">
+            Stay on this page when the work is connector inventory, health, failures, or deployment. Use the table below for connector-level actions.
+        </MudText>
+        <MudPaper Outlined="true" Class="pa-3">
+            <MudText Typo="Typo.subtitle2">Page-owned actions</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Deploy a new connector, refresh connector health, export the current view, or open a connector detail from the table.</MudText>
+        </MudPaper>
     </MudStack>
 </MudPaper>
 

@@ -8,7 +8,7 @@ public sealed class QueryEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleExecute(ExecuteQueryAction action, IDispatcher dispatcher)
     {
-        var result = await client.ExecuteQueryAsync(action.Ql);
+        var result = await client.ExecuteQueryAsync(action.Ql).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new ExecuteQuerySuccessAction(result.Value));
         else
@@ -18,7 +18,7 @@ public sealed class QueryEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleExplain(ExplainQueryAction action, IDispatcher dispatcher)
     {
-        var result = await client.ExplainQueryAsync(action.Ql);
+        var result = await client.ExplainQueryAsync(action.Ql).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new ExplainQuerySuccessAction(result.Value));
         else
@@ -28,7 +28,7 @@ public sealed class QueryEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadCQ(LoadContinuousQueriesAction _, IDispatcher dispatcher)
     {
-        var result = await client.ListContinuousQueriesAsync();
+        var result = await client.ListContinuousQueriesAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadContinuousQueriesSuccessAction(result.Value));
         else
@@ -38,7 +38,7 @@ public sealed class QueryEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDropCQ(DropContinuousQueryAction action, IDispatcher dispatcher)
     {
-        var result = await client.DropContinuousQueryAsync(action.QueryId);
+        var result = await client.DropContinuousQueryAsync(action.QueryId).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new DropContinuousQuerySuccessAction(action.QueryId));
         else

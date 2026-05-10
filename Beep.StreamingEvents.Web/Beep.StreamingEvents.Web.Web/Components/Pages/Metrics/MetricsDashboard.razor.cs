@@ -2,6 +2,7 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Constants;
 using Beep.StreamingEvents.Web.Web.Services.Metrics;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Beep.StreamingEvents.Web.Web.Services.PageServices;
 using Beep.StreamingEvents.Web.Web.Store.Connectivity;
 using Beep.StreamingEvents.Web.Web.Store.Metrics;
@@ -17,6 +18,7 @@ namespace Beep.StreamingEvents.Web.Web.Components.Pages.Metrics;
 public sealed partial class MetricsDashboard : FluxorComponent, IAsyncDisposable
 {
     private const string ConsumerLagMetricKey = "consumer_lag";
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Metrics();
 
     [Inject] private IDispatcher Dispatcher { get; set; } = default!;
     [Inject] private IState<MetricsState> MetricsState { get; set; } = default!;
@@ -221,7 +223,7 @@ public sealed partial class MetricsDashboard : FluxorComponent, IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        await Polling.StopAsync();
-        await base.DisposeAsync();
+        await Polling.StopAsync().ConfigureAwait(false);
+        await base.DisposeAsync().ConfigureAwait(false);
     }
 }

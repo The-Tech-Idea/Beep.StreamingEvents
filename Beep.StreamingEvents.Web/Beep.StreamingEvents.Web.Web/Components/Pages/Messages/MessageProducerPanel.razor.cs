@@ -1,5 +1,6 @@
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Services.Messages;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
@@ -11,21 +12,16 @@ public sealed partial class MessageProducerPanel : ComponentBase
     [Parameter] public EventCallback OnProduced { get; set; }
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
+    [Inject] private IMessageProducerDomainService ProducerDomainService { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
-    private sealed class HeaderRow
-    {
-        public string Key { get; set; } = string.Empty;
-        public string Value { get; set; } = string.Empty;
-    }
-
     private ProduceMessageViewModel _model = new();
-    private List<HeaderRow> _headerRows = [];
+    private List<MessageHeaderDraft> _headerRows = [];
     private bool _isSending = false;
     private MessageProducerTemplateKind _selectedTemplate = MessageProducerTemplateKind.Json;
-    private MessageProducerTemplateDefinition _template = MessageProducerTemplates.Create(MessageProducerTemplateKind.Json, string.Empty);
+    private MessageProducerTemplateDefinition _template = default!;
 
-    private string PayloadLabel => _selectedTemplate == MessageProducerTemplateKind.Binary ? "Base64 payload" : "Value";
+    private string PayloadLabel => ProducerDomainService.GetPayloadLabel(_selectedTemplate);
 
     protected override void OnInitialized()
         => ApplyTemplate(_selectedTemplate);
@@ -33,11 +29,11 @@ public sealed partial class MessageProducerPanel : ComponentBase
     protected override void OnParametersSet()
     {
         _model.Topic = TopicName;
-        _template = MessageProducerTemplates.Create(_selectedTemplate, TopicName);
+        _template = ProducerDomainService.CreateTemplate(_selectedTemplate, TopicName);
     }
 
     private void AddHeader() =>
-        _headerRows.Add(new HeaderRow());
+        _headerRows.Add(new MessageHeaderDraft());
 
     private void RemoveHeader(int index) =>
         _headerRows.RemoveAt(index);
@@ -52,48 +48,25 @@ public sealed partial class MessageProducerPanel : ComponentBase
     {
         var key = _model.Key;
         var partitionId = _model.PartitionId;
-        _template = MessageProducerTemplates.Create(template, TopicName);
-        _model = new ProduceMessageViewModel
-        {
-            Topic = TopicName,
-            Key = key,
-            PartitionId = partitionId,
-            Value = _template.Value,
-            ValueEncoding = _template.ValueEncoding,
-        };
-        _headerRows = _template.Headers
-            .Select(header => new HeaderRow { Key = header.Key, Value = header.Value })
-            .ToList();
+        _template = ProducerDomainService.CreateTemplate(template, TopicName);
+        _model = ProducerDomainService.CreateDraft(template, TopicName, key, partitionId);
+        _headerRows = ProducerDomainService.CreateHeaderDrafts(_template).ToList();
     }
 
     private async Task SendAsync()
     {
-        if (string.IsNullOrWhiteSpace(_model.Value))
+        var validationError = ProducerDomainService.ValidatePayload(_selectedTemplate, _model.Value);
+        if (validationError is not null)
         {
-            Snackbar.Add("Value is required.", Severity.Warning);
-            return;
-        }
-
-        if (_selectedTemplate == MessageProducerTemplateKind.Json && !MessageProducerTemplates.IsValidJson(_model.Value))
-        {
-            Snackbar.Add("JSON payload is invalid.", Severity.Warning);
-            return;
-        }
-
-        if (_selectedTemplate == MessageProducerTemplateKind.Binary && !MessageProducerTemplates.IsValidBase64(_model.Value))
-        {
-            Snackbar.Add("Binary payloads must be valid base64.", Severity.Warning);
+            Snackbar.Add(validationError, Severity.Warning);
             return;
         }
 
         try
         {
             _isSending = true;
-            _model.Headers = _headerRows
-                .Where(row => !string.IsNullOrWhiteSpace(row.Key))
-                .ToDictionary(row => row.Key.Trim(), row => row.Value);
-
-            var result = await AdminClient.ProduceMessageAsync(_model);
+            var request = ProducerDomainService.BuildRequest(TopicName, _model.Key, _model.Value, _selectedTemplate, _model.PartitionId, _headerRows);
+            var result = await AdminClient.ProduceMessageAsync(request).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 Snackbar.Add($"Failed: {result.ErrorMessage ?? "Unknown error"}", Severity.Error);
@@ -104,7 +77,7 @@ public sealed partial class MessageProducerPanel : ComponentBase
             ApplyTemplate(_selectedTemplate);
 
             if (OnProduced.HasDelegate)
-                await OnProduced.InvokeAsync();
+                await OnProduced.InvokeAsync().ConfigureAwait(false);
         }
         finally
         {

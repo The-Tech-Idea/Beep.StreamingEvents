@@ -76,13 +76,13 @@ public sealed class ProduceCommand : AsyncCommand<ProduceCommand.Settings>
     {
         var storage = PlatformHost.Services.GetRequiredService<IStreamStorageProvider>();
 
-        if (!await storage.TopicExistsAsync(settings.Topic, cancellationToken))
+        if (!await storage.TopicExistsAsync(settings.Topic, cancellationToken).ConfigureAwait(false))
         {
             AnsiConsole.MarkupLine($"[red]Topic '{Markup.Escape(settings.Topic)}' not found.[/]");
             return 1;
         }
 
-        var meta = await storage.GetTopicMetadataAsync(settings.Topic, cancellationToken);
+        var meta = await storage.GetTopicMetadataAsync(settings.Topic, cancellationToken).ConfigureAwait(false);
 
         // ── Load-generator mode ───────────────────────────────────────────────
         if (settings.Count > 1 && !settings.Stdin && settings.FilePath is null)
@@ -91,7 +91,7 @@ public sealed class ProduceCommand : AsyncCommand<ProduceCommand.Settings>
             var errors = await ProduceProgressRenderer.RunAsync(
                 svc, storage,
                 settings.Topic, settings.Partition, meta.PartitionCount,
-                settings.Count, settings.Rate, null, cancellationToken);
+                settings.Count, settings.Rate, null, cancellationToken).ConfigureAwait(false);
 
             AnsiConsole.MarkupLine(
                 $"\n[green]✓[/] Produced {settings.Count - errors}/{settings.Count}. " +
@@ -101,11 +101,11 @@ public sealed class ProduceCommand : AsyncCommand<ProduceCommand.Settings>
 
         // ── Stdin NDJSON mode ─────────────────────────────────────────────────
         if (settings.Stdin)
-            return await ProduceFromStdinAsync(storage, meta, settings, cancellationToken);
+            return await ProduceFromStdinAsync(storage, meta, settings, cancellationToken).ConfigureAwait(false);
 
         // ── File mode ─────────────────────────────────────────────────────────
         if (settings.FilePath is not null)
-            return await ProduceFromFileAsync(storage, meta, settings, cancellationToken);
+            return await ProduceFromFileAsync(storage, meta, settings, cancellationToken).ConfigureAwait(false);
 
         // ── Single message mode ───────────────────────────────────────────────
         if (settings.Message is null)
@@ -118,7 +118,7 @@ public sealed class ProduceCommand : AsyncCommand<ProduceCommand.Settings>
         return await ProduceSingleAsync(
             storage, meta, settings,
             System.Text.Encoding.UTF8.GetBytes(settings.Message),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
@@ -129,14 +129,14 @@ public sealed class ProduceCommand : AsyncCommand<ProduceCommand.Settings>
     {
         int total = 0, errors = 0;
         string? line;
-        while ((line = await System.Console.In.ReadLineAsync(ct)) is not null)
+        while ((line = await System.Console.In.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             try
             {
                 await ProduceSingleAsync(
                     storage, meta, settings,
-                    System.Text.Encoding.UTF8.GetBytes(line), ct);
+                    System.Text.Encoding.UTF8.GetBytes(line), ct).ConfigureAwait(false);
                 total++;
             }
             catch { errors++; }
@@ -150,8 +150,8 @@ public sealed class ProduceCommand : AsyncCommand<ProduceCommand.Settings>
         IStreamStorageProvider storage, StoredTopicMetadata meta,
         Settings settings, CancellationToken ct)
     {
-        var bytes = await File.ReadAllBytesAsync(settings.FilePath!, ct);
-        return await ProduceSingleAsync(storage, meta, settings, bytes, ct);
+        var bytes = await File.ReadAllBytesAsync(settings.FilePath!, ct).ConfigureAwait(false);
+        return await ProduceSingleAsync(storage, meta, settings, bytes, ct).ConfigureAwait(false);
     }
 
     private static async Task<int> ProduceSingleAsync(
@@ -179,7 +179,7 @@ public sealed class ProduceCommand : AsyncCommand<ProduceCommand.Settings>
         };
 
         var partition = SelectPartition(settings.Partition, settings.Key, meta.PartitionCount);
-        var offset    = await storage.AppendAsync(settings.Topic, partition, msg, ct);
+        var offset    = await storage.AppendAsync(settings.Topic, partition, msg, ct).ConfigureAwait(false);
 
         if (!settings.Quiet)
         {

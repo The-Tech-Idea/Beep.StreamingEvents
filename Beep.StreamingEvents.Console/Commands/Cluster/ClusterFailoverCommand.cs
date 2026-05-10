@@ -37,7 +37,7 @@ internal sealed class ClusterFailoverCommand : AsyncCommand<ClusterFailoverSetti
             return 1;
         }
 
-        await cluster.StartAsync(cancellationToken);
+        await cluster.StartAsync(cancellationToken).ConfigureAwait(false);
 
         // Check node exists
         var node = cluster.Nodes.FirstOrDefault(
@@ -47,7 +47,7 @@ internal sealed class ClusterFailoverCommand : AsyncCommand<ClusterFailoverSetti
         {
             AnsiConsole.MarkupLine(
                 $"[red]Node[/] [bold]{Markup.Escape(settings.NodeId)}[/] [red]not found in cluster.[/]");
-            await cluster.DisposeAsync();
+            await cluster.DisposeAsync().ConfigureAwait(false);
             return 1;
         }
 
@@ -69,14 +69,14 @@ internal sealed class ClusterFailoverCommand : AsyncCommand<ClusterFailoverSetti
                 // HandleNodeFailureAsync is on the concrete BeepStreamingCluster class.
                 if (cluster is BeepStreamingCluster concreteCluster)
                 {
-                    await concreteCluster.HandleNodeFailureAsync(settings.NodeId, cancellationToken);
+                    await concreteCluster.HandleNodeFailureAsync(settings.NodeId, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
                     // Fallback: remove and let the cluster's auto-failover handle it.
-                    await cluster.RemoveNodeAsync(settings.NodeId, cancellationToken);
+                    await cluster.RemoveNodeAsync(settings.NodeId, cancellationToken).ConfigureAwait(false);
                 }
-            });
+            }).ConfigureAwait(false);
 
         AnsiConsole.MarkupLine(
             $"[green]✓[/] Failover complete for node [bold]{Markup.Escape(settings.NodeId)}[/].");
@@ -92,7 +92,7 @@ internal sealed class ClusterFailoverCommand : AsyncCommand<ClusterFailoverSetti
             }
         }
 
-        await cluster.DisposeAsync();
+        await cluster.DisposeAsync().ConfigureAwait(false);
         return 0;
     }
 }

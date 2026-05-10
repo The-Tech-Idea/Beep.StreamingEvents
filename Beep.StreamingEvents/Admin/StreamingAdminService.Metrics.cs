@@ -78,7 +78,7 @@ public sealed partial class StreamingAdminService
         {
             _logger.LogError(ex, "Failed to collect metrics");
             return OperationResult<IReadOnlyList<StreamMetricDto>>.Fail(
-                $"Failed to retrieve metrics: {ex.Message}", 500);
+                $"Failed to collect metrics: {ex.Message}", 500);
         }
     }
 
@@ -112,7 +112,7 @@ public sealed partial class StreamingAdminService
         {
             _logger.LogError(ex, "Failed to collect metric series for {Metric}", metricName);
             return Task.FromResult(OperationResult<MetricSeriesDto>.Fail(
-                $"Failed to retrieve metric series: {ex.Message}", 500));
+                $"Failed to collect metric series: {ex.Message}", 500));
         }
     }
 }

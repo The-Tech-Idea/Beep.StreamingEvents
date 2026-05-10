@@ -43,8 +43,8 @@ public sealed class NodeResetCommand : AsyncCommand<NodeResetCommand.Settings>
                 .StartAsync("Stopping node…", async ctx =>
                 {
                     ctx.Spinner(Spinner.Known.Arc);
-                    await node.StopAsync(CancellationToken.None);
-                });
+                    await node.StopAsync(CancellationToken.None).ConfigureAwait(false);
+                }).ConfigureAwait(false);
         }
 
         // 2. Delete file-based artefacts if applicable
@@ -59,7 +59,7 @@ public sealed class NodeResetCommand : AsyncCommand<NodeResetCommand.Settings>
                         foreach (var f in Directory.GetFiles(dataPath, "*.*", SearchOption.AllDirectories))
                             File.Delete(f);
                         return Task.CompletedTask;
-                    });
+                    }).ConfigureAwait(false);
 
                 AnsiConsole.MarkupLine($"[green]✓[/] Deleted storage artefacts at [grey]{Markup.Escape(dataPath)}[/]");
             }
@@ -78,8 +78,8 @@ public sealed class NodeResetCommand : AsyncCommand<NodeResetCommand.Settings>
             .StartAsync("Re-initialising node…", async ctx =>
             {
                 ctx.Spinner(Spinner.Known.Dots);
-                await node.StartAsync(CancellationToken.None);
-            });
+                await node.StartAsync(CancellationToken.None).ConfigureAwait(false);
+            }).ConfigureAwait(false);
 
         AnsiConsole.MarkupLine($"[green]✓[/] Node [aqua]{node.NodeId}[/] reset and started fresh.");
         return 0;

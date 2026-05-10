@@ -1,12 +1,10 @@
+@namespace Beep.StreamingEvents.Web.Web.Components.Wizards.Messages
 @page "/beginner/send-message"
+@page "/beginner/clusters/{ClusterId}/send-message"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
 @using Beep.StreamingEvents.Web.Web.Components.Shared.Wizard
-@using Beep.StreamingEvents.Web.Contracts.Models.ViewModels
-@inject IStreamingAdminClient AdminClient
-@inject NavigationManager Nav
-@inject ISnackbar Snackbar
+@inherits Beep.StreamingEvents.Web.Web.Components.Shared.Beginner.BeginnerClusterScopedComponentBase
 
 <WizardBase Title="Send Message"
             Steps="@_steps"
@@ -23,6 +21,19 @@
         <WizardStep Title="Select Topic" Description="Choose which topic to send the message to">
             <MudGrid Spacing="3">
                 <MudItem xs="12">
+                    <MudPaper Elevation="0" Class="beep-beginner-callout">
+                        <MudStack Spacing="1">
+                            <MudText Typo="Typo.subtitle2">Need the full message browser?</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                                Switch to the advanced Messages page when you need topic drill-in, filtering, offsets, or raw payload inspection before publishing.
+                            </MudText>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Class="align-self-start" OnClick="()=>OpenAdvancedAsync(NavConstants.Messages)">
+                                Open advanced messages
+                            </MudButton>
+                        </MudStack>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12">
                     <MudSelect T="string" @bind-Value="_selectedTopic" Label="Topic" Disabled="@(_loadingTopics || _topics.Count == 0)">
                         @if (_topics.Count == 0 && !_loadingTopics)
                         {
@@ -38,9 +49,9 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12">
-                    <MudLink OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
-                        <MudIcon Icon="@Icons.Material.Filled.Add" Size="Size.Small" /> Create a new topic
-                    </MudLink>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        Select an existing topic before sending a message. Create missing topics from the cluster workspace, then return to this step.
+                    </MudText>
                 </MudItem>
             </MudGrid>
         </WizardStep>
@@ -92,89 +103,3 @@
         </WizardStep>
     }
 </WizardBase>
-
-@code {
-    private readonly List<string> _steps = new() { "Select Topic", "Compose Message", "Send & Confirm" };
-    private int _currentStep;
-    private readonly HashSet<int> _completedSteps = new();
-    private string? _error;
-    private bool _loadingTopics;
-    private List<TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicSummaryDto> _topics = new();
-    private string _selectedTopic = "";
-    private string _key = "";
-    private string _value = "";
-    private bool _isValid => _currentStep switch
-    {
-        0 => !string.IsNullOrWhiteSpace(_selectedTopic),
-        1 => !string.IsNullOrWhiteSpace(_value),
-        2 => true,
-        _ => false
-    };
-
-    protected override async Task OnInitializedAsync()
-    {
-        _loadingTopics = true;
-        try
-        {
-            var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 100);
-            if (result.IsSuccess) _topics = result.Value.Items.ToList();
-        }
-        catch { }
-        finally { _loadingTopics = false; }
-    }
-
-    private async Task OnStepChanged(int newStep)
-    {
-        if (newStep > _currentStep) _completedSteps.Add(_currentStep);
-        _currentStep = newStep;
-        _error = null;
-    }
-
-    private async Task OnSend()
-    {
-        _error = null;
-        try
-        {
-            var vm = new ProduceMessageViewModel
-            {
-                Topic = _selectedTopic,
-                Key = string.IsNullOrWhiteSpace(_key) ? null : _key,
-                Value = _value
-            };
-
-            var result = await AdminClient.ProduceMessageAsync(vm);
-            if (result.IsSuccess)
-            {
-                Snackbar.Add("Message sent successfully!", Severity.Success);
-                Nav.NavigateTo(NavConstants.BeginnerMyTopics);
-            }
-            else
-            {
-                _error = result.ErrorMessage ?? "Failed to send message";
-            }
-        }
-        catch (Exception ex)
-        {
-            _error = $"Error: {ex.Message}";
-        }
-    }
-
-    private void OnCancel() => Nav.NavigateTo(NavConstants.BeginnerHome);
-    private void FormatJson()
-    {
-        try
-        {
-            var doc = System.Text.Json.JsonDocument.Parse(_value);
-            var options = new System.Text.Json.JsonSerializerOptions { WriteIndented = true };
-            var element = System.Text.Json.JsonSerializer.Deserialize<object>(_value, options);
-            _value = System.Text.Json.JsonSerializer.Serialize(element, options);
-        }
-        catch { }
-    }
-
-    private static bool IsValidJson(string value)
-    {
-        try { System.Text.Json.JsonDocument.Parse(value); return true; }
-        catch { return false; }
-    }
-}

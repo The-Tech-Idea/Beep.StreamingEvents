@@ -3,6 +3,7 @@ using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
 using Beep.StreamingEvents.Web.Web.Components.Shared;
 using Beep.StreamingEvents.Web.Web.Services.Export;
+using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.JSInterop;
 using MudBlazor;
 
@@ -12,6 +13,7 @@ public sealed partial class DlqBrowser
 {
     private static readonly IReadOnlyList<TableExportColumn<DlqEntryDto>> _dlqExportColumns =
         DlqColumnRegistry.Columns;
+    private static readonly IReadOnlyList<BreadcrumbItem> _breadcrumbs = BreadcrumbFactory.Dlq();
 
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
@@ -47,7 +49,7 @@ public sealed partial class DlqBrowser
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadDlqAsync();
+        await LoadDlqAsync().ConfigureAwait(false);
     }
 
     private bool IsExpanded(string entryId) => _expanded.Contains(entryId);
@@ -66,16 +68,16 @@ public sealed partial class DlqBrowser
         if (replayed)
         {
             Snackbar.Add("Message queued for replay.", Severity.Success);
-            await LoadDlqAsync();
+            await LoadDlqAsync().ConfigureAwait(false);
         }
     }
 
     private async Task ConfirmPurge()
     {
-        var result = await _purgeBox!.ShowAsync();
+        var result = await _purgeBox!.ShowAsync().ConfigureAwait(false);
         if (result == true)
         {
-            var purgeResult = await AdminClient.PurgeDlqAsync();
+            var purgeResult = await AdminClient.PurgeDlqAsync().ConfigureAwait(false);
             if (!purgeResult.IsSuccess)
             {
                 _error = purgeResult.ErrorMessage ?? "Failed to purge DLQ";
@@ -83,7 +85,7 @@ public sealed partial class DlqBrowser
             }
 
             Snackbar.Add("Purge initiated.", Severity.Warning);
-            await LoadDlqAsync();
+            await LoadDlqAsync().ConfigureAwait(false);
         }
     }
 
@@ -146,7 +148,7 @@ public sealed partial class DlqBrowser
 
         try
         {
-            var result = await AdminClient.GetDlqEntriesAsync();
+            var result = await AdminClient.GetDlqEntriesAsync().ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _entries = [];

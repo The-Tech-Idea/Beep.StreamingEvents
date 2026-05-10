@@ -12,13 +12,13 @@ public sealed class UIModeEffects
     [EffectMethod]
     public async Task HandleLoadModeAction(LoadModeAction action, IDispatcher dispatcher)
     {
-        var mode = await _modeService.LoadModeAsync();
+        var mode = await _modeService.LoadModeAsync().ConfigureAwait(false);
         dispatcher.Dispatch(new LoadModeSuccessAction(mode));
     }
 
     [EffectMethod]
     public async Task HandleSetModeAction(SetModeAction action, IDispatcher dispatcher)
     {
-        await _modeService.SetModeAsync(action.Mode);
+        await _modeService.SetModeAsync(action.Mode).ConfigureAwait(false);
     }
 }

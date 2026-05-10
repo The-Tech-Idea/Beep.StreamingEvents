@@ -1,6 +1,5 @@
 @page "/admin/logout"
 @layout EmptyLayout
-@inject Beep.StreamingEvents.Web.Web.Infrastructure.Auth.AdminAuthService Auth
 @using MudBlazor
 
 <MudContainer MaxWidth="MaxWidth.Medium" Class="beep-auth-shell">
@@ -37,12 +36,3 @@
     </MudGrid>
 </MudContainer>
 
-@code {
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender)
-            return;
-
-        await Auth.LogoutAsync(); // navigates to /admin/login internally
-    }
-}

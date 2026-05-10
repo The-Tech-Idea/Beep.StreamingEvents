@@ -40,8 +40,10 @@
             </MudAlert>
         }
 
-        <MudStepper @bind-ActiveIndex="_activeStep" Linear="true" Color="Color.Primary">
-            <MudStep Title="Node Type" Icon="@Icons.Material.Filled.Dns" CompletedIcon="@Icons.Material.Filled.CheckCircle">
+        <MudStepper @bind-ActiveIndex="_activeStep"
+                    CurrentStepColor="Color.Primary"
+                    StepCompleteIcon="@Icons.Material.Filled.CheckCircle">
+            <MudStep Title="Node Type">
                 <MudGrid Spacing="3">
                     <MudItem xs="12" sm="6">
                         <MudSelect T="string"
@@ -77,7 +79,7 @@
                     </MudItem>
                 </MudGrid>
             </MudStep>
-            <MudStep Title="Storage" Icon="@Icons.Material.Filled.Storage" CompletedIcon="@Icons.Material.Filled.CheckCircle">
+            <MudStep Title="Storage">
                 <MudGrid Spacing="3">
                     <MudItem xs="12" sm="6">
                         <MudSelect T="string"
@@ -146,7 +148,7 @@
                     </MudItem>
                 </MudGrid>
             </MudStep>
-            <MudStep Title="Network" Icon="@Icons.Material.Filled.SettingsEthernet" CompletedIcon="@Icons.Material.Filled.CheckCircle">
+            <MudStep Title="Network">
                 <MudGrid Spacing="3">
                     <MudItem xs="12" sm="6">
                         <MudTextField T="string"
@@ -232,7 +234,7 @@
                     </MudItem>
                 </MudGrid>
             </MudStep>
-            <MudStep Title="Review" Icon="@Icons.Material.Filled.FactCheck" CompletedIcon="@Icons.Material.Filled.CheckCircle">
+            <MudStep Title="Review">
                 <MudGrid Spacing="3">
                     <MudItem xs="12" md="6">
                         <MudPaper Outlined="true" Class="pa-4 h-100">

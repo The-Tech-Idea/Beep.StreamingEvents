@@ -1,27 +1,29 @@
 @page "/beginner/getting-started"
+@page "/beginner/clusters/{ClusterId}/getting-started"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Web.Services.UX
-@inject IUIModeService ModeService
-@inject NavigationManager Nav
+@inherits Beep.StreamingEvents.Web.Web.Components.Shared.Beginner.BeginnerClusterScopedComponentBase
 
 <div class="beep-beginner-home">
     <MudPaper Elevation="0" Class="beep-beginner-hero mb-6">
         <MudGrid Spacing="4">
             <MudItem xs="12" md="7">
                 <MudStack Spacing="2">
-                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Guided Tour</MudChip>
+                    <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+                        <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">Guided Tour</MudChip>
+                        <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">@ClusterDisplayName</MudChip>
+                    </MudStack>
                     <MudText Typo="Typo.h3">Learn the flow before you build</MudText>
                     <MudText Typo="Typo.body1" Color="Color.Secondary">
                         This walkthrough turns event-streaming concepts into the six practical checkpoints most teams need first:
                         understand the flow, create a topic, send a message, add a consumer, check health, and only then branch into advanced tools.
                     </MudText>
                     <MudStack Row="true" Spacing="2" Class="mt-2 beep-beginner-hero-actions">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(CreateTopicRoute)">
                             Start with a topic
                         </MudButton>
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
-                            Back to simple home
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(ClusterWorkspaceRoute)">
+                            Back to cluster
                         </MudButton>
                     </MudStack>
                 </MudStack>
@@ -93,10 +95,10 @@
                         Publishers send messages into topics, and consumers read those messages independently. That is the core mental model behind almost every page in the beginner workspace.
                     </MudText>
                     <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-                        Topic = message channel, Message = the event payload, Consumer = the app or worker reading the stream.
+                        Topic = message channel, Message = the event payload, Consumer = the app or worker reading the topic.
                     </MudAlert>
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerHome)">
-                        Open simple home
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(ClusterWorkspaceRoute)">
+                        Open cluster page
                     </MudButton>
                 </MudStack>
             </MudPaper>
@@ -113,7 +115,7 @@
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
                         Topics are the named channels where messages land. Start with one clear topic for one workflow rather than modeling everything up front.
                     </MudText>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(CreateTopicRoute)">
                         Create a topic
                     </MudButton>
                 </MudStack>
@@ -131,7 +133,7 @@
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
                         A test message confirms the topic exists, the payload looks right, and your team can see the flow end to end before consumers depend on it.
                     </MudText>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerSendMessage)">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(SendMessageRoute)">
                         Send a message
                     </MudButton>
                 </MudStack>
@@ -149,7 +151,7 @@
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
                         Consumers read from topics and turn messages into work. Consumer groups let multiple workers share that load without duplicating effort.
                     </MudText>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateConsumer)">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(CreateConsumerRoute)">
                         Set up a consumer
                     </MudButton>
                 </MudStack>
@@ -168,11 +170,11 @@
                         Once messages are moving, check the reliability view for failed deliveries or lag. Switch to advanced metrics only when you need deeper throughput and latency analysis.
                     </MudText>
                     <MudStack Row="true" Spacing="2">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerReliability)">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(ReliabilityRoute)">
                             Open reliability
                         </MudButton>
-                        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Metrics)">
-                            Open advanced metrics
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="()=>OpenAdvancedAsync(NavConstants.Monitoring)">
+                            Open advanced monitoring
                         </MudButton>
                     </MudStack>
                 </MudStack>
@@ -213,7 +215,7 @@
             </MudItem>
             <MudItem xs="12" md="4">
                 <MudStack Class="beep-beginner-callout-action">
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(NavConstants.BeginnerCreateTopic)">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="()=>Nav.NavigateTo(CreateTopicRoute)">
                         Jump to create topic
                     </MudButton>
                 </MudStack>
@@ -221,17 +223,3 @@
         </MudGrid>
     </MudPaper>
 </div>
-
-@code {
-    private async Task SwitchToAdvancedAsync()
-    {
-        await ModeService.SetModeAsync(UIMode.Advanced);
-        Nav.NavigateTo(NavConstants.Dashboard);
-    }
-
-    private async Task OpenAdvancedAsync(string route)
-    {
-        await ModeService.SetModeAsync(UIMode.Advanced);
-        Nav.NavigateTo(route);
-    }
-}

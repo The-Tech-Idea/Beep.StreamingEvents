@@ -19,7 +19,7 @@ public sealed class StorageProviderHealthCheck : IHealthCheck
     {
         try
         {
-            var topics = await _storage.ListTopicsAsync(cancellationToken);
+            var topics = await _storage.ListTopicsAsync(cancellationToken).ConfigureAwait(false);
             var data = new Dictionary<string, object>
             {
                 ["topic_count"] = topics.Count

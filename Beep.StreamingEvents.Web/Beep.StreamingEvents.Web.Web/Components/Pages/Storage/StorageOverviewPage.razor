@@ -8,12 +8,14 @@
 
 <PageTitle>Storage Administration</PageTitle>
 
+<MudBreadcrumbs Items="_breadcrumbs" Class="mb-2" />
+
 <MudPaper Elevation="0" Class="beep-admin-page-hero mb-4">
     <MudGrid Spacing="3">
         <MudItem xs="12" md="7">
             <MudStack Spacing="2">
                 <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
-                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Admin</MudChip>
+                    <MudChip T="string" Color="Color.Error" Variant="Variant.Outlined" Size="Size.Small">Governance</MudChip>
                     <MudChip T="string" Color="Color.Default" Variant="Variant.Outlined" Size="Size.Small">Storage</MudChip>
                 </MudStack>
                 <MudText Typo="Typo.h4">Storage Administration</MudText>
@@ -21,6 +23,11 @@
                     Manage active storage backends, review retention activity, and jump into backup or partition tooling when a storage issue becomes operational instead of tenant-specific.
                 </MudText>
                 <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="beep-admin-page-hero__actions">
+                    <MudButton Variant="Variant.Outlined"
+                               Href="@NavConstants.AdminWorkspace"
+                               StartIcon="@Icons.Material.Filled.ArrowBack">
+                        Admin overview
+                    </MudButton>
                     <MudButton Variant="Variant.Filled"
                                Color="Color.Primary"
                                OnClick="OpenSwitchDialog"
@@ -31,21 +38,6 @@
                                Color="Color.Secondary"
                                OnClick="OpenMigrationDialog">
                         Run migration
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.StorageBackup"
-                               StartIcon="@Icons.Material.Filled.Backup">
-                        Backup / Restore
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.StoragePartitions"
-                               StartIcon="@Icons.Material.Filled.ViewAgenda">
-                        Partitions
-                    </MudButton>
-                    <MudButton Variant="Variant.Outlined"
-                               Href="@NavConstants.Security"
-                               StartIcon="@Icons.Material.Filled.Lock">
-                        Security
                     </MudButton>
                     <MudButton Variant="Variant.Outlined"
                                StartIcon="@Icons.Material.Filled.Refresh"
@@ -96,94 +88,114 @@
 }
 else
 {
-    @if (_retentionMetrics is { } retention)
-    {
-        <MudPaper Class="pa-4 mb-4" Elevation="1">
-            <MudText Typo="Typo.subtitle1" Class="mb-3">Retention Metrics</MudText>
-            <MudGrid>
-                <MudItem xs="12" sm="4">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Enforcement Cycles</MudText>
-                    <MudText Typo="Typo.h6">@retention.TotalCyclesRun.ToString("N0")</MudText>
-                </MudItem>
-                <MudItem xs="12" sm="4">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Segments Deleted</MudText>
-                    <MudText Typo="Typo.h6">@retention.TotalSegmentsDeleted.ToString("N0")</MudText>
-                </MudItem>
-                <MudItem xs="12" sm="4">
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Bytes Freed</MudText>
-                    <MudText Typo="Typo.h6">@FormatBytes(retention.TotalBytesFreed)</MudText>
-                </MudItem>
-            </MudGrid>
-        </MudPaper>
-    }
+    <MudGrid Spacing="3" Class="mb-4">
+        <MudItem xs="12">
+            <MudPaper Elevation="1" Class="pa-4">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">Storage Services</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Start from this parent page, then use the storage action or child page that owns the detailed work.
+                    </MudText>
+                    <MudSimpleTable Dense="true" Hover="true">
+                        <thead>
+                            <tr>
+                                <th>Service</th>
+                                <th>Owns</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Active provider</td>
+                                <td>Switch the runtime onto a different storage backend.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="OpenSwitchDialog">Switch provider</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Migration</td>
+                                <td>Controlled backend moves and storage transition work.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="OpenMigrationDialog">Run migration</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Backup / Restore</td>
+                                <td>Operational backup posture and recovery workflows.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.StorageBackup">Open backup / restore</MudButton></td>
+                            </tr>
+                            <tr>
+                                <td>Partitions</td>
+                                <td>Operational storage layout, partitioning, and segment placement.</td>
+                                <td><MudButton Variant="Variant.Text" Color="Color.Primary" Href="@NavConstants.StoragePartitions">Open partitions</MudButton></td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+
+                    <MudDivider />
+
+                    <MudTable T="StorageSnapshotRow" Items="@SnapshotRows" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
+                        <HeaderContent>
+                            <MudTh>Snapshot</MudTh>
+                            <MudTh>Value</MudTh>
+                            <MudTh>Why it matters</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd DataLabel="Snapshot">
+                                <MudChip T="string" Color="@context.AccentColor" Variant="Variant.Outlined" Size="Size.Small">
+                                    @context.Title
+                                </MudChip>
+                            </MudTd>
+                            <MudTd DataLabel="Value">@context.Value</MudTd>
+                            <MudTd DataLabel="Why it matters">@context.Detail</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
 
     <MudPaper Class="pa-4 mb-4" Elevation="1">
-        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
-            <MudTextField @bind-Value="_searchText"
-                          Placeholder="Search providers by name, type, status, or directory..."
-                          Adornment="Adornment.Start"
-                          AdornmentIcon="@Icons.Material.Filled.Search"
-                          Immediate="true"
-                          DebounceInterval="250"
-                          Clearable="true"
-                          Style="min-width:280px" />
-            <MudSelect T="string" Label="Status" @bind-Value="_statusFilter" Style="min-width:180px">
-                <MudSelectItem T="string" Value="@string.Empty">All statuses</MudSelectItem>
-                @foreach (var status in AvailableStatuses)
-                {
-                    <MudSelectItem T="string" Value="@status">@status</MudSelectItem>
-                }
-            </MudSelect>
-            <MudSelect T="string" Label="Type" @bind-Value="_typeFilter" Style="min-width:180px">
-                <MudSelectItem T="string" Value="@string.Empty">All types</MudSelectItem>
-                @foreach (var providerType in AvailableTypes)
-                {
-                    <MudSelectItem T="string" Value="@providerType">@providerType</MudSelectItem>
-                }
-            </MudSelect>
-        </MudStack>
-        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mt-3 flex-wrap gap-2">
-            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                Showing @FilteredProviders.Count of @_providers.Count storage provider(s).
-            </MudText>
-            <TableExportActions OnExportCsv="ExportProvidersCsvAsync"
-                                OnExportJson="ExportProvidersJsonAsync"
-                                Disabled="@(_isLoading || _isExporting || FilteredProviders.Count == 0)" />
+        <MudStack Spacing="2">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                <div>
+                    <MudText Typo="Typo.h6">Provider Inventory</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        A simple provider table for status and capacity. Detailed actions stay in the hero buttons and dialogs.
+                    </MudText>
+                </div>
+                <MudChip T="string" Variant="Variant.Outlined" Color="@(HealthyProviderCount == _providers.Count && _providers.Count > 0 ? Color.Success : Color.Warning)">
+                    @HealthyProviderCount healthy / @_providers.Count total
+                </MudChip>
+            </MudStack>
+
+            <MudTable Items="InventoryProviders" Hover="true" Dense="true" Striped="true" Loading="_isLoading">
+                <HeaderContent>
+                    <MudTh>Provider</MudTh>
+                    <MudTh>Type</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh>Active</MudTh>
+                    <MudTh>Storage Used</MudTh>
+                    <MudTh>Segments</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Provider"><b>@context.ProviderName</b></MudTd>
+                    <MudTd DataLabel="Type">
+                        <MudChip T="string" Size="Size.Small" Color="TypeColor(context.ProviderType)">@context.ProviderType</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Status">
+                        <MudChip T="string" Size="Size.Small" Color="StatusColor(context.Status)">@context.Status</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Active">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(context.IsActive ? Color.Success : Color.Default)">
+                            @(context.IsActive ? "Active" : "Standby")
+                        </MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Storage Used">@FormatBytes(context.TotalSizeBytes)</MudTd>
+                    <MudTd DataLabel="Segments">@context.SegmentCount</MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Color="Color.Secondary" Class="pa-4">No storage providers found.</MudText>
+                </NoRecordsContent>
+            </MudTable>
         </MudStack>
     </MudPaper>
-
-    <!-- Providers table -->
-    <MudTable Items="FilteredProviders" Hover="true" Dense="true" Striped="true"
-              Loading="_isLoading" Class="mb-4">
-        <HeaderContent>
-            <MudTh>Provider</MudTh>
-            <MudTh>Type</MudTh>
-            <MudTh>Status</MudTh>
-            <MudTh>Connected</MudTh>
-            <MudTh>Storage Used</MudTh>
-            <MudTh>Segments</MudTh>
-            <MudTh>Data Dir</MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd><b>@context.ProviderName</b></MudTd>
-            <MudTd>
-                <MudChip T="string" Size="Size.Small" Color="TypeColor(context.ProviderType)">@context.ProviderType</MudChip>
-            </MudTd>
-            <MudTd>
-                <MudChip T="string" Size="Size.Small" Color="StatusColor(context.Status)">@context.Status</MudChip>
-            </MudTd>
-            <MudTd>
-                <MudIcon Icon="@(context.IsHealthy ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Cancel)"
-                         Color="@(context.IsHealthy ? Color.Success : Color.Error)" Size="Size.Small" />
-            </MudTd>
-            <MudTd>@FormatBytes(context.TotalSizeBytes)</MudTd>
-            <MudTd>@context.SegmentCount</MudTd>
-            <MudTd>@(context.DataDirectory ?? "—")</MudTd>
-        </RowTemplate>
-        <NoRecordsContent>
-            <MudText Color="Color.Secondary" Class="pa-4">@ProvidersEmptyStateMessage</MudText>
-        </NoRecordsContent>
-    </MudTable>
 }
 
 @if (_showSwitchDialog)

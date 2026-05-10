@@ -36,7 +36,7 @@ public static class EndpointRegistration
         // Prometheus text exposition endpoint at /metrics
         app.MapGet("/metrics", async (IStreamingAdminService svc, CancellationToken ct) =>
         {
-            var result = await svc.GetCurrentMetricsAsync(ct);
+            var result = await svc.GetCurrentMetricsAsync(ct).ConfigureAwait(false);
             var body   = result.IsSuccess && result.Value is not null
                 ? Beep.StreamingEvents.Web.ApiService.PrometheusFormatter.FormatMetrics(result.Value)
                 : string.Empty;

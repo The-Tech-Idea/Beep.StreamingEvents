@@ -1,5 +1,6 @@
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 using Beep.StreamingEvents.Web.Contracts.Services;
+using Beep.StreamingEvents.Web.Web.Constants;
 using Beep.StreamingEvents.Web.Web.Services.Navigation;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
@@ -10,6 +11,14 @@ public sealed partial class ConsumerGroupDetail
 {
     [Parameter] public string GroupId { get; set; } = string.Empty;
 
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "topic")]
+    public string? TopicName { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "cluster")]
+    public string? ClusterId { get; set; }
+
     [Inject] private IStreamingAdminClient AdminClient { get; set; } = default!;
     [Inject] private NavigationManager Nav { get; set; } = default!;
 
@@ -17,9 +26,12 @@ public sealed partial class ConsumerGroupDetail
     private bool _showResetDialog;
     private bool _isLoading;
     private string? _error;
+    private string ConsumerGroupsRoute => string.IsNullOrWhiteSpace(TopicName)
+        ? NavConstants.ConsumersForCluster(ClusterId)
+        : NavConstants.TopicConsumers(TopicName, ClusterId);
 
     private List<BreadcrumbItem> _breadcrumbs =>
-        BreadcrumbFactory.ConsumerGroupDetail(GroupId);
+        BreadcrumbFactory.ConsumerGroupDetail(GroupId, TopicName, ClusterId);
 
     private readonly TableGroupDefinition<PartitionLagDto> _groupDef = new()
     {
@@ -43,7 +55,7 @@ public sealed partial class ConsumerGroupDetail
 
     protected override async Task OnParametersSetAsync()
     {
-        await LoadConsumerAsync();
+        await LoadConsumerAsync().ConfigureAwait(false);
     }
 
     private async Task LoadConsumerAsync()
@@ -53,7 +65,7 @@ public sealed partial class ConsumerGroupDetail
 
         try
         {
-            var result = await AdminClient.GetConsumerGroupDetailAsync(GroupId);
+            var result = await AdminClient.GetConsumerGroupDetailAsync(GroupId).ConfigureAwait(false);
             if (!result.IsSuccess || result.Value is null)
             {
                 _group = null;
@@ -72,7 +84,7 @@ public sealed partial class ConsumerGroupDetail
     private async Task CloseResetDialog()
     {
         _showResetDialog = false;
-        await LoadConsumerAsync();
+        await LoadConsumerAsync().ConfigureAwait(false);
     }
 
     private static Color StateColor(string state) => ConsumerGroupPageHelpers.StateColor(state);

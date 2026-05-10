@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
@@ -8,11 +7,11 @@ namespace TheTechIdea.Beep.StreamandEvents.Admin;
 
 public sealed partial class StreamingAdminService
 {
-    public async Task<OperationResult<PagedResult<MessageDto>>> GetMessagesAsync(
+    public Task<OperationResult<PagedResult<MessageDto>>> GetMessagesAsync(
         string topic, MessageFilterViewModel filter, CancellationToken ct = default)
-        => await _messageService.GetMessagesAsync(topic, filter, ct).ConfigureAwait(false);
+        => _messageService.GetMessagesAsync(topic, filter, ct);
 
-    public async Task<OperationResult<bool>> ProduceMessageAsync(
+    public Task<OperationResult<bool>> ProduceMessageAsync(
         ProduceMessageViewModel vm, CancellationToken ct = default)
-        => await _messageService.ProduceMessageAsync(vm, ct).ConfigureAwait(false);
+        => _messageService.ProduceMessageAsync(vm, ct);
 }

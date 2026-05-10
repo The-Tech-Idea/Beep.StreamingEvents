@@ -18,12 +18,17 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
     [SupplyParameterFromQuery]
     public string? TopicName { get; set; }
 
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "cluster")]
+    public string? ClusterId { get; set; }
+
     [Inject] private IState<MessagesState>    _messagesState { get; set; } = default!;
     [Inject] private IDispatcher              Dispatcher     { get; set; } = default!;
     [Inject] private NavigationManager        Nav            { get; set; } = default!;
     [Inject] private IStreamingAdminClient    AdminClient    { get; set; } = default!;
     [Inject] private IJSRuntime               JS             { get; set; } = default!;
-    [Inject] private IMessageTailingService  TailingService  { get; set; } = default!;
+    [Inject] private IMessageTailingService   TailingService  { get; set; } = default!;
+    [Inject] private IMessageBrowserDomainService BrowserDomainService { get; set; } = default!;
 
     private MessageFilterViewModel _filter    = new();
     private HashSet<long>          _expanded  = [];
@@ -41,6 +46,12 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
     private string? _loadedTopicName;
     private bool _isLoadingTopics;
     private string? _topicLoadError;
+    private IReadOnlyList<BreadcrumbItem> HomeBreadcrumbs => BreadcrumbFactory.Messages(ClusterId);
+    private string TopicsWorkspaceRoute => NavConstants.TopicsWorkspaceForCluster(ClusterId);
+    private string TopicsWorkspaceLabel => string.IsNullOrWhiteSpace(ClusterId) ? "Topics overview" : "Cluster topics";
+    private string TopicServicesRoute => string.IsNullOrWhiteSpace(TopicName)
+        ? TopicsWorkspaceRoute
+        : NavConstants.TopicServices(TopicName, ClusterId);
 
     private string TopicSearch
     {
@@ -73,12 +84,12 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
             _loadedTopicName = null;
 
             if (_allTopics.Count == 0 && !_isLoadingTopics)
-                await LoadTopicsAsync();
+                await LoadTopicsAsync().ConfigureAwait(false);
 
             return;
         }
 
-        _breadcrumbs = BreadcrumbFactory.MessageBrowser(TopicName);
+        _breadcrumbs = BreadcrumbFactory.MessageBrowser(TopicName, ClusterId);
 
         if (!string.Equals(_loadedTopicName, TopicName, StringComparison.Ordinal))
         {
@@ -94,10 +105,10 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await base.OnAfterRenderAsync(firstRender);
+        await base.OnAfterRenderAsync(firstRender).ConfigureAwait(false);
 
         if (_isTailing && _autoScroll && Messages.Count > _lastRenderedMessageCount)
-            await JS.InvokeVoidAsync("messageBrowser.scrollToAnchor", "message-browser-end");
+            await JS.InvokeVoidAsync("messageBrowser.scrollToAnchor", "message-browser-end").ConfigureAwait(false);
 
         _lastRenderedMessageCount = Messages.Count;
     }
@@ -108,7 +119,7 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
         _topicLoadError = null;
         try
         {
-            var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 1000);
+            var result = await AdminClient.GetTopicsAsync(page: 1, pageSize: 1000).ConfigureAwait(false);
             if (result.IsSuccess && result.Value is not null)
             {
                 _allTopics = result.Value.Items.ToList();
@@ -131,17 +142,7 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
 
     private void ApplyTopicFilter()
     {
-        if (string.IsNullOrWhiteSpace(_topicSearch))
-        {
-            _filteredTopics = _allTopics
-                .OrderBy(topic => topic.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-        }
-        else
-            _filteredTopics = _allTopics
-                .Where(t => t.Name.Contains(_topicSearch, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(topic => topic.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+        _filteredTopics = BrowserDomainService.FilterTopics(_allTopics, _topicSearch).ToList();
     }
 
     private void SelectTopic(string? topicName)
@@ -149,7 +150,7 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
         if (string.IsNullOrWhiteSpace(topicName))
             return;
 
-        Nav.NavigateTo(NavConstants.TopicMessages(topicName));
+        Nav.NavigateTo(NavConstants.TopicMessages(topicName, ClusterId));
     }
 
     private void SearchMessages(bool append = false, long? fromOffsetOverride = null)
@@ -157,7 +158,10 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
         if (string.IsNullOrWhiteSpace(TopicName))
             return;
 
-        Dispatcher.Dispatch(new LoadMessagesAction(TopicName, BuildRequestFilter(fromOffsetOverride), append));
+        Dispatcher.Dispatch(new LoadMessagesAction(
+            TopicName,
+            BrowserDomainService.BuildRequestFilter(_filter, _timeRange, fromOffsetOverride),
+            append));
     }
 
     private bool IsExpanded(long offset) => _expanded.Contains(offset);
@@ -183,7 +187,7 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
     {
         var append = _isTailing && Messages.Count > 0;
         SearchMessages(append, append ? GetTailStartOffset() : null);
-        await InvokeAsync(StateHasChanged);
+        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
     }
 
     private void ResetAndSearch()
@@ -194,23 +198,10 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
 
     private void ClearFilters()
     {
-        var pageSize = _filter.PageSize <= 0 ? 50 : _filter.PageSize;
-        _filter = new MessageFilterViewModel { PageSize = pageSize };
+        _filter = BrowserDomainService.CreateDefaultFilter(_filter);
         _timeRange = new DateRange(null, null);
         _expanded.Clear();
     }
-
-    private MessageFilterViewModel BuildRequestFilter(long? fromOffsetOverride = null)
-        => new()
-        {
-            PageSize = Math.Clamp(_filter.PageSize <= 0 ? 50 : _filter.PageSize, 1, 10_000),
-            FromOffset = Math.Max(0, fromOffsetOverride ?? _filter.FromOffset),
-            KeyFilter = NormalizeFilterTerm(_filter.KeyFilter),
-            ValueFilter = NormalizeFilterTerm(_filter.ValueFilter),
-            HeaderFilter = NormalizeFilterTerm(_filter.HeaderFilter),
-            FromTimestamp = ToRangeStart(_timeRange.Start),
-            ToTimestamp = ToRangeEnd(_timeRange.End),
-        };
 
     private void StartTailing()
     {
@@ -227,60 +218,22 @@ public sealed partial class MessageBrowser : FluxorComponent, IDisposable
                 var append = Messages.Count > 0;
                 SearchMessages(append, append ? GetTailStartOffset() : null);
                 return Task.CompletedTask;
-            });
+            }).ConfigureAwait(false);
         });
     }
 
 
     private long GetTailStartOffset()
-        => Messages.Count == 0
-            ? Math.Max(0, _filter.FromOffset)
-            : Math.Max(_filter.FromOffset, Messages[^1].Offset + 1);
-
-    private static string? NormalizeFilterTerm(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static DateTimeOffset? ToRangeStart(DateTime? value)
-    {
-        if (!value.HasValue)
-            return null;
-
-        var local = DateTime.SpecifyKind(value.Value.Date, DateTimeKind.Local);
-        return new DateTimeOffset(local);
-    }
-
-    private static DateTimeOffset? ToRangeEnd(DateTime? value)
-    {
-        if (!value.HasValue)
-            return null;
-
-        var local = DateTime.SpecifyKind(value.Value.Date.AddDays(1).AddTicks(-1), DateTimeKind.Local);
-        return new DateTimeOffset(local);
-    }
+        => BrowserDomainService.GetTailStartOffset(Messages, _filter.FromOffset);
 
     private string? FormatTimeRange()
-    {
-        if (!_timeRange.Start.HasValue && !_timeRange.End.HasValue)
-            return null;
+        => BrowserDomainService.FormatTimeRange(_timeRange);
 
-        var from = _timeRange.Start?.ToString("yyyy-MM-dd") ?? "Any";
-        var to = _timeRange.End?.ToString("yyyy-MM-dd") ?? "Any";
-        return $"{from} to {to}";
-    }
+    private string FormatSize(long bytes)
+        => BrowserDomainService.FormatSize(bytes);
 
-    private static string FormatSize(long bytes) => bytes switch
-    {
-        < 1024 => $"{bytes} B",
-        < 1024 * 1024 => $"{bytes / 1024.0:F1} KB",
-        _ => $"{bytes / (1024.0 * 1024):F1} MB"
-    };
-
-    private static string FormatCount(long count) => count switch
-    {
-        >= 1_000_000 => $"{count / 1_000_000.0:F1}M",
-        >= 1_000     => $"{count / 1_000.0:F1}k",
-        _            => count.ToString()
-    };
+    private string FormatCount(long count)
+        => BrowserDomainService.FormatCount(count);
 
     public void Dispose() => TailingService.Dispose();
 }

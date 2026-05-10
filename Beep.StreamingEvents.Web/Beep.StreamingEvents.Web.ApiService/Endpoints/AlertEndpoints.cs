@@ -8,19 +8,19 @@ public static class AlertEndpoints
 {
     public static IEndpointRouteBuilder MapAlertEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Alerts).WithTags("Alerts").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Alerts).WithTags("Alerts");
 
-        group.MapGet("/", async (IStreamingAdminService service, CancellationToken ct) =>
+        group.MapGet("", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetAlertRulesAsync(ct);
+            var result = await service.GetAlertRulesAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetAlertRules")
         .WithSummary("Get all configured alert rules");
 
-        group.MapPost("/", async (AlertRuleCreateViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
+        group.MapPost("", async (AlertRuleCreateViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.CreateAlertRuleAsync(vm, ct);
+            var result = await service.CreateAlertRuleAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess
                 ? Results.Created($"{ApiRouteConstants.Alerts}/{result.Value!.RuleId}", result.Value)
                 : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
@@ -30,7 +30,7 @@ public static class AlertEndpoints
 
         group.MapPatch("/{ruleId}/mute", async (string ruleId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ToggleAlertMuteAsync(ruleId, ct);
+            var result = await service.ToggleAlertMuteAsync(ruleId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ToggleAlertMute")

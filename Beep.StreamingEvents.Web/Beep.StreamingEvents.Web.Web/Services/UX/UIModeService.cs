@@ -26,13 +26,13 @@ public sealed class UIModeService : IUIModeService
     {
         _currentMode = mode;
         var modeString = mode.ToString().ToLowerInvariant();
-        await _js.InvokeVoidAsync("localStorage.setItem", "beep-ui-mode", modeString);
+        await _js.InvokeVoidAsync("localStorage.setItem", "beep-ui-mode", modeString).ConfigureAwait(false);
         ModeChanged?.Invoke(this, mode);
     }
 
     public async Task<UIMode> LoadModeAsync(CancellationToken ct = default)
     {
-        var modeString = await _js.InvokeAsync<string?>("localStorage.getItem", "beep-ui-mode");
+        var modeString = await _js.InvokeAsync<string?>("localStorage.getItem", "beep-ui-mode").ConfigureAwait(false);
         _currentMode = Enum.TryParse<UIMode>(modeString, true, out var mode) ? mode : UIMode.Beginner;
         return _currentMode;
     }

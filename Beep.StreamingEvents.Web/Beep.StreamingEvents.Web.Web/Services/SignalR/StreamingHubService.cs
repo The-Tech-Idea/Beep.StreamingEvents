@@ -64,7 +64,7 @@ public sealed class StreamingHubService : IStreamingHubService
         SetState(ServiceState.Starting);
         try
         {
-            await ConnectAsync(ct);
+            await ConnectAsync(ct).ConfigureAwait(false);
             SetState(ServiceState.Running);
         }
         catch (Exception ex)
@@ -80,7 +80,7 @@ public sealed class StreamingHubService : IStreamingHubService
             return;
 
         // Leave all active hub groups but keep the connection alive.
-        await LeaveAllGroupsAsync(ct);
+        await LeaveAllGroupsAsync(ct).ConfigureAwait(false);
         SetState(ServiceState.Suspended);
     }
 
@@ -90,9 +90,9 @@ public sealed class StreamingHubService : IStreamingHubService
             return;
 
         if (_connection.State == HubConnectionState.Disconnected)
-            await ConnectAsync(ct);
+            await ConnectAsync(ct).ConfigureAwait(false);
 
-        await RejoinGroupsAsync();
+        await RejoinGroupsAsync().ConfigureAwait(false);
         SetState(ServiceState.Running);
     }
 
@@ -104,7 +104,7 @@ public sealed class StreamingHubService : IStreamingHubService
         SetState(ServiceState.Stopping);
         try
         {
-            await DisconnectAsync(ct);
+            await DisconnectAsync(ct).ConfigureAwait(false);
         }
         finally
         {
@@ -118,7 +118,7 @@ public sealed class StreamingHubService : IStreamingHubService
             return;
 
         _logger.LogInformation("Connecting to streaming hub...");
-        await _connection.StartAsync(ct);
+        await _connection.StartAsync(ct).ConfigureAwait(false);
         _dispatcher.Dispatch(new Store.SignalRConnection.ConnectionStateChangedAction(HubConnectionState.Connected));
         _logger.LogInformation("Connected to streaming hub. State={State}", _connection.State);
     }
@@ -129,7 +129,7 @@ public sealed class StreamingHubService : IStreamingHubService
             return;
 
         _logger.LogInformation("Disconnecting from streaming hub...");
-        await _connection.StopAsync(ct);
+        await _connection.StopAsync(ct).ConfigureAwait(false);
         _dispatcher.Dispatch(new Store.SignalRConnection.ConnectionStateChangedAction(HubConnectionState.Disconnected));
         _logger.LogInformation("Disconnected from streaming hub.");
     }
@@ -202,7 +202,7 @@ public sealed class StreamingHubService : IStreamingHubService
     {
         try
         {
-            await _connection.DisposeAsync();
+            await _connection.DisposeAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -265,7 +265,7 @@ public sealed class StreamingHubService : IStreamingHubService
         {
             _logger.LogInformation("SignalR reconnected. ConnectionId={ConnectionId}. Re-joining groups...", connectionId);
             _dispatcher.Dispatch(new Store.SignalRConnection.ConnectionStateChangedAction(HubConnectionState.Connected));
-            await RejoinGroupsAsync();
+            await RejoinGroupsAsync().ConfigureAwait(false);
             SetState(ServiceState.Running);
         };
 
@@ -302,7 +302,7 @@ public sealed class StreamingHubService : IStreamingHubService
         {
             try
             {
-                await sub.Value.LeaveAsync(_connection, ct);
+                await sub.Value.LeaveAsync(_connection, ct).ConfigureAwait(false);
                 _logger.LogDebug("Left group (suspend): {Group}", sub.Key);
             }
             catch (Exception ex)
@@ -326,7 +326,7 @@ public sealed class StreamingHubService : IStreamingHubService
         {
             try
             {
-                await subscription.Value.JoinAsync(_connection, CancellationToken.None);
+                await subscription.Value.JoinAsync(_connection, CancellationToken.None).ConfigureAwait(false);
                 _logger.LogDebug("Re-joined group: {Group}", subscription.Key);
             }
             catch (Exception ex)
@@ -342,7 +342,7 @@ public sealed class StreamingHubService : IStreamingHubService
         Func<IStreamingHubConnection, CancellationToken, Task> leaveAsync,
         CancellationToken ct)
     {
-        await EnsureConnectedAsync(ct);
+        await EnsureConnectedAsync(ct).ConfigureAwait(false);
 
         var shouldJoin = false;
         lock (_subscriptionSync)
@@ -360,7 +360,7 @@ public sealed class StreamingHubService : IStreamingHubService
         if (!shouldJoin)
             return;
 
-        await joinAsync(_connection, ct);
+        await joinAsync(_connection, ct).ConfigureAwait(false);
         _logger.LogDebug("Subscribed to group: {Group}", key);
     }
 
@@ -383,14 +383,14 @@ public sealed class StreamingHubService : IStreamingHubService
         if (leaveAsync is null || _connection.State == HubConnectionState.Disconnected)
             return;
 
-        await leaveAsync(_connection, ct);
+        await leaveAsync(_connection, ct).ConfigureAwait(false);
         _logger.LogDebug("Unsubscribed from group: {Group}", key);
     }
 
     private async Task EnsureConnectedAsync(CancellationToken ct)
     {
         if (_connection.State == HubConnectionState.Disconnected)
-            await ConnectAsync(ct);
+            await ConnectAsync(ct).ConfigureAwait(false);
     }
 
     private static string BuildEventTailKey(string topic, int partition)

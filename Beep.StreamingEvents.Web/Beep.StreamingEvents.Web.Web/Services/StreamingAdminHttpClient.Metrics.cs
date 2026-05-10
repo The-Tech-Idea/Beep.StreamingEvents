@@ -12,6 +12,6 @@ public sealed partial class StreamingAdminHttpClient
     public async Task<OperationResult<Dictionary<string, MetricSeriesDto>>> GetMetricSeriesAsync(IEnumerable<string> metricNames, CancellationToken ct = default)
     {
         var qs = string.Join("&", metricNames.Select(m => $"metrics={Uri.EscapeDataString(m)}"));
-        return await GetAsync<Dictionary<string, MetricSeriesDto>>($"/{ApiRouteConstants.Metrics}/series?{qs}", ct);
+        return await GetAsync<Dictionary<string, MetricSeriesDto>>($"/{ApiRouteConstants.Metrics}/series?{qs}", ct).ConfigureAwait(false);
     }
 }

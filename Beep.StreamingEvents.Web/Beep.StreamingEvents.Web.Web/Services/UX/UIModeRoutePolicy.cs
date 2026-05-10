@@ -29,12 +29,19 @@ public static class UIModeRoutePolicy
             return null;
         }
 
-        if (mode == UIMode.Beginner)
+        return null;
+    }
+
+    public static UIMode? GetRouteMode(string? relativePath)
+    {
+        var path = Normalize(relativePath);
+
+        if (path == "/" || IsNeutral(path))
         {
-            return IsBeginner(path) ? null : NavConstants.BeginnerHome;
+            return null;
         }
 
-        return IsBeginner(path) ? NavConstants.Dashboard : null;
+        return IsBeginner(path) ? UIMode.Beginner : UIMode.Advanced;
     }
 
     public static string Normalize(string? relativePath)

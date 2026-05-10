@@ -8,7 +8,7 @@ public sealed class FunctionsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoad(LoadFunctionsAction _, IDispatcher dispatcher)
     {
-        var result = await client.ListFunctionsAsync();
+        var result = await client.ListFunctionsAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadFunctionsSuccessAction(result.Value));
         else
@@ -18,7 +18,7 @@ public sealed class FunctionsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDetail(LoadFunctionDetailAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetFunctionStatusAsync(action.Name);
+        var result = await client.GetFunctionStatusAsync(action.Name).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadFunctionDetailSuccessAction(result.Value));
         else
@@ -28,7 +28,7 @@ public sealed class FunctionsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDeploy(DeployFunctionAction action, IDispatcher dispatcher)
     {
-        var result = await client.DeployFunctionAsync(action.Vm);
+        var result = await client.DeployFunctionAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
         {
             dispatcher.Dispatch(new DeployFunctionSuccessAction(result.Value));
@@ -41,7 +41,7 @@ public sealed class FunctionsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleStart(StartFunctionAction action, IDispatcher dispatcher)
     {
-        var result = await client.StartFunctionAsync(action.Name);
+        var result = await client.StartFunctionAsync(action.Name).ConfigureAwait(false);
         if (result.IsSuccess)
         {
             dispatcher.Dispatch(new StartFunctionSuccessAction());
@@ -54,7 +54,7 @@ public sealed class FunctionsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleStop(StopFunctionAction action, IDispatcher dispatcher)
     {
-        var result = await client.StopFunctionAsync(action.Name);
+        var result = await client.StopFunctionAsync(action.Name).ConfigureAwait(false);
         if (result.IsSuccess)
         {
             dispatcher.Dispatch(new StopFunctionSuccessAction());
@@ -67,7 +67,7 @@ public sealed class FunctionsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandlePause(PauseFunctionAction action, IDispatcher dispatcher)
     {
-        var result = await client.PauseFunctionAsync(action.Name);
+        var result = await client.PauseFunctionAsync(action.Name).ConfigureAwait(false);
         if (result.IsSuccess)
         {
             dispatcher.Dispatch(new PauseFunctionSuccessAction());
@@ -80,7 +80,7 @@ public sealed class FunctionsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleResume(ResumeFunctionAction action, IDispatcher dispatcher)
     {
-        var result = await client.ResumeFunctionAsync(action.Name);
+        var result = await client.ResumeFunctionAsync(action.Name).ConfigureAwait(false);
         if (result.IsSuccess)
         {
             dispatcher.Dispatch(new ResumeFunctionSuccessAction());
@@ -93,7 +93,7 @@ public sealed class FunctionsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDelete(DeleteFunctionAction action, IDispatcher dispatcher)
     {
-        var result = await client.DeleteFunctionAsync(action.Name);
+        var result = await client.DeleteFunctionAsync(action.Name).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new DeleteFunctionSuccessAction(action.Name));
         else

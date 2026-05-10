@@ -1,13 +1,9 @@
 @page "/admin/login"
 @layout EmptyLayout
-@using Beep.StreamingEvents.Web.Web.Services.UX
-@inject Beep.StreamingEvents.Web.Web.Infrastructure.Auth.AdminAuthService Auth
-@inject IUIModeService ModeService
-@inject NavigationManager Nav
 @using MudBlazor
 
 <MudContainer MaxWidth="MaxWidth.Large" Class="beep-auth-shell">
-    <MudGrid Spacing="3" AlignItems="AlignItems.Center">
+    <MudGrid Spacing="3" Class="align-center">
         <MudItem xs="12" md="7">
             <MudPaper Elevation="0" Class="beep-auth-hero">
                 <MudStack Spacing="3">
@@ -162,50 +158,3 @@
     </MudGrid>
 </MudContainer>
 
-@code {
-    private string _email    = "";
-    private string _password = "";
-    private string? _error;
-    private bool _busy;
-    private bool _showPassword;
-    private MudForm? _form;
-
-    private string HomeRoute => UIModeRoutePolicy.GetHomeRoute(ModeService.CurrentMode);
-
-    protected override void OnInitialized()
-    {
-        if (Auth.IsAuthenticated)
-            Nav.NavigateTo(HomeRoute);
-    }
-
-    private async Task LoginAsync()
-    {
-        if (_form is not null)
-        {
-            await _form.Validate();
-            if (!_form.IsValid)
-            {
-                return;
-            }
-        }
-
-        _busy  = true;
-        _error = null;
-        var ok = await Auth.LoginAsync(_email, _password);
-        if (ok)
-            Nav.NavigateTo(HomeRoute);
-        else
-            _error = "Invalid email or password.";
-        _busy = false;
-    }
-
-    private async Task HandleKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter") await LoginAsync();
-    }
-
-    private void TogglePasswordVisibility()
-    {
-        _showPassword = !_showPassword;
-    }
-}

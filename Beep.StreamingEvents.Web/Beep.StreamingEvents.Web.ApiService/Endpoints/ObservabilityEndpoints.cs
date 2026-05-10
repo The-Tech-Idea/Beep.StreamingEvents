@@ -8,13 +8,13 @@ public static class ObservabilityEndpoints
 {
     public static IEndpointRouteBuilder MapObservabilityEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup(ApiRouteConstants.Observability).WithTags("Observability").WithOpenApi();
+        var group = app.MapGroup(ApiRouteConstants.Observability).WithTags("Observability");
 
         // ── Capability Discovery ──────────────────────────────────────────
 
         group.MapGet("/capabilities", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetCapabilitiesAsync(ct);
+            var result = await service.GetCapabilitiesAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetAdminCapabilities")
@@ -24,7 +24,7 @@ public static class ObservabilityEndpoints
 
         group.MapPost("/metrics/history", async (MetricHistoryQueryDto query, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetMetricHistoryAsync(query, ct);
+            var result = await service.GetMetricHistoryAsync(query, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetMetricHistory")
@@ -32,7 +32,7 @@ public static class ObservabilityEndpoints
 
         group.MapGet("/metrics/available", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetAvailableMetricsAsync(ct);
+            var result = await service.GetAvailableMetricsAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetAvailableMetrics")
@@ -42,7 +42,7 @@ public static class ObservabilityEndpoints
 
         group.MapGet("/lineage", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetLineageGraphAsync(ct);
+            var result = await service.GetLineageGraphAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetLineageGraph")
@@ -50,7 +50,7 @@ public static class ObservabilityEndpoints
 
         group.MapGet("/lineage/topic/{topicId}", async (string topicId, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetTopicLineageAsync(topicId, ct);
+            var result = await service.GetTopicLineageAsync(topicId, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetTopicLineage")
@@ -58,7 +58,7 @@ public static class ObservabilityEndpoints
 
         group.MapGet("/lineage/mermaid", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetLineageMermaidAsync(ct);
+            var result = await service.GetLineageMermaidAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Content(result.Value!.Mermaid, "text/plain") : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetLineageMermaid")
@@ -68,7 +68,7 @@ public static class ObservabilityEndpoints
 
         group.MapGet("/alerts/history", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.GetAlertHistoryAsync(ct);
+            var result = await service.GetAlertHistoryAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("GetAlertHistory")
@@ -78,7 +78,7 @@ public static class ObservabilityEndpoints
 
         group.MapPost("/playground/start", async (PlaygroundStartViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.StartPlaygroundAsync(vm, ct);
+            var result = await service.StartPlaygroundAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("StartPlayground")
@@ -86,7 +86,7 @@ public static class ObservabilityEndpoints
 
         group.MapPost("/playground/stop", async (IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.StopPlaygroundAsync(ct);
+            var result = await service.StopPlaygroundAsync(ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("StopPlayground")
@@ -96,7 +96,7 @@ public static class ObservabilityEndpoints
 
         group.MapPost("/config/validate", async (ConfigValidationRequestDto request, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.ValidateConfigAsync(request, ct);
+            var result = await service.ValidateConfigAsync(request, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("ValidateConfig")
@@ -106,7 +106,7 @@ public static class ObservabilityEndpoints
 
         group.MapPost("/migration/analyse", async (MigrationAnalyseViewModel vm, IStreamingAdminService service, CancellationToken ct) =>
         {
-            var result = await service.AnalyseMigrationSourceAsync(vm, ct);
+            var result = await service.AnalyseMigrationSourceAsync(vm, ct).ConfigureAwait(false);
             return result.IsSuccess ? Results.Ok(result.Value) : Results.Problem(result.ErrorMessage, statusCode: result.StatusCode);
         })
         .WithName("AnalyseMigrationSource")

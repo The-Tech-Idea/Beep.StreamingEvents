@@ -17,7 +17,7 @@ public partial class CreateKvBucketDialog
 
     private async Task Submit()
     {
-        await _form.ValidateAsync();
+        await _form.ValidateAsync().ConfigureAwait(false);
         if (!_form.IsValid)
             return;
 
@@ -26,7 +26,7 @@ public partial class CreateKvBucketDialog
 
         try
         {
-            var result = await AdminClient.CreateKvBucketAsync(_model);
+            var result = await AdminClient.CreateKvBucketAsync(_model).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
                 _error = result.ErrorMessage ?? "Failed to create KV bucket";

@@ -9,7 +9,7 @@ public sealed class TopicsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoad(LoadTopicsAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetTopicsAsync(action.Page, action.PageSize, action.Search);
+        var result = await client.GetTopicsAsync(action.Page, action.PageSize, action.Search).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadTopicsSuccessAction(result.Value));
         else
@@ -19,7 +19,7 @@ public sealed class TopicsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadDetail(LoadTopicDetailAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetTopicDetailAsync(action.TopicName);
+        var result = await client.GetTopicDetailAsync(action.TopicName).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadTopicDetailSuccessAction(result.Value));
         else
@@ -29,7 +29,7 @@ public sealed class TopicsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleCreate(CreateTopicAction action, IDispatcher dispatcher)
     {
-        var result = await client.CreateTopicAsync(action.Vm);
+        var result = await client.CreateTopicAsync(action.Vm).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new CreateTopicSuccessAction(result.Value));
         else
@@ -39,7 +39,7 @@ public sealed class TopicsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleDelete(DeleteTopicAction action, IDispatcher dispatcher)
     {
-        var result = await client.DeleteTopicAsync(action.TopicName);
+        var result = await client.DeleteTopicAsync(action.TopicName).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new DeleteTopicSuccessAction(action.TopicName));
         else
@@ -49,7 +49,7 @@ public sealed class TopicsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleUpdateConfig(UpdateTopicConfigAction action, IDispatcher dispatcher)
     {
-        var result = await client.UpdateTopicConfigAsync(action.TopicName, action.Config);
+        var result = await client.UpdateTopicConfigAsync(action.TopicName, action.Config).ConfigureAwait(false);
         if (result.IsSuccess)
             dispatcher.Dispatch(new UpdateTopicConfigSuccessAction(new TheTechIdea.Beep.StreamandEvents.Admin.Dtos.TopicDetailDto
             {

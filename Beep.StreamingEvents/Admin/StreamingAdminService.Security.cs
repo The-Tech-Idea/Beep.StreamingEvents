@@ -7,47 +7,47 @@ namespace TheTechIdea.Beep.StreamandEvents.Admin;
 
 public sealed partial class StreamingAdminService
 {
-    public async Task<OperationResult<AuthConfigDto>> GetAuthConfigAsync(
+    public Task<OperationResult<AuthConfigDto>> GetAuthConfigAsync(
         CancellationToken ct = default)
-        => await _securityService.GetAuthConfigAsync(ct).ConfigureAwait(false);
+        => _securityService.GetAuthConfigAsync(ct);
 
-    public async Task<OperationResult<bool>> UpdateAuthConfigAsync(
+    public Task<OperationResult<bool>> UpdateAuthConfigAsync(
         AuthConfigDto config, CancellationToken ct = default)
-        => await _securityService.UpdateAuthConfigAsync(config, ct).ConfigureAwait(false);
+        => _securityService.UpdateAuthConfigAsync(config, ct);
 
-    public async Task<OperationResult<bool>> TestAuthConnectionAsync(
+    public Task<OperationResult<bool>> TestAuthConnectionAsync(
         CancellationToken ct = default)
-        => await _securityService.TestAuthConnectionAsync(ct).ConfigureAwait(false);
+        => _securityService.TestAuthConnectionAsync(ct);
 
-    public async Task<OperationResult<IReadOnlyList<UserAssignmentDto>>> GetUsersAsync(
+    public Task<OperationResult<IReadOnlyList<UserAssignmentDto>>> GetUsersAsync(
         CancellationToken ct = default)
-        => await _securityService.GetUsersAsync(ct).ConfigureAwait(false);
+        => _securityService.GetUsersAsync(ct);
 
-    public async Task<OperationResult<bool>> AssignUserRoleAsync(
+    public Task<OperationResult<bool>> AssignUserRoleAsync(
         UserAssignmentModel model, CancellationToken ct = default)
-        => await _securityService.AssignUserRoleAsync(model, ct).ConfigureAwait(false);
+        => _securityService.AssignUserRoleAsync(model, ct);
 
-    public async Task<OperationResult<bool>> RevokeUserAccessAsync(
+    public Task<OperationResult<bool>> RevokeUserAccessAsync(
         string principalId, CancellationToken ct = default)
-        => await _securityService.RevokeUserAccessAsync(principalId, ct).ConfigureAwait(false);
+        => _securityService.RevokeUserAccessAsync(principalId, ct);
 
-    public async Task<OperationResult<IReadOnlyList<ApiKeyDto>>> GetApiKeysAsync(
+    public Task<OperationResult<IReadOnlyList<ApiKeyDto>>> GetApiKeysAsync(
         CancellationToken ct = default)
-        => await _securityService.GetApiKeysAsync(ct).ConfigureAwait(false);
+        => _securityService.GetApiKeysAsync(ct);
 
-    public async Task<OperationResult<GenerateApiKeyResultDto>> GenerateApiKeyAsync(
+    public Task<OperationResult<GenerateApiKeyResultDto>> GenerateApiKeyAsync(
         GenerateApiKeyModel model, CancellationToken ct = default)
-        => await _securityService.GenerateApiKeyAsync(model, ct).ConfigureAwait(false);
+        => _securityService.GenerateApiKeyAsync(model, ct);
 
-    public async Task<OperationResult<bool>> RevokeApiKeyAsync(
+    public Task<OperationResult<bool>> RevokeApiKeyAsync(
         string keyId, CancellationToken ct = default)
-        => await _securityService.RevokeApiKeyAsync(keyId, ct).ConfigureAwait(false);
+        => _securityService.RevokeApiKeyAsync(keyId, ct);
 
-    public async Task<OperationResult<IReadOnlyList<AuditLogEntryDto>>> GetAuditLogsAsync(
+    public Task<OperationResult<IReadOnlyList<AuditLogEntryDto>>> GetAuditLogsAsync(
         AuditLogFilter filter, int page, int pageSize, CancellationToken ct = default)
-        => await _securityService.GetAuditLogsAsync(filter, page, pageSize, ct).ConfigureAwait(false);
+        => _securityService.GetAuditLogsAsync(filter, page, pageSize, ct);
 
-    public async Task<OperationResult<int>> GetAuditLogTotalCountAsync(
+    public Task<OperationResult<int>> GetAuditLogTotalCountAsync(
         AuditLogFilter filter, CancellationToken ct = default)
-        => await _securityService.GetAuditLogTotalCountAsync(filter, ct).ConfigureAwait(false);
+        => _securityService.GetAuditLogTotalCountAsync(filter, ct);
 }

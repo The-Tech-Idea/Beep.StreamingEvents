@@ -17,7 +17,7 @@ public sealed class MetricsEffects(IStreamingAdminClient client)
     [EffectMethod(typeof(LoadCurrentMetricsAction))]
     public async Task HandleLoad(IDispatcher dispatcher)
     {
-        var result = await client.GetCurrentMetricsAsync();
+        var result = await client.GetCurrentMetricsAsync().ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadCurrentMetricsSuccessAction(result.Value));
         else
@@ -27,7 +27,7 @@ public sealed class MetricsEffects(IStreamingAdminClient client)
     [EffectMethod]
     public async Task HandleLoadSeries(LoadMetricSeriesAction action, IDispatcher dispatcher)
     {
-        var result = await client.GetMetricSeriesAsync(action.MetricNames);
+        var result = await client.GetMetricSeriesAsync(action.MetricNames).ConfigureAwait(false);
         if (result.IsSuccess && result.Value is not null)
             dispatcher.Dispatch(new LoadMetricSeriesSuccessAction(result.Value));
         else

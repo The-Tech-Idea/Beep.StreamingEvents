@@ -36,7 +36,7 @@ public interface IPollingPageService : IControllableService, IAsyncDisposable
 public sealed class PollingPageService : IPollingPageService
 {
     private System.Timers.Timer? _dataTimer;
-    private CancellationTokenSource _cts = new();
+    private CancellationTokenSource? _cts = new();
     private bool _disposed;
     private DateTime _lastRefresh = DateTime.Now;
     private int _secondsAgo;
@@ -142,8 +142,26 @@ public sealed class PollingPageService : IPollingPageService
         _dataTimer?.Stop();
         _dataTimer?.Dispose();
         _dataTimer = null;
-        _cts.Cancel();
-        _cts.Dispose();
+
+        var cts = _cts;
+        _cts = null;
+
+        if (cts is not null)
+        {
+            try
+            {
+                if (!cts.IsCancellationRequested)
+                {
+                    cts.Cancel();
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            cts.Dispose();
+        }
+
         SetState(ServiceState.Stopped);
     }
 
@@ -153,10 +171,10 @@ public sealed class PollingPageService : IPollingPageService
         {
             while (!ct.IsCancellationRequested)
             {
-                await Task.Delay(1000, ct);
+                await Task.Delay(1000, ct).ConfigureAwait(false);
                 _secondsAgo = (int)(DateTime.Now - _lastRefresh).TotalSeconds;
                 if (_onUiTick is not null)
-                    await _onUiTick();
+                    await _onUiTick().ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)

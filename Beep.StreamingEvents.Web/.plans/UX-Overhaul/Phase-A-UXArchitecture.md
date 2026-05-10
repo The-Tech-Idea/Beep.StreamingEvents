@@ -9,6 +9,19 @@
 
 ## TODO Checklist
 
+### A-0 — Information Architecture & Navigation Mapping
+
+- [x] Create `IA-Page-Hierarchy.md` as the canonical parent-child page tree for beginner and advanced modes
+- [x] Create `IA-User-Journeys.md` for beginner, operator, admin, and first-run flows
+- [x] Create `IA-Navigation-Map.md` for side-menu grouping, breadcrumbs, and landing-page ownership
+- [x] Apply the advanced side-menu rewrite from the IA map
+- [x] Apply the beginner side-menu rewrite from the IA map
+- [x] Promote `Cluster and Nodes` as an explicit advanced parent group
+- [x] Promote `Governance / Admin Workspace` as an explicit advanced parent group
+- [x] Add breadcrumb and related-link contracts to child-detail pages
+- [ ] Continue aligning parent landing pages so they restate child surfaces and common next steps
+  Progress: the advanced Streams overview, Cluster and Nodes overview, Platform & Extensions overview, Governance / Admin Workspace overview, the advanced Reliability overview, the advanced Monitoring & Alerts overview, and the new Tools & Migration overview now follow the landing-page pattern. In the Streams area specifically, `/streams` now behaves as the stream-record list, and selecting a row routes to `/streams/records/{streamName}` where the stream-specific service parent owns the handoff into stream record detail, stream messages, topic-scoped consumer groups, and stream-scoped schema lookup. Topics, Messages, Consumer Groups, Schema Registry, Cluster Topology, Nodes, Cluster Config, Local Runtime, Services, Connectors, Functions, BeepQL Console, Geo-Replication, KV / Object Store, Connector Detail, Function Detail, Tenants, Tenant Detail, Rate Limits and Quotas, Storage, Backup / Restore, Storage Partitions, Security & ACL, Security Users, Security API Keys, Security Audit, Security Auth Config, Encryption, DLQ, Sagas, Outbox, Metrics, Observability, Alert Rules, Diagnostics, Import / Export, and Kafka Migration also now expose explicit parent return paths instead of reading as isolated leaves. Beginner overview pages now name the matching advanced destinations as well: home and guided onboarding route to Monitoring, Build Workflows routes to Platform and Extensions, Fix Problems routes to Reliability, Settings routes to Governance / Admin Workspace, and the secondary reliability overview now routes to `/reliability`. Beginner detail and action pages now preserve domain context too: topics and create-topic route to `/streams/topics`, consumers and create-consumer route to `/streams/consumers`, send-message routes to `/streams/messages`, connector creation routes to `/platform/connectors`, function deployment routes to `/platform/functions`, DLQ and retry-DLQ routes to `/reliability/dlq`, Outbox routes to `/reliability/outbox`, Sagas routes to `/reliability/sagas`, and the beginner query page routes to `/platform/query`. The create-topic, send-message, create-consumer, create-connector, deploy-function, reliability-overview, and retry-DLQ handoffs were also browser-verified end to end after the AppHost rebuild.
+
 ### A-1 — New NuGet Packages
 
 #### `Beep.StreamingEvents.Web.Web.csproj`
@@ -156,7 +169,7 @@ public interface IDemoModeService
 
 #### `BeginnerNavMenu.razor` + `BeginnerNavMenu.razor.cs`
 - [ ] Simplified navigation:
-  - Home, My Streams, My Consumers, Reliability, Settings
+  - Home, Create & Send, Consume, Fix Problems, Build Workflows, Settings
   - Task-oriented labels (not technical terms)
   - Icons for each section
   - "Getting Started" link always visible
@@ -228,6 +241,7 @@ public interface IDemoModeService
   public const string BeginnerReliability = "/beginner/reliability";
   ```
 - [ ] Create `ModeAwareRouter.razor` component that renders different layouts based on mode
+- [ ] Align the advanced navigation model with the IA docs so parent-child ownership is explicit for Cluster and Nodes, Monitoring and Alerts, Platform and Extensions, Governance / Admin Workspace, and Tools and Migration
 
 ### A-7 — Program.cs Updates
 

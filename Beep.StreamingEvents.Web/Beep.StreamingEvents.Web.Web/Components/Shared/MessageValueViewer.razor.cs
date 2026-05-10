@@ -25,10 +25,10 @@ public sealed partial class MessageValueViewer : ComponentBase
     private async Task CopyAsync()
     {
         if (Value is null) return;
-        await JS.InvokeVoidAsync("copyToClipboard", Value);
+        await JS.InvokeVoidAsync("copyToClipboard", Value).ConfigureAwait(false);
         _copied = true;
-        await Task.Delay(1500);
+        await Task.Delay(1500).ConfigureAwait(false);
         _copied = false;
-        StateHasChanged();
+        await InvokeAsync(StateHasChanged).ConfigureAwait(false);
     }
 }

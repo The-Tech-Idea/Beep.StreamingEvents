@@ -1,39 +1,66 @@
 @page "/beginner/dlq"
+@page "/beginner/clusters/{ClusterId}/dlq"
 @layout Layout.BeginnerLayout
 @rendermode InteractiveServer
-@using Beep.StreamingEvents.Web.Contracts.Services
-@using TheTechIdea.Beep.StreamandEvents.Admin.Dtos
-@inject IStreamingAdminClient AdminClient
-@inject NavigationManager Nav
-@inject ISnackbar Snackbar
-@inject IDialogService DialogService
+@using Beep.StreamingEvents.Web.Web.Services.Beginner
+@inherits Beep.StreamingEvents.Web.Web.Components.Shared.Beginner.BeginnerClusterScopedComponentBase
 
 <MudText Typo="Typo.h4" Class="mb-2">Failed Messages</MudText>
 <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
     Messages that failed processing are stored here. You can retry or discard them.
 </MudText>
 
+<MudPaper Elevation="0" Class="beep-beginner-callout mb-4">
+    <MudStack Spacing="1">
+        <MudText Typo="Typo.overline" Color="Color.Warning">Advanced recovery</MudText>
+        <MudText Typo="Typo.h6">Need the full DLQ workspace?</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">
+            Switch to advanced DLQ when you need broader retry context, deeper inspection, or the full incident tooling around failed messages.
+        </MudText>
+        <MudStack Row="true" Spacing="2" Class="mt-1">
+            <MudButton Variant="Variant.Outlined" Color="Color.Warning" OnClick="OpenAdvancedDlqAsync">
+                Open advanced DLQ
+            </MudButton>
+        </MudStack>
+    </MudStack>
+</MudPaper>
+
 @if (_loading)
 {
     @for (int i = 0; i < 3; i++)
     {
-        <MudSkeleton Width="100%" Height="100px" Class="mb-2" AnimationType="AnimationType.Wave" />
+        <MudSkeleton Width="100%" Height="100px" Class="mb-2" Animation="Animation.Wave" />
     }
 }
 else if (_error is not null)
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="LoadDlq">Retry</MudLink></MudAlert>
+    <MudAlert Severity="Severity.Error" Class="mb-4">@_error <MudLink OnClick="ReloadAsync">Retry</MudLink></MudAlert>
 }
 else if (_entries.Count == 0)
 {
     <MudPaper Elevation="0" Class="pa-8 text-center">
         <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Large" Color="Color.Success" />
-        <MudText Typo="Typo.h5" Class="mt-4">No failed messages</MudText>
-        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">Everything is running smoothly! All messages have been processed successfully.</MudText>
+        <MudText Typo="Typo.h5" Class="mt-4">@ViewState.EmptyState.Title</MudText>
+        <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">@ViewState.EmptyState.Description</MudText>
     </MudPaper>
 }
 else
 {
+    <MudPaper Elevation="0" Class="beep-beginner-callout mb-4">
+        <MudStack Spacing="1">
+            <MudText Typo="Typo.overline" Color="@ViewState.Summary.Color">@ViewState.Summary.Kicker</MudText>
+            <MudText Typo="Typo.h6">@ViewState.Summary.Title</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">@ViewState.Summary.Description</MudText>
+            <MudStack Row="true" Spacing="2" Class="mt-1">
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@ViewState.Summary.AffectedTopicCount topic(s)</MudChip>
+                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">highest retry @ViewState.Summary.HighestRetryCount</MudChip>
+                <MudButton Variant="Variant.Text" Color="@ViewState.Summary.Color" OnClick="OpenReliabilityOverview">
+                    @ViewState.Summary.ActionText
+                </MudButton>
+            </MudStack>
+        </MudStack>
+    </MudPaper>
+
     <MudGrid Spacing="3">
         @foreach (var entry in _entries)
         {
@@ -41,10 +68,10 @@ else
                 <MudPaper Elevation="2" Class="pa-4">
                     <MudStack Row="true" Justify="Justify.SpaceBetween" Class="mb-2">
                         <MudIcon Icon="@Icons.Material.Filled.Error" Color="Color.Error" Size="Size.Small" />
-                        <MudChip T="string" Size="Size.Small" Color="Color.Warning">@entry.RetryCount retry(@entry.RetryCount)</MudChip>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning">@entry.RetryCount @(entry.RetryCount == 1 ? "retry" : "retries")</MudChip>
                     </MudStack>
                     <MudText Typo="Typo.subtitle2" Class="mb-1">@entry.Topic</MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2" Style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" Title="@entry.ErrorMessage">@entry.ErrorMessage</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2" Style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">@entry.ErrorMessage</MudText>
                     <MudText Typo="Typo.caption" Color="Color.Secondary">Failed: @FormatTime(entry.EnqueuedAt)</MudText>
                     <MudDivider Class="my-2" />
                     <MudStack Row="true" Spacing="2">
@@ -55,61 +82,4 @@ else
             </MudItem>
         }
     </MudGrid>
-}
-
-@code {
-    private List<DlqEntryDto> _entries = [];
-    private bool _loading;
-    private string? _error;
-
-    protected override async Task OnInitializedAsync() => await LoadDlq();
-
-    private async Task LoadDlq()
-    {
-        _loading = true;
-        _error = null;
-        try
-        {
-            var result = await AdminClient.GetDlqEntriesAsync(page: 1, pageSize: 50);
-            _entries = result.IsSuccess ? result.Value.Items.ToList() : [];
-        }
-        catch (Exception ex) { _error = ex.Message; }
-        finally { _loading = false; }
-    }
-
-    private async Task RetryEntry(DlqEntryDto entry)
-    {
-        try
-        {
-            var result = await AdminClient.ReplayDlqEntryAsync(Guid.Parse(entry.EntryId));
-            if (result.IsSuccess)
-            {
-                Snackbar.Add("Message retried successfully!", Severity.Success);
-                await LoadDlq();
-            }
-            else
-            {
-                Snackbar.Add("Retry failed: " + result.ErrorMessage, Severity.Error);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
-        }
-    }
-
-    private async Task DiscardEntry(DlqEntryDto entry)
-    {
-        var confirmed = await DialogService.ShowMessageBoxAsync("Discard Message", "This will permanently remove the failed message. Continue?", yesText: "Discard", cancelText: "Cancel");
-        if (confirmed == true)
-        {
-            // In a real implementation, this would call a purge or delete API
-            Snackbar.Add("Message discarded.", Severity.Info);
-            _entries.Remove(entry);
-            StateHasChanged();
-        }
-    }
-
-    private static string FormatTime(DateTimeOffset failedAt) =>
-        $"{(DateTimeOffset.UtcNow - failedAt).TotalHours:F0}h ago";
 }

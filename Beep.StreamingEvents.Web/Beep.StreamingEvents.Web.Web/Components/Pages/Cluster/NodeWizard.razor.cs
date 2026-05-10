@@ -96,7 +96,7 @@ public partial class NodeWizard
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadClusterContextAsync();
+        await LoadClusterContextAsync().ConfigureAwait(false);
     }
 
     private async Task LoadClusterContextAsync()
@@ -106,7 +106,7 @@ public partial class NodeWizard
 
         try
         {
-            var result = await AdminClient.GetNodesAsync();
+            var result = await AdminClient.GetNodesAsync().ConfigureAwait(false);
             if (result.IsSuccess && result.Value is not null)
             {
                 _existingNodes = result.Value.ToArray();
@@ -163,14 +163,14 @@ public partial class NodeWizard
 
         if (_activeStep >= 1)
         {
-            await EnsureFreshStorageChecksAsync();
+            await EnsureFreshStorageChecksAsync().ConfigureAwait(false);
             if (_storageCheckResult.HasErrors)
                 return;
         }
 
         if (_activeStep >= 2)
         {
-            await EnsureFreshPreflightAsync();
+            await EnsureFreshPreflightAsync().ConfigureAwait(false);
             if (_preflightResult.HasErrors)
                 return;
         }
@@ -181,7 +181,7 @@ public partial class NodeWizard
             return;
         }
 
-        await SubmitAsync();
+        await SubmitAsync().ConfigureAwait(false);
     }
 
     private void Back()
@@ -224,7 +224,7 @@ public partial class NodeWizard
         finally
         {
             _isRunningPreflight = false;
-            await InvokeAsync(StateHasChanged);
+            await InvokeAsync(StateHasChanged).ConfigureAwait(false);
         }
     }
 
@@ -410,7 +410,7 @@ public partial class NodeWizard
         if (HasPreflightChecks && !IsPreflightStale)
             return;
 
-        await RunPreflightAsync();
+        await RunPreflightAsync().ConfigureAwait(false);
     }
 
     private async Task EnsureFreshStorageChecksAsync()
@@ -418,7 +418,7 @@ public partial class NodeWizard
         if (HasStorageChecks && !IsStorageCheckStale)
             return;
 
-        await RunStorageChecksAsync();
+        await RunStorageChecksAsync().ConfigureAwait(false);
     }
 
     private Task<OperationResult<IReadOnlyList<NodeSummaryDto>>> LoadNodesForProvisioningAsync(CancellationToken ct)

@@ -32,7 +32,7 @@ public sealed class AuditLoggingFilter(TheTechIdea.Beep.StreamandEvents.Admin.Se
 
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext ctx, EndpointFilterDelegate next)
     {
-        var result = await next(ctx);
+        var result = await next(ctx).ConfigureAwait(false);
 
         // Only log non-GET operations
         if (!string.Equals(ctx.HttpContext.Request.Method, "GET", StringComparison.OrdinalIgnoreCase))
@@ -53,7 +53,7 @@ public sealed class AuditLoggingFilter(TheTechIdea.Beep.StreamandEvents.Admin.Se
                           : "Error",
             };
 
-            await store.AppendAsync(entry, ctx.HttpContext.RequestAborted);
+            await store.AppendAsync(entry, ctx.HttpContext.RequestAborted).ConfigureAwait(false);
         }
 
         return result;

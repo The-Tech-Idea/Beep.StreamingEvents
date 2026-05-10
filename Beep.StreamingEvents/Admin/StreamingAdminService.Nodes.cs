@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using TheTechIdea.Beep.StreamandEvents.Admin.Dtos;
 
 namespace TheTechIdea.Beep.StreamandEvents.Admin;
@@ -40,52 +41,43 @@ public sealed partial class StreamingAdminService
         }
         catch (Exception ex)
         {
-            return OperationResult<int>.Fail($"SeedTopics failed: {ex.Message}", 500);
+            _logger.LogError(ex, "Failed to seed topics");
+            return OperationResult<int>.Fail($"Failed to seed topics: {ex.Message}", 500);
         }
     }
 
+    // Returns the "not configured" error when _nodeAdminManager is null; null when available.
+    private OperationResult<T>? NodeManagerNotConfigured<T>() =>
+        _nodeAdminManager is null
+            ? OperationResult<T>.Fail("Node admin manager not configured.", 501)
+            : null;
+
+    // Maps a NodeAdminResult to the canonical OperationResult shape.
+    private static OperationResult<NodeAdminResult> NodeResult(NodeAdminResult r, string fallbackError) =>
+        r.Success ? OperationResult<NodeAdminResult>.Ok(r) : OperationResult<NodeAdminResult>.Fail(r.Error ?? fallbackError, 400);
+
     public async Task<OperationResult<NodeAdminResult>> AdminRegisterNodeAsync(NodeSpec spec, CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<NodeAdminResult>.Fail("NodeAdminManager not configured.", 503);
-
-        var result = await _nodeAdminManager.RegisterNodeAsync(spec, ct).ConfigureAwait(false);
-        return result.Success
-            ? OperationResult<NodeAdminResult>.Ok(result)
-            : OperationResult<NodeAdminResult>.Fail(result.Error ?? "RegisterNode failed.", 400);
+        if (NodeManagerNotConfigured<NodeAdminResult>() is { } err) return err;
+        return NodeResult(await _nodeAdminManager!.RegisterNodeAsync(spec, ct).ConfigureAwait(false), "Failed to register node.");
     }
 
     public async Task<OperationResult<NodeAdminResult>> AdminRemoveNodeAsync(string nodeId, CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<NodeAdminResult>.Fail("NodeAdminManager not configured.", 503);
-
-        var result = await _nodeAdminManager.RemoveNodeAsync(nodeId, ct: ct).ConfigureAwait(false);
-        return result.Success
-            ? OperationResult<NodeAdminResult>.Ok(result)
-            : OperationResult<NodeAdminResult>.Fail(result.Error ?? "RemoveNode failed.", 400);
+        if (NodeManagerNotConfigured<NodeAdminResult>() is { } err) return err;
+        return NodeResult(await _nodeAdminManager!.RemoveNodeAsync(nodeId, ct: ct).ConfigureAwait(false), "Failed to remove node.");
     }
 
     public async Task<OperationResult<NodeAdminResult>> AdminUpdateNodeAsync(string nodeId, NodeSpec spec, CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<NodeAdminResult>.Fail("NodeAdminManager not configured.", 503);
-
-        var result = await _nodeAdminManager.UpdateNodeAsync(nodeId, spec, ct).ConfigureAwait(false);
-        return result.Success
-            ? OperationResult<NodeAdminResult>.Ok(result)
-            : OperationResult<NodeAdminResult>.Fail(result.Error ?? "UpdateNode failed.", 400);
+        if (NodeManagerNotConfigured<NodeAdminResult>() is { } err) return err;
+        return NodeResult(await _nodeAdminManager!.UpdateNodeAsync(nodeId, spec, ct).ConfigureAwait(false), "Failed to update node.");
     }
 
     public async Task<OperationResult<NodeAdminResult>> AdminSetNodeRoleAsync(string nodeId, string role, CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<NodeAdminResult>.Fail("NodeAdminManager not configured.", 503);
-
-        var result = await _nodeAdminManager.SetNodeRoleAsync(nodeId, role, ct).ConfigureAwait(false);
-        return result.Success
-            ? OperationResult<NodeAdminResult>.Ok(result)
-            : OperationResult<NodeAdminResult>.Fail(result.Error ?? "SetNodeRole failed.", 400);
+        if (NodeManagerNotConfigured<NodeAdminResult>() is { } err) return err;
+        return NodeResult(await _nodeAdminManager!.SetNodeRoleAsync(nodeId, role, ct).ConfigureAwait(false), "Failed to set node role.");
     }
 
     public async Task<OperationResult<NodeAdminResult>> AdminSetNodeStorageAsync(
@@ -94,13 +86,8 @@ public sealed partial class StreamingAdminService
         Dictionary<string, string> storageConfig,
         CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<NodeAdminResult>.Fail("NodeAdminManager not configured.", 503);
-
-        var result = await _nodeAdminManager.SetNodeStorageAsync(nodeId, provider, storageConfig, ct).ConfigureAwait(false);
-        return result.Success
-            ? OperationResult<NodeAdminResult>.Ok(result)
-            : OperationResult<NodeAdminResult>.Fail(result.Error ?? "SetNodeStorage failed.", 400);
+        if (NodeManagerNotConfigured<NodeAdminResult>() is { } err) return err;
+        return NodeResult(await _nodeAdminManager!.SetNodeStorageAsync(nodeId, provider, storageConfig, ct).ConfigureAwait(false), "Failed to set node storage.");
     }
 
     public async Task<OperationResult<NodeAdminResult>> AdminAssignNodeToClusterAsync(
@@ -109,32 +96,21 @@ public sealed partial class StreamingAdminService
         int replicationFactor = 1,
         CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<NodeAdminResult>.Fail("NodeAdminManager not configured.", 503);
-
-        var result = await _nodeAdminManager.AssignNodeToClusterAsync(nodeId, seeds, replicationFactor, ct).ConfigureAwait(false);
-        return result.Success
-            ? OperationResult<NodeAdminResult>.Ok(result)
-            : OperationResult<NodeAdminResult>.Fail(result.Error ?? "AssignNodeToCluster failed.", 400);
+        if (NodeManagerNotConfigured<NodeAdminResult>() is { } err) return err;
+        return NodeResult(await _nodeAdminManager!.AssignNodeToClusterAsync(nodeId, seeds, replicationFactor, ct).ConfigureAwait(false), "Failed to assign node to cluster.");
     }
 
     public async Task<OperationResult<NodeAdminResult>> AdminRemoveNodeFromClusterAsync(string nodeId, CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<NodeAdminResult>.Fail("NodeAdminManager not configured.", 503);
-
-        var result = await _nodeAdminManager.RemoveNodeFromClusterAsync(nodeId, ct).ConfigureAwait(false);
-        return result.Success
-            ? OperationResult<NodeAdminResult>.Ok(result)
-            : OperationResult<NodeAdminResult>.Fail(result.Error ?? "RemoveNodeFromCluster failed.", 400);
+        if (NodeManagerNotConfigured<NodeAdminResult>() is { } err) return err;
+        return NodeResult(await _nodeAdminManager!.RemoveNodeFromClusterAsync(nodeId, ct).ConfigureAwait(false), "Failed to remove node from cluster.");
     }
 
     public async Task<OperationResult<NodeDiscoveryResult>> DiscoverNodesAsync(
         NodeDiscoveryRequest request,
         CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<NodeDiscoveryResult>.Fail("NodeAdminManager not configured.", 503);
+        if (NodeManagerNotConfigured<NodeDiscoveryResult>() is { } err) return err;
 
         try
         {
@@ -147,28 +123,26 @@ public sealed partial class StreamingAdminService
         }
         catch (Exception ex)
         {
-            return OperationResult<NodeDiscoveryResult>.Fail($"DiscoverNodes failed: {ex.Message}", 500);
+            _logger.LogError(ex, "Failed to discover nodes");
+            return OperationResult<NodeDiscoveryResult>.Fail($"Failed to discover nodes: {ex.Message}", 500);
         }
     }
 
     public async Task<OperationResult<IReadOnlyList<NodeAdminResult>>> AdminCreateClusterAsync(ClusterSpec spec, CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<IReadOnlyList<NodeAdminResult>>.Fail("NodeAdminManager not configured.", 503);
-
-        var results = await _nodeAdminManager.CreateClusterAsync(spec, ct).ConfigureAwait(false);
+        if (NodeManagerNotConfigured<IReadOnlyList<NodeAdminResult>>() is { } err) return err;
+        var results = await _nodeAdminManager!.CreateClusterAsync(spec, ct).ConfigureAwait(false);
         return OperationResult<IReadOnlyList<NodeAdminResult>>.Ok(results);
     }
 
     public async Task<OperationResult<BeepStreamConfigFile?>> AdminGetNodeConfigAsync(string nodeId, CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<BeepStreamConfigFile?>.Fail("NodeAdminManager not configured.", 503);
+        if (NodeManagerNotConfigured<BeepStreamConfigFile?>() is { } err) return err;
 
         if (string.IsNullOrWhiteSpace(nodeId))
-            return OperationResult<BeepStreamConfigFile?>.Fail("nodeId is required.", 400);
+            return OperationResult<BeepStreamConfigFile?>.Fail("NodeId is required.", 400);
 
-        var node = _nodeAdminManager.GetNode(nodeId);
+        var node = _nodeAdminManager!.GetNode(nodeId);
         if (node is null)
             return OperationResult<BeepStreamConfigFile?>.NotFound($"Node '{nodeId}' not found.");
 
@@ -178,19 +152,15 @@ public sealed partial class StreamingAdminService
 
     public async Task<OperationResult<NodeAdminResult>> AdminSaveNodeConfigAsync(string nodeId, BeepStreamConfigFile config, CancellationToken ct = default)
     {
-        if (_nodeAdminManager is null)
-            return OperationResult<NodeAdminResult>.Fail("NodeAdminManager not configured.", 503);
+        if (NodeManagerNotConfigured<NodeAdminResult>() is { } err) return err;
 
         if (string.IsNullOrWhiteSpace(nodeId))
-            return OperationResult<NodeAdminResult>.Fail("nodeId is required.", 400);
+            return OperationResult<NodeAdminResult>.Fail("NodeId is required.", 400);
 
-        var node = _nodeAdminManager.GetNode(nodeId);
+        var node = _nodeAdminManager!.GetNode(nodeId);
         if (node is null)
             return OperationResult<NodeAdminResult>.NotFound($"Node '{nodeId}' not found.");
 
-        var result = await _nodeAdminManager.SaveNodeConfigAsync(nodeId, config, ct).ConfigureAwait(false);
-        return result.Success
-            ? OperationResult<NodeAdminResult>.Ok(result)
-            : OperationResult<NodeAdminResult>.Fail(result.Error ?? "SaveNodeConfig failed.", 400);
+        return NodeResult(await _nodeAdminManager.SaveNodeConfigAsync(nodeId, config, ct).ConfigureAwait(false), "Failed to save node config.");
     }
 }

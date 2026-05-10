@@ -4,13 +4,19 @@ using Beep.StreamingEvents.Web.Contracts.Admin;
 using Beep.StreamingEvents.Web.Contracts.Runtime;
 using Beep.StreamingEvents.Web.Web.Services;
 using Beep.StreamingEvents.Web.Web.Services.Alerts;
+using Beep.StreamingEvents.Web.Web.Services.Auth;
+using Beep.StreamingEvents.Web.Web.Services.Beginner;
 using Beep.StreamingEvents.Web.Web.Services.Cluster;
-using Beep.StreamingEvents.Web.Web.Services.Dashboard;
+using Beep.StreamingEvents.Web.Web.Services.Encryption;
+using Beep.StreamingEvents.Web.Web.Services.Functions;
+using Beep.StreamingEvents.Web.Web.Services.KvObjectStore;
 using Beep.StreamingEvents.Web.Web.Services.Messages;
 using Beep.StreamingEvents.Web.Web.Services.Metrics;
 using Beep.StreamingEvents.Web.Web.Services.PageServices;
+using Beep.StreamingEvents.Web.Web.Services.Security;
 using Beep.StreamingEvents.Web.Web.Services.Setup;
 using Beep.StreamingEvents.Web.Web.Services.SignalR;
+using Beep.StreamingEvents.Web.Web.Services.Tools;
 using Beep.StreamingEvents.Web.Web.Services.UX;
 using Beep.StreamingEvents.Web.Web.Infrastructure.Http;
 using Beep.StreamingEvents.Web.Web.Infrastructure.Auth;
@@ -39,8 +45,8 @@ builder.Services.AddFluxor(o =>
         o.UseReduxDevTools();
 });
 
-// Typed HTTP client for the ApiService (with Aspire service discovery + resilience).
-builder.Services.AddBeepHttpClients();
+// Typed HTTP client for the ApiService (with Aspire service discovery + local-dev fallback).
+builder.Services.AddBeepHttpClients(builder.Configuration);
 
 // Notification service.
 builder.Services.AddScoped<INotificationService, MudNotificationService>();
@@ -62,13 +68,49 @@ builder.Services.AddScoped<IStreamingHubService, StreamingHubService>();
 
 // ── Page domain services — one per Blazor circuit ────────────────────
 builder.Services.AddScoped<IPollingPageService, PollingPageService>();
-builder.Services.AddScoped<IDashboardPreferenceService, DashboardPreferenceService>();
 builder.Services.AddScoped<IMetricsHistoryService, MetricsHistoryService>();
 builder.Services.AddScoped<IAlertRulesDomainService, AlertRulesDomainService>();
+builder.Services.AddScoped<IAdminAccessPageService, AdminAccessPageService>();
+builder.Services.AddScoped<IAdminAccessWorkflowDomainService, AdminAccessWorkflowDomainService>();
+builder.Services.AddScoped<IBeginnerConsumersPageService, BeginnerConsumersPageService>();
+builder.Services.AddScoped<IBeginnerConsumersDomainService, BeginnerConsumersDomainService>();
+builder.Services.AddScoped<IBeginnerDlqPageService, BeginnerDlqPageService>();
+builder.Services.AddScoped<IBeginnerDlqDomainService, BeginnerDlqDomainService>();
+builder.Services.AddScoped<IBeginnerHomePageService, BeginnerHomePageService>();
+builder.Services.AddScoped<IBeginnerHomeDomainService, BeginnerHomeDomainService>();
+builder.Services.AddScoped<IBeginnerOutboxPageService, BeginnerOutboxPageService>();
+builder.Services.AddScoped<IBeginnerOutboxDomainService, BeginnerOutboxDomainService>();
+builder.Services.AddScoped<IBeginnerReliabilityDashboardPageService, BeginnerReliabilityDashboardPageService>();
+builder.Services.AddScoped<IBeginnerReliabilityDashboardDomainService, BeginnerReliabilityDashboardDomainService>();
+builder.Services.AddScoped<IBeginnerSagaPageService, BeginnerSagaPageService>();
+builder.Services.AddScoped<IBeginnerSagaDomainService, BeginnerSagaDomainService>();
+builder.Services.AddScoped<IBeginnerSchemasPageService, BeginnerSchemasPageService>();
+builder.Services.AddScoped<IBeginnerSchemasDomainService, BeginnerSchemasDomainService>();
+builder.Services.AddScoped<IBeginnerTopicsPageService, BeginnerTopicsPageService>();
+builder.Services.AddScoped<IBeginnerTopicsDomainService, BeginnerTopicsDomainService>();
 builder.Services.AddScoped<IMetricsDomainService, MetricsDomainService>();
 builder.Services.AddScoped<IClusterTopologyDomainService, ClusterTopologyDomainService>();
+builder.Services.AddScoped<IClusterNodeDomainService, ClusterNodeDomainService>();
+builder.Services.AddScoped<IDiagnosticsWorkflowDomainService, DiagnosticsWorkflowDomainService>();
+builder.Services.AddScoped<IEncryptionPageService, EncryptionPageService>();
+builder.Services.AddScoped<IEncryptionWorkflowDomainService, EncryptionWorkflowDomainService>();
+builder.Services.AddScoped<IFunctionCatalogDomainService, FunctionCatalogDomainService>();
+builder.Services.AddScoped<IKvObjectStoreDomainService, KvObjectStoreDomainService>();
+builder.Services.AddScoped<IImportExportWorkflowDomainService, ImportExportWorkflowDomainService>();
 builder.Services.AddScoped<IExportPageService, ExportPageService>();
 builder.Services.AddScoped<IMessageTailingService, MessageTailingService>();
+builder.Services.AddScoped<IMessageBrowserDomainService, MessageBrowserDomainService>();
+builder.Services.AddScoped<IMessageProducerDomainService, MessageProducerDomainService>();
+builder.Services.AddScoped<ISecurityOverviewPageService, SecurityOverviewPageService>();
+builder.Services.AddScoped<ISecurityOverviewDomainService, SecurityOverviewDomainService>();
+builder.Services.AddScoped<ISetupStorageStepPageService, SetupStorageStepPageService>();
+builder.Services.AddScoped<ISetupStorageStepDomainService, SetupStorageStepDomainService>();
+builder.Services.AddScoped<ISetupAdminAccountStepPageService, SetupAdminAccountStepPageService>();
+builder.Services.AddScoped<ISetupAdminAccountStepDomainService, SetupAdminAccountStepDomainService>();
+builder.Services.AddScoped<ISetupAuthModeStepPageService, SetupAuthModeStepPageService>();
+builder.Services.AddScoped<ISetupAuthModeStepDomainService, SetupAuthModeStepDomainService>();
+builder.Services.AddScoped<ISetupReviewStepPageService, SetupReviewStepPageService>();
+builder.Services.AddScoped<ISetupReviewStepDomainService, SetupReviewStepDomainService>();
 
 // ── UX Mode & Wizard Services (Beginner/Advanced dual-mode UI) ──────
 builder.Services.AddScoped<IUIModeService, UIModeService>();

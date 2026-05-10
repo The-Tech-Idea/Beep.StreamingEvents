@@ -1,10 +1,6 @@
 @layout SetupLayout
 @page "/admin/setup/step1"
-@using Beep.StreamingEvents.Web.Contracts.Admin
 @using Beep.StreamingEvents.Web.Web.Services.Setup
-@inject AdminSetupHttpClient SetupClient
-@inject NavigationManager Nav
-@inject AdminSetupDraftState SetupDraft
 
 <MudGrid Spacing="3">
     <MudItem xs="12" md="8">
@@ -19,7 +15,7 @@
 
                 <MudRadioGroup T="string" @bind-Value="_provider">
                     <MudStack Spacing="2">
-                        <MudPaper Elevation="0" Class="@GetProviderOptionClass("sqlite")">
+                        <MudPaper Elevation="0" Class="@DomainService.GetProviderOptionClass(_provider, "sqlite")">
                             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
                                 <MudRadio T="string" Value="@("sqlite")" Color="Color.Primary" />
                                 <MudStack Spacing="1">
@@ -29,7 +25,7 @@
                             </MudStack>
                         </MudPaper>
 
-                        <MudPaper Elevation="0" Class="@GetProviderOptionClass("json")">
+                        <MudPaper Elevation="0" Class="@DomainService.GetProviderOptionClass(_provider, "json")">
                             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Start">
                                 <MudRadio T="string" Value="@("json")" Color="Color.Secondary" />
                                 <MudStack Spacing="1">
@@ -81,7 +77,7 @@
                         }
                         else
                         {
-                            <span>Continue to admin account</span>
+                            <span>@ChoiceSummary.ContinueText</span>
                         }
                     </MudButton>
                 </MudStack>
@@ -93,9 +89,9 @@
         <MudStack Spacing="2">
             <MudPaper Elevation="0" Class="beep-beginner-callout">
                 <MudStack Spacing="1">
-                    <MudText Typo="Typo.subtitle1">Recommended starting point</MudText>
+                    <MudText Typo="Typo.subtitle1">@ChoiceSummary.Title</MudText>
                     <MudText Typo="Typo.body2" Color="Color.Secondary">
-                        SQLite is the easiest default for a single-instance beginner deployment. Switch later if you need a different storage strategy.
+                        @ChoiceSummary.Description
                     </MudText>
                 </MudStack>
             </MudPaper>
@@ -123,42 +119,3 @@
         </MudStack>
     </MudItem>
 </MudGrid>
-
-@code {
-    private string _provider = "sqlite";
-    private string _dbPath   = "";
-    private string[] _errors = [];
-    private bool _busy;
-
-    protected override void OnInitialized()
-    {
-        if (!SetupDraft.HasStep1)
-        {
-            return;
-        }
-
-        _provider = SetupDraft.Provider;
-        _dbPath = SetupDraft.DbPath;
-    }
-
-    private async Task NextAsync()
-    {
-        var dbPath = string.IsNullOrWhiteSpace(_dbPath) ? null : _dbPath;
-        SetupDraft.SaveStep1(_provider, dbPath);
-
-        _busy = true;
-        _errors = [];
-        var errs = await SetupClient.PostStep1Async(new Step1Request(_provider, dbPath));
-        if (errs is null)
-            Nav.NavigateTo("/admin/setup/step2");
-        else
-            _errors = errs;
-        _busy = false;
-    }
-
-    private string GetProviderOptionClass(string provider)
-    {
-        var suffix = provider == _provider ? " is-active" : string.Empty;
-        return $"beep-beginner-mode-option{suffix}";
-    }
-}
